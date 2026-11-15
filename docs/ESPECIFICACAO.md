@@ -1,6 +1,6 @@
 # Smart Sim Tool — Especificação e arquitetura
 
-Versão 0.2 · 2026-11-15
+Versão 0.3 · 2026-11-15
 
 ## 1. O que é
 
@@ -222,6 +222,7 @@ Núcleo de cálculo testado · base de dados · protótipo 3D · PDF A3 · shell
 
 ### Fase 3 — LED a sério
 - **Entregue na v0.2:** cablagem de sinal e de corrente por tile (automática e manual), controladoras NovaStar com validação de capacidade, folha de cablagem no PDF.
+- **Entregue na v0.3:** cablagem desenhada com o rato (porta a porta, como no SmartLCT); controladoras necessárias contadas até à última porta usada.
 - Editor de painéis: formas livres, e Reto + Flex + Canto na mesma parede.
 - Redundância, portas óticas, comprimentos de cabo, vista de trás no PDF.
 - Mais controladoras (Brompton, Colorlight, restantes NovaStar).
@@ -229,6 +230,7 @@ Núcleo de cálculo testado · base de dados · protótipo 3D · PDF A3 · shell
 
 ### Fase 3b — Diagrama de sinal
 - **Entregue na v0.2:** aba de diagrama com equipamento da base de dados, elementos da cena, ligações por tipo de sinal, geração a partir da cena e folha no PDF.
+- **Entregue na v0.3:** ligações arrastadas de porta para porta (e mudança de ponta), editor de equipamento com biblioteca do utilizador guardada também nos projetos.
 - Mais equipamento: matrizes, conversores, fibra, mesas de mistura, media servers, com conectores reais dos projetores.
 - Cablagem em ângulo reto, grupos/racks, lista de cabos com comprimentos, vários diagramas por projeto (vídeo, rede, sincronismo).
 
