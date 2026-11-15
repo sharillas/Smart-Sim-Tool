@@ -7,7 +7,10 @@ Simulação 3D de projection mapping, paredes LED e projeção imersiva, com des
 Abre **`dist/SmartSim.html`** com duplo clique (Chrome ou Edge). Não precisa de instalar nada.
 
 - Clica num elemento para o selecionar; arrasta as setas para o mover. `W` mover, `E` rodar, `F` enquadrar, `Del` apagar, `Ctrl+Z` anular.
-- **Cobertura / Lux** muda o que as superfícies mostram.
+- **Cobertura / Lux / Luz** muda o que as superfícies mostram. Em **Luz** cada projetor projeta o seu test pattern na cena, com sombras, warp e blend nas zonas partilhadas; o painel no canto escolhe o conteúdo (test pattern, branco ou cor), a exposição e o blend.
+- **Cone / Feixe** mostra as linhas do cone de projeção e o feixe de luz que sai da lente.
+- **Projetor** — além de lente, zoom e shift: **Repor shift / zoom / tudo**, **Warp / Keystone** (keystone H/V ou 4 cantos, **Keystone automático** que endireita a imagem na superfície, com a resolução útil que sobra) e **Test pattern…**, que pré-visualiza e exporta o PNG à resolução nativa de cada projetor (ou todos num ZIP), com as zonas de overlap a laranja e a rampa de blend opcional.
+- **Modelo 3D (OBJ)…** importa um modelo como superfície de projeção (também por arrastar o ficheiro). As unidades são detetadas pelo tamanho e corrigem-se com a escala; o modelo recebe luz pelas duas faces e faz sombra.
 - **Cablagem LED** — escolhe a controladora, o frame rate e os bits; vê as portas de sinal e os circuitos de corrente tile a tile. Para desenhar à mão (como no NovaStar SmartLCT), escolhe a porta ou o circuito na lista da direita e arrasta o rato a partir do primeiro tile. Voltar atrás com o rato desfaz o último passo e o botão direito retira um tile.
 - **Diagrama** — esquema de sinal. Clica num equipamento para o acrescentar e arrasta-o para o mover. Para ligar, arrasta de uma saída para uma entrada; arrastar a ponta de um cabo já ligado muda-o de porta. **Gerar a partir da cena** cria o esquema base.
 - **Editar equipamento** — o ✎ na lista, ou **Editar equipamento…** no nó selecionado, muda as portas e os dados de qualquer equipamento, incluindo a capacidade das controladoras LED. **+ Novo equipamento** cria um de raiz. As alterações ficam na biblioteca deste computador e vão também dentro dos projetos que as usam. **Repor original** volta à base de dados.
@@ -37,7 +40,7 @@ npm run pdf         # gera out/demo.pdf a partir do projeto demo
 
 ## Base de dados
 
-`data/equipment.json` — 26 projetores, 40 lentes, 11 painéis LED, 3 controladoras LED e 10 equipamentos AV. Projetores e lentes vêm da db.json do MapSim; os LED estão em `data/led.json` e as controladoras e o equipamento AV em `data/av.json`. Para regenerar:
+`data/equipment.json` — 34 projetores, 57 lentes, 11 painéis LED, 3 controladoras LED e 10 equipamentos AV. Projetores e lentes vêm da db.json do MapSim, mais os de `data/projectors-extra.json` (Sony VPL-F e VPL-P com as lentes VPLL); os LED estão em `data/led.json` e as controladoras e o equipamento AV em `data/av.json`. Para regenerar:
 
 ```
 npm run db -- caminho/para/db.json

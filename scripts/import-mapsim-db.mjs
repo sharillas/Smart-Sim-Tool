@@ -14,23 +14,27 @@ if (!src) {
 const mapsim = JSON.parse(readFileSync(src, 'utf8'));
 const led = JSON.parse(readFileSync(join(root, 'data', 'led.json'), 'utf8'));
 const av = JSON.parse(readFileSync(join(root, 'data', 'av.json'), 'utf8'));
+// Projetores e lentes que o Smart Sim Tool acrescenta (ex.: Sony VPL-F e VPL-P).
+const extra = JSON.parse(readFileSync(join(root, 'data', 'projectors-extra.json'), 'utf8'));
+const merge = (base, add) => [...base.filter((x) => !add.some((y) => y.id === x.id)), ...add];
 
 const out = {
   schema: 2,
   version: new Date().toISOString().slice(0, 10).replaceAll('-', '.'),
   origin: {
     projectorsAndLenses: `MapSim db.json v${mapsim.version} (Daniel Nunes) — specs oficiais dos fabricantes`,
+    extra: 'Smart Sim Tool — data/projectors-extra.json',
     led: 'Smart Sim Tool — data/led.json',
     devices: 'Smart Sim Tool — data/av.json',
   },
-  sources: { ...mapsim.sources, ...led.sources, ...av.sources },
+  sources: { ...mapsim.sources, ...extra.sources, ...led.sources, ...av.sources },
   conventions: {
-    // Barco e Christie exprimem o shift em % de MEIA imagem; Panasonic e Epson em % da imagem inteira.
-    shiftUnit: { barco: 'half', christie: 'half', pana: 'full', epson: 'full' },
+    // Barco e Christie exprimem o shift em % de MEIA imagem; Panasonic, Epson e Sony em % da imagem inteira.
+    shiftUnit: { barco: 'half', christie: 'half', pana: 'full', epson: 'full', ...extra.shiftUnit },
     note: 'Convenção de lens shift por fabricante — validar com as calculadoras oficiais antes de uso em obra.',
   },
-  projectors: mapsim.projectors,
-  lenses: mapsim.lenses,
+  projectors: merge(mapsim.projectors, extra.projectors),
+  lenses: merge(mapsim.lenses, extra.lenses),
   led: led.led,
   devices: av.devices,
 };

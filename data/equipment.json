@@ -1,8 +1,9 @@
 {
  "schema": 2,
- "version": "2026.11.14",
+ "version": "2026.11.15",
  "origin": {
-  "projectorsAndLenses": "MapSim db.json v2026.11.14.4 (Daniel Nunes) — specs oficiais dos fabricantes",
+  "projectorsAndLenses": "MapSim db.json v2026.11.14.5 (Daniel Nunes) — specs oficiais dos fabricantes",
+  "extra": "Smart Sim Tool — data/projectors-extra.json",
   "led": "Smart Sim Tool — data/led.json",
   "devices": "Smart Sim Tool — data/av.json"
  },
@@ -119,6 +120,58 @@
    "t": "Christie Griffyn 4K32-RGB — datasheet Abr 2021 (cópia Projectisle)",
    "u": "https://www.projectisle.com.au/Images/Products/76393/Christie_4K32-RGB_Brochure.pdf"
   },
+  "sonyFHZ131": {
+   "t": "Sony VPL-FHZ131L — especificações (folha Sony, cópia Euro-Trend)",
+   "u": "https://euro-trend.pl/wp-content/uploads/VPL-FHZ131L.pdf"
+  },
+  "sonyFHZ91": {
+   "t": "Sony VPL-FHZ91L — especificações (pro.sony)",
+   "u": "https://pro.sony/en_CA/pdf/vpl-fhz91l"
+  },
+  "sonyFHZds": {
+   "t": "Sony VPL-FHZ131L/101L/91L — datasheet (consumo e corrente por modelo)",
+   "u": "https://euro-trend.pl/wp-content/uploads/VPL-FHZ91L-Datasheet.pdf"
+  },
+  "sonyFHZman": {
+   "t": "Sony VPL-FHZ131L/101L/91L — manual, especificações (cópia ManualsDir)",
+   "u": "https://www.manualsdir.com/manuals/850609/sony-e-15mm-f_14-g-lens.html?page=53"
+  },
+  "sonyGTZjp": {
+   "t": "Sony VPL-GTZ380 — 仕様書 (Sony Japão): TR e shift por lente, peso, medidas",
+   "u": "https://www-origin.sony.jp/products/catalog/SPC_VPL-GTZ380.pdf"
+  },
+  "sonyGTZpw": {
+   "t": "Sony VPL-GTZ380 — especificações (pro.sony): consumo",
+   "u": "https://pro.sony/en_BG/pdf/vpl-gtz380-home"
+  },
+  "sonyGTZhelp": {
+   "t": "Sony VPL-GTZ380 — Help Guide, especificações",
+   "u": "https://helpguide.sony.net/vpl/gtz380/v1/en/contents/TP1000003577.html"
+  },
+  "sonyFHZ85help": {
+   "t": "Sony VPL-FHZ85/FHZ80 — Help Guide, Lens Shift Range (VS/HS por lente, % da imagem inteira)",
+   "u": "https://helpguide.sony.net/vpl/fhz85/v1/en/contents/TP1000518821.html"
+  },
+  "sonyFHZ85pc": {
+   "t": "ProjectorCentral — Sony VPL-FHZ85B (brilho, TR da lente standard, lentes opcionais, medidas, peso)",
+   "u": "https://www.projectorcentral.com/Sony-VPL-FHZ85B.htm"
+  },
+  "sonyFHZ85": {
+   "t": "Sony VPL-FHZ85 — especificações (pro.sony)",
+   "u": "https://pro.sony/en_AU/pdf/vpl-fhz85"
+  },
+  "sonyPHZ61pc": {
+   "t": "ProjectorCentral — Sony VPL-PHZ61",
+   "u": "https://www.projectorcentral.com/sony-vpl-phz61.htm"
+  },
+  "sonyPHZ51pc": {
+   "t": "ProjectorCentral — Sony VPL-PHZ51",
+   "u": "https://www.projectorcentral.com/sony-vpl-phz51.htm"
+  },
+  "sonyPHZ61": {
+   "t": "Sony VPL-PHZ61 — especificações (pro.sony)",
+   "u": "https://pro.sony/en_IN/pdf/products/laser-projectors/vpl-phz61"
+  },
   "4wallUpad26": {
    "t": "4Wall — 2.6mm Unilumin Upad IV (ficha de aluguer)",
    "u": "https://www.4wall.com/rentals/9759073/2-6mm-unilumin-upad-iv"
@@ -225,7 +278,10 @@
    "barco": "half",
    "christie": "half",
    "pana": "full",
-   "epson": "full"
+   "epson": "full",
+   "sony": "full",
+   "sonyf": "full",
+   "sonyp": "full"
   },
   "note": "Convenção de lens shift por fabricante — validar com as calculadoras oficiais antes de uso em obra."
  },
@@ -1156,6 +1212,279 @@
     "src": [
      "panaRZ14"
     ]
+   }
+  },
+  {
+   "id": "vpl-fhz131l",
+   "brand": "Sony",
+   "model": "VPL-FHZ131L",
+   "family": "sony",
+   "trCol": "sfhz",
+   "res": [
+    1920,
+    1200
+   ],
+   "resNote": "WUXGA 1920×1200; 3LCD BrightEra 1\"",
+   "lumens": 13000,
+   "lumNote": "13 000 lm ISO 21118 (13 600 lm centro)  laser Z-Phosphor",
+   "body": {
+    "w": 0.544,
+    "h": 0.205,
+    "d": 0.564
+   },
+   "kg": 27,
+   "src": [
+    "sonyFHZ131",
+    "sonyFHZ91",
+    "sonyFHZman"
+   ],
+   "verified": true,
+   "series": "VPL-FHZ Series (3LCD laser, lente intercambiável)",
+   "chip": 1,
+   "power": {
+    "max": 1033,
+    "amps": 4.4,
+    "stby": 0.5,
+    "src": [
+     "sonyFHZds",
+     "sonyFHZman"
+    ],
+    "note": "220-240 V: 1033 W; 100-120 V: 1076 W; corrente nominal 10.8–4.4 A (100–240 V)"
+   }
+  },
+  {
+   "id": "vpl-fhz101l",
+   "brand": "Sony",
+   "model": "VPL-FHZ101L",
+   "family": "sony",
+   "trCol": "sfhz",
+   "res": [
+    1920,
+    1200
+   ],
+   "resNote": "WUXGA 1920×1200; 3LCD BrightEra 1\"",
+   "lumens": 10000,
+   "lumNote": "10 000 lm ISO 21118 (10 400 lm centro)  laser Z-Phosphor",
+   "body": {
+    "w": 0.544,
+    "h": 0.205,
+    "d": 0.564
+   },
+   "kg": 26,
+   "src": [
+    "sonyFHZ131",
+    "sonyFHZ91",
+    "sonyFHZman"
+   ],
+   "verified": true,
+   "series": "VPL-FHZ Series (3LCD laser, lente intercambiável)",
+   "chip": 1,
+   "power": {
+    "max": 814,
+    "amps": 3.4,
+    "stby": 0.5,
+    "src": [
+     "sonyFHZds",
+     "sonyFHZman"
+    ],
+    "note": "220-240 V: 814 W; 100-120 V: 840 W; corrente nominal 8.4–3.4 A (100–240 V)"
+   }
+  },
+  {
+   "id": "vpl-fhz91l",
+   "brand": "Sony",
+   "model": "VPL-FHZ91L",
+   "family": "sony",
+   "trCol": "sfhz",
+   "res": [
+    1920,
+    1200
+   ],
+   "resNote": "WUXGA 1920×1200; 3LCD BrightEra 1\"",
+   "lumens": 9000,
+   "lumNote": "9 000 lm ISO 21118 (9 800 lm centro)  laser Z-Phosphor",
+   "body": {
+    "w": 0.544,
+    "h": 0.205,
+    "d": 0.564
+   },
+   "kg": 26,
+   "src": [
+    "sonyFHZ131",
+    "sonyFHZ91",
+    "sonyFHZman"
+   ],
+   "verified": true,
+   "series": "VPL-FHZ Series (3LCD laser, lente intercambiável)",
+   "chip": 1,
+   "power": {
+    "max": 814,
+    "amps": 3.4,
+    "stby": 0.5,
+    "src": [
+     "sonyFHZds",
+     "sonyFHZman"
+    ],
+    "note": "220-240 V: 814 W; 100-120 V: 840 W; corrente nominal 8.4–3.4 A (100–240 V)"
+   }
+  },
+  {
+   "id": "vpl-gtz380",
+   "brand": "Sony",
+   "model": "VPL-GTZ380",
+   "family": "sony",
+   "trCol": "sgtz",
+   "res": [
+    4096,
+    2160
+   ],
+   "resNote": "4K nativo 4096×2160; 3× SXRD 0.74\"",
+   "lumens": 10000,
+   "lumNote": "10 000 lm, laser (contraste nativo 16 000:1)",
+   "body": {
+    "w": 0.56,
+    "h": 0.228,
+    "d": 0.76
+   },
+   "kg": 51,
+   "src": [
+    "sonyGTZjp",
+    "sonyGTZhelp"
+   ],
+   "verified": true,
+   "series": "VPL-GTZ Series (4K SXRD laser)",
+   "chip": 0.74,
+   "power": {
+    "max": 1800,
+    "stby": 0.3,
+    "src": [
+     "sonyGTZpw",
+     "sonyGTZjp"
+    ],
+    "note": "200-240 V: 1800 W (máx. 2,0 kW na folha preliminar); 100-120 V: 1200 W com brilho reduzido"
+   }
+  },
+  {
+   "id": "vpl-fhz85",
+   "brand": "Sony",
+   "model": "VPL-FHZ85",
+   "family": "sonyf",
+   "trCol": "sf",
+   "res": [
+    1920,
+    1200
+   ],
+   "resNote": "WUXGA 1920×1200; 3LCD",
+   "lumens": 7300,
+   "lumNote": "7 300 lm ISO 21118 (5 840 lm em Eco), laser Z-Phosphor",
+   "body": {
+    "w": 0.46,
+    "h": 0.169,
+    "d": 0.494
+   },
+   "kg": 13,
+   "src": [
+    "sonyFHZ85pc",
+    "sonyFHZ85"
+   ],
+   "verified": true,
+   "series": "VPL-F Series (3LCD laser, lente intercambiável)",
+   "chip": 0.76,
+   "power": {
+    "max": 506,
+    "note": "506 W (100–240 V) segundo a ProjectorCentral; confirmar na folha Sony"
+   }
+  },
+  {
+   "id": "vpl-fhz80",
+   "brand": "Sony",
+   "model": "VPL-FHZ80",
+   "family": "sonyf",
+   "trCol": "sf",
+   "res": [
+    1920,
+    1200
+   ],
+   "resNote": "WUXGA 1920×1200; 3LCD",
+   "lumens": 6000,
+   "lumNote": "6 000 lm ISO 21118 (4 800 lm em Eco), laser Z-Phosphor",
+   "body": {
+    "w": 0.46,
+    "h": 0.169,
+    "d": 0.494
+   },
+   "kg": 13,
+   "src": [
+    "sonyFHZ85pc",
+    "sonyFHZ85"
+   ],
+   "verified": true,
+   "series": "VPL-F Series (3LCD laser, lente intercambiável)",
+   "chip": 0.76,
+   "power": {
+    "max": 506,
+    "note": "Mesmo chassis da FHZ85; confirmar na folha Sony"
+   }
+  },
+  {
+   "id": "vpl-phz61",
+   "brand": "Sony",
+   "model": "VPL-PHZ61",
+   "family": "sonyp",
+   "trCol": "sp",
+   "res": [
+    1920,
+    1200
+   ],
+   "resNote": "WUXGA 1920×1200; 3LCD",
+   "lumens": 6400,
+   "lumNote": "6 400 lm ISO 21118 (4 700 lm em Eco), laser",
+   "body": {
+    "w": 0.422,
+    "h": 0.129,
+    "d": 0.338
+   },
+   "kg": 7,
+   "src": [
+    "sonyPHZ61pc",
+    "sonyPHZ61"
+   ],
+   "verified": false,
+   "series": "VPL-P Series (3LCD laser, lente fixa com zoom 1,6×)",
+   "chip": 0.64,
+   "power": {
+    "max": 463,
+    "note": "463 W (100–240 V) segundo a ProjectorCentral"
+   }
+  },
+  {
+   "id": "vpl-phz51",
+   "brand": "Sony",
+   "model": "VPL-PHZ51",
+   "family": "sonyp",
+   "trCol": "sp",
+   "res": [
+    1920,
+    1200
+   ],
+   "resNote": "WUXGA 1920×1200; 3LCD",
+   "lumens": 5300,
+   "lumNote": "5 300 lm ISO 21118 (4 000 lm em Eco), laser",
+   "body": {
+    "w": 0.422,
+    "h": 0.129,
+    "d": 0.338
+   },
+   "kg": 6.8,
+   "src": [
+    "sonyPHZ51pc"
+   ],
+   "verified": false,
+   "series": "VPL-P Series (3LCD laser, lente fixa com zoom 1,6×)",
+   "chip": 0.64,
+   "power": {
+    "max": 463,
+    "note": "463 W (100–240 V) segundo a ProjectorCentral"
    }
   }
  ],
@@ -3180,6 +3509,499 @@
    },
    "src": [
     "chrLens"
+   ]
+  },
+  {
+   "id": "VPLL-Z4107",
+   "brand": "Sony",
+   "model": "VPLL-Z4107",
+   "type": "Zoom (curta)",
+   "family": "sony",
+   "tr": {
+    "sfhz": [
+     0.75,
+     0.94
+    ]
+   },
+   "shift": {
+    "v": [
+     -50,
+     50
+    ],
+    "h": [
+     -24,
+     24
+    ],
+    "verified": true,
+    "note": "Sony: V ±50%, H ±24% (shift combinado reduz o alcance)."
+   },
+   "src": [
+    "sonyFHZ131",
+    "sonyFHZman"
+   ]
+  },
+  {
+   "id": "VPLL-4008",
+   "brand": "Sony",
+   "model": "VPLL-4008 (fixa)",
+   "type": "Fixa",
+   "family": "sony",
+   "tr": {
+    "sfhz": [
+     1,
+     1
+    ]
+   },
+   "shift": {
+    "v": [
+     -32,
+     32
+    ],
+    "h": [
+     -15,
+     15
+    ],
+    "verified": true,
+    "note": "Sony: V ±32%, H ±15% (shift combinado reduz o alcance)."
+   },
+   "src": [
+    "sonyFHZ131",
+    "sonyFHZman"
+   ]
+  },
+  {
+   "id": "VPLL-Z4111",
+   "brand": "Sony",
+   "model": "VPLL-Z4111",
+   "type": "Zoom (standard)",
+   "family": "sony",
+   "tr": {
+    "sfhz": [
+     1.3,
+     1.96
+    ]
+   },
+   "shift": {
+    "v": [
+     -99,
+     99
+    ],
+    "h": [
+     -51,
+     51
+    ],
+    "verified": true,
+    "note": "Sony: V ±99%, H ±51% (shift combinado reduz o alcance)."
+   },
+   "src": [
+    "sonyFHZ131",
+    "sonyFHZman"
+   ]
+  },
+  {
+   "id": "VPLL-Z4015",
+   "brand": "Sony",
+   "model": "VPLL-Z4015",
+   "type": "Zoom",
+   "family": "sony",
+   "tr": {
+    "sfhz": [
+     1.85,
+     2.44
+    ]
+   },
+   "shift": {
+    "v": [
+     -98,
+     98
+    ],
+    "h": [
+     -51,
+     51
+    ],
+    "verified": true,
+    "note": "Sony: V ±98%, H ±51% (shift combinado reduz o alcance)."
+   },
+   "src": [
+    "sonyFHZ131",
+    "sonyFHZman"
+   ]
+  },
+  {
+   "id": "VPLL-Z4019",
+   "brand": "Sony",
+   "model": "VPLL-Z4019",
+   "type": "Zoom (longa)",
+   "family": "sony",
+   "tr": {
+    "sfhz": [
+     2.41,
+     3.07
+    ]
+   },
+   "shift": {
+    "v": [
+     -107,
+     107
+    ],
+    "h": [
+     -57,
+     57
+    ],
+    "verified": true,
+    "note": "Sony: V ±107%, H ±57% (shift combinado reduz o alcance)."
+   },
+   "src": [
+    "sonyFHZ131",
+    "sonyFHZman"
+   ]
+  },
+  {
+   "id": "VPLL-Z4025",
+   "brand": "Sony",
+   "model": "VPLL-Z4025",
+   "type": "Zoom (longa)",
+   "family": "sony",
+   "tr": {
+    "sfhz": [
+     3.02,
+     5.58
+    ]
+   },
+   "shift": {
+    "v": [
+     -107,
+     107
+    ],
+    "h": [
+     -57,
+     57
+    ],
+    "verified": true,
+    "note": "Sony: V ±107%, H ±57% (shift combinado reduz o alcance)."
+   },
+   "src": [
+    "sonyFHZ131",
+    "sonyFHZman"
+   ]
+  },
+  {
+   "id": "VPLL-Z4045",
+   "brand": "Sony",
+   "model": "VPLL-Z4045",
+   "type": "Zoom (longa)",
+   "family": "sony",
+   "tr": {
+    "sfhz": [
+     5.56,
+     7.5
+    ]
+   },
+   "shift": {
+    "v": [
+     -107,
+     107
+    ],
+    "h": [
+     -57,
+     57
+    ],
+    "verified": true,
+    "note": "Sony: V ±107%, H ±57% (shift combinado reduz o alcance)."
+   },
+   "src": [
+    "sonyFHZ131",
+    "sonyFHZman"
+   ]
+  },
+  {
+   "id": "VPLL-Z8008",
+   "brand": "Sony",
+   "model": "VPLL-Z8008",
+   "type": "Zoom (curta)",
+   "family": "sony",
+   "tr": {
+    "sgtz": [
+     0.8,
+     1.02
+    ]
+   },
+   "shift": {
+    "v": [
+     -50,
+     50
+    ],
+    "h": [
+     -18,
+     18
+    ],
+    "verified": true,
+    "note": "Sony Japão (largura 4096): V ±50%, H ±18%. A Sony também publica 0,85–1,09:1 e H ±19% medidos com imagem 16:9 (3840)."
+   },
+   "src": [
+    "sonyGTZjp",
+    "sonyGTZhelp"
+   ]
+  },
+  {
+   "id": "VPLL-Z8014",
+   "brand": "Sony",
+   "model": "VPLL-Z8014",
+   "type": "Zoom (standard)",
+   "family": "sony",
+   "tr": {
+    "sgtz": [
+     1.4,
+     2.73
+    ]
+   },
+   "shift": {
+    "v": [
+     -80,
+     80
+    ],
+    "h": [
+     -31,
+     31
+    ],
+    "verified": true,
+    "note": "Sony Japão (largura 4096): V ±80%, H ±31%. A Sony também publica 1,49–2,91:1 e H ±33% medidos com imagem 16:9 (3840)."
+   },
+   "src": [
+    "sonyGTZjp",
+    "sonyGTZhelp"
+   ]
+  },
+  {
+   "id": "VPL-F-STD",
+   "brand": "Sony",
+   "model": "Lente standard VPL-F (incluída)",
+   "type": "Zoom (standard)",
+   "family": "sonyf",
+   "tr": {
+    "sf": [
+     1.39,
+     2.23
+    ]
+   },
+   "shift": {
+    "v": [
+     -5,
+     70
+    ],
+    "h": [
+     -32,
+     32
+    ],
+    "verified": true,
+    "note": "Sony: V +70% / −5%, H ±32% (% da imagem inteira)."
+   },
+   "src": [
+    "sonyFHZ85help",
+    "sonyFHZ85pc"
+   ]
+  },
+  {
+   "id": "VPLL-3003",
+   "brand": "Sony",
+   "model": "VPLL-3003 (fixa, ultra curta)",
+   "type": "Fixa",
+   "family": "sonyf",
+   "tr": {
+    "sf": [
+     0.33,
+     0.33
+    ]
+   },
+   "shift": {
+    "v": [
+     -5,
+     5
+    ],
+    "h": [
+     -5,
+     5
+    ],
+    "verified": true,
+    "note": "Sony: V ±5%, H ±5%."
+   },
+   "src": [
+    "sonyFHZ85help",
+    "sonyFHZ85pc"
+   ]
+  },
+  {
+   "id": "VPLL-3007",
+   "brand": "Sony",
+   "model": "VPLL-3007 (fixa)",
+   "type": "Fixa",
+   "family": "sonyf",
+   "tr": {
+    "sf": [
+     0.65,
+     0.65
+    ]
+   },
+   "shift": {
+    "v": [
+     -5,
+     10
+    ],
+    "h": [
+     -4,
+     4
+    ],
+    "verified": true,
+    "note": "Sony: V +10% / −5%, H ±4%."
+   },
+   "src": [
+    "sonyFHZ85help",
+    "sonyFHZ85pc"
+   ]
+  },
+  {
+   "id": "VPLL-Z3009",
+   "brand": "Sony",
+   "model": "VPLL-Z3009",
+   "type": "Zoom (curta)",
+   "family": "sonyf",
+   "tr": {
+    "sf": [
+     0.85,
+     1
+    ]
+   },
+   "shift": {
+    "v": [
+     -5,
+     50
+    ],
+    "h": [
+     -24,
+     24
+    ],
+    "verified": true,
+    "note": "Sony: V +50% / −5%, H ±24%."
+   },
+   "src": [
+    "sonyFHZ85help",
+    "sonyFHZ85pc"
+   ]
+  },
+  {
+   "id": "VPLL-Z3010",
+   "brand": "Sony",
+   "model": "VPLL-Z3010",
+   "type": "Zoom (curta)",
+   "family": "sonyf",
+   "tr": {
+    "sf": [
+     1,
+     1.39
+    ]
+   },
+   "shift": {
+    "v": [
+     -5,
+     60
+    ],
+    "h": [
+     -29,
+     29
+    ],
+    "verified": true,
+    "note": "Sony: V +60% / −5%, H ±29% (shift combinado reduz o alcance)."
+   },
+   "src": [
+    "sonyFHZ85help",
+    "sonyFHZ85pc"
+   ]
+  },
+  {
+   "id": "VPLL-Z3024",
+   "brand": "Sony",
+   "model": "VPLL-Z3024",
+   "type": "Zoom (longa)",
+   "family": "sonyf",
+   "tr": {
+    "sf": [
+     2.34,
+     3.19
+    ]
+   },
+   "shift": {
+    "v": [
+     -5,
+     60
+    ],
+    "h": [
+     -32,
+     32
+    ],
+    "verified": true,
+    "note": "Sony: V +60% / −5%, H ±32%."
+   },
+   "src": [
+    "sonyFHZ85help",
+    "sonyFHZ85pc"
+   ]
+  },
+  {
+   "id": "VPLL-Z3032",
+   "brand": "Sony",
+   "model": "VPLL-Z3032",
+   "type": "Zoom (longa)",
+   "family": "sonyf",
+   "tr": {
+    "sf": [
+     3.18,
+     4.84
+    ]
+   },
+   "shift": {
+    "v": [
+     -5,
+     60
+    ],
+    "h": [
+     -32,
+     32
+    ],
+    "verified": true,
+    "note": "Sony: V +60% / −5%, H ±32%."
+   },
+   "src": [
+    "sonyFHZ85help",
+    "sonyFHZ85pc"
+   ]
+  },
+  {
+   "id": "VPL-P-FIX",
+   "brand": "Sony",
+   "model": "Lente fixa VPL-P (zoom 1,6×)",
+   "type": "Zoom (incorporada)",
+   "family": "sonyp",
+   "tr": {
+    "sp": [
+     1.23,
+     1.97
+    ]
+   },
+   "shift": {
+    "v": [
+     -35,
+     55
+    ],
+    "h": [
+     -15,
+     15
+    ],
+    "verified": false,
+    "note": "Fontes secundárias: V +55% / −35%, H ±15% (há listagens com o sinal vertical trocado — confirmar na folha Sony)."
+   },
+   "src": [
+    "sonyPHZ61pc",
+    "sonyPHZ51pc"
    ]
   }
  ],

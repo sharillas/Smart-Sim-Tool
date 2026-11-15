@@ -1,6 +1,8 @@
 // Modelo de dados do projeto (.ssim.json). Tudo em metros e graus.
 import type { Vec3 } from './math';
 import type { DbDevice } from './db';
+import type { MeshData } from './mesh';
+import type { Warp } from './warp';
 
 export interface Meta {
   name: string;
@@ -27,7 +29,7 @@ interface Base {
   rot: Vec3;
 }
 
-export type SurfaceShape = 'plane' | 'cylinder' | 'dome';
+export type SurfaceShape = 'plane' | 'cylinder' | 'dome' | 'mesh';
 
 export interface SurfaceItem extends Base {
   type: 'surface';
@@ -46,6 +48,10 @@ export interface SurfaceItem extends Base {
   twoSided: boolean;
   /** Ganho da tela (1.0 = lambertiana). */
   gain: number;
+  /** Modelo 3D importado (forma 'mesh'). */
+  mesh?: MeshData;
+  /** Escala adicional do modelo importado (1 = tamanho do ficheiro). */
+  scale?: number;
 }
 
 export interface ProjectorItem extends Base {
@@ -59,6 +65,8 @@ export interface ProjectorItem extends Base {
   shiftH: number;
   color: string;
   on: boolean;
+  /** Correção de keystone / warp feita dentro do raster. */
+  warp?: Warp;
 }
 
 export interface LedWallItem extends Base {

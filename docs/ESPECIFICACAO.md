@@ -140,13 +140,13 @@ O E2 Gen 2 e o Encore3 são modulares: a base de dados traz a configuração má
 | Fabricante | Unidade assumida |
 |---|---|
 | Barco, Christie | 100 % = **meia** imagem |
-| Panasonic, Epson | 100 % = imagem **inteira** |
+| Panasonic, Epson, Sony | 100 % = imagem **inteira** |
 
 Esta convenção vem da prática dos fabricantes mas não foi confrontada lente a lente com as calculadoras oficiais. É o primeiro ponto a validar antes de usar valores de shift em obra.
 
 ### Atualizar a base de dados
 
-`npm run db -- caminho/para/db.json` junta a db.json do MapSim com `data/led.json` e `data/av.json`. Para acrescentar painéis ou equipamento, edita-se o ficheiro respetivo (com fonte) e volta-se a correr.
+`npm run db -- caminho/para/db.json` junta a db.json do MapSim com `data/projectors-extra.json`, `data/led.json` e `data/av.json`. Para acrescentar painéis ou equipamento, edita-se o ficheiro respetivo (com fonte) e volta-se a correr.
 
 ## 6. Cálculo
 
@@ -219,6 +219,7 @@ Núcleo de cálculo testado · base de dados · protótipo 3D · PDF A3 · shell
 - Warp/keystone com perda de raster; curvas de blend; stacking.
 - Fórmulas de distância por lente (offset do ponto nodal).
 - Projeção real da imagem na cena (textura/vídeo) e timeline.
+- **Entregue na v0.4:** modo Luz (test pattern de cada projetor projetado na cena, com sombras, warp e blend geométrico), cone e feixe de luz, warp/keystone com keystone automático e resolução útil, test patterns exportáveis com overlap e rampa de blend, importação OBJ (BVH, oclusão, cobertura por amostras), projetor desenhado em 3D e Sony VPL-F / VPL-P com lentes VPLL.
 
 ### Fase 3 — LED a sério
 - **Entregue na v0.2:** cablagem de sinal e de corrente por tile (automática e manual), controladoras NovaStar com validação de capacidade, folha de cablagem no PDF.

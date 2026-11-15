@@ -31,7 +31,10 @@
       <button data-v="translate" class="on" title="Mover (W)">Mover</button><button data-v="rotate" title="Rodar (E)">Rodar</button>
     </div>
     <div class="seg only3d" id="maps">
-      <button data-v="cor" class="on" title="Cor de cada projetor; mais claro onde há sobreposição">Cobertura</button><button data-v="lux" title="Mapa de iluminância">Lux</button>
+      <button data-v="cor" class="on" title="Cor de cada projetor; mais claro onde há sobreposição">Cobertura</button><button data-v="lux" title="Mapa de iluminância">Lux</button><button data-v="luz" title="Luz real de cada projetor na superfície, com test pattern, sombras e blend">Luz</button>
+    </div>
+    <div class="seg only3d" id="cone">
+      <button data-v="frustum" class="on" title="Linhas do cone de projeção">Cone</button><button data-v="beam" class="on" title="Feixe de luz emitido pela lente">Feixe</button>
     </div>
     <span class="spacer"></span>
     <button id="pdf" class="primary">Exportar PDF técnico</button>
@@ -47,11 +50,17 @@
       <button data-add="plane">Tela plana</button>
       <button data-add="cylinder">Curva / 360°</button>
       <button data-add="dome">Cúpula</button>
+      <button id="importObj" title="Importar um modelo 3D (.obj) como superfície de projeção">Modelo 3D (OBJ)…</button>
     </div>
   </aside>
 
   <main id="viewport">
     <div id="legend"><span>0</span><i id="legendBar"></i><span id="legendMax"></span></div>
+    <div id="lightPanel" hidden>
+      <label>Conteúdo <select id="lightContent"><option value="pattern">Test pattern</option><option value="white">Branco</option><option value="color">Cor do projetor</option></select></label>
+      <label>Exposição <input id="lightExposure" type="range" min="-3" max="3" step="0.1" value="0"></label>
+      <label class="check"><input id="lightBlend" type="checkbox" checked> Blend nas zonas partilhadas</label>
+    </div>
   </main>
 
   <aside id="right">
@@ -68,6 +77,7 @@
 </div>
 <div id="toasts"></div>
 <input type="file" id="file" accept=".json,.ssim" hidden>
+<input type="file" id="fileObj" accept=".obj" hidden>
 <script>/*JS*/</script>
 </body>
 </html>

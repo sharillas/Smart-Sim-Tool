@@ -7,13 +7,17 @@ import {
   demoProject, emptyProject, newLedWall, newProjector, newSurface, parseProject,
 } from '../core/model';
 import { Analysis, analyzeProject } from '../core/report';
-import { aimRotation, autoLens } from '../core/coverage';
+import { aimRotation, autoKeystone, autoLens } from '../core/coverage';
+import { defaultWarp, warpOf } from '../core/warp';
+import { meshBounds, parseObj } from '../core/mesh';
+import { zip } from '../core/zip';
+import { canvasPng, patternFileName, renderPattern } from './pattern';
 import { surfaceWorld } from '../core/surface';
 import { buildPdf } from '../pdf/sheet';
-import { MapMode, RAMP_CSS, ViewMode, Viewport } from './viewport';
+import { LightContent, MapMode, RAMP_CSS, ViewMode, Viewport } from './viewport';
 import { generateDiagram, pruneDiagram } from '../core/diagram';
 import { embedLibrary } from '../core/library';
-import { AppCtx, big, h, n } from './dom';
+import { AppCtx, big, h, labelled, n } from './dom';
 import { createWiringTab } from './wiringTab';
 import { createDiagramTab } from './diagramTab';
 
@@ -65,7 +69,9 @@ const view = new Viewport($('viewport'), cat, {
 
 function pushHistory(snapshot: string): void {
   history.push(snapshot);
-  if (history.length > 60) history.shift();
+  // Projetos com modelos 3D grandes guardam menos passos para não encher a memória.
+  const limit = snapshot.length > 2_000_000 ? 15 : 60;
+  while (history.length > limit) history.shift();
   future = [];
 }
 /** Chamar antes de uma alteração feita pelo utilizador. */
@@ -223,6 +229,9 @@ function renderForm(): void {
   else ledForm(box, item);
 
   box.append(vec3Row('Posição (m)', () => item.pos, ['X', 'Y', 'Z'], 0.1), vec3Row('Rotação (°)', () => item.rot, ['Yaw', 'Pitch', 'Roll'], 1));
+  box.append(h('div', { class: 'actions wrap' },
+    h('button', { title: 'Yaw, pitch e roll a 0°', onclick: () => { commit(); item.rot = [0, 0, 0]; update(true); } }, 'Repor rotação'),
+    h('button', { title: 'Volta à origem (0, 0, 0)', onclick: () => { commit(); item.pos = [0, item.type === 'surface' && item.shape === 'mesh' ? 0 : item.pos[1], 0]; update(true); } }, 'Centrar em X/Z')));
 }
 
 function projectorForm(box: HTMLElement, p: ProjectorItem): void {
@@ -276,9 +285,59 @@ function projectorForm(box: HTMLElement, p: ProjectorItem): void {
   const color = h('input', { type: 'color', value: p.color });
   color.addEventListener('input', () => { p.color = color.value; update(false); });
   box.append(h('div', { class: 'inline' }, field('Cor', color), checkbox('Ligado', () => p.on, (v) => { p.on = v; })));
+
+  box.append(h('div', { class: 'actions wrap' },
+    h('button', { title: 'Lens shift a 0 %', onclick: () => { commit(); p.shiftV = 0; p.shiftH = 0; update(true); } }, 'Repor shift'),
+    h('button', { title: 'Zoom a meio da gama', onclick: () => { commit(); p.zoom = 0.5; update(true); } }, 'Repor zoom'),
+    h('button', { title: 'Zoom, shift, rotação e warp de origem', onclick: () => { commit(); Object.assign(p, { zoom: 0.5, shiftV: 0, shiftH: 0, rot: [0, 0, 0], warp: undefined }); update(true); } }, 'Repor tudo')));
+  box.append(h('div', { class: 'actions' },
+    h('button', { class: 'primary', onclick: () => openPatterns(p.id) }, 'Test pattern…')));
+
+  warpSection(box, p, model.res);
+}
+
+const CORNERS = ['Inferior esquerdo', 'Inferior direito', 'Superior direito', 'Superior esquerdo'];
+
+function warpSection(box: HTMLElement, p: ProjectorItem, res: [number, number]): void {
+  const w = () => { if (!p.warp) p.warp = defaultWarp(); return p.warp; };
+  const cur = warpOf(p.warp);
+  box.append(h('h3', { class: 'sub' }, 'Warp / Keystone'));
+  box.append(h('div', { class: 'inline' },
+    checkbox('Ativar correção', () => cur.on, (v) => { w().on = v; }),
+    field('Tipo', selectInput([{ value: 'keystone', label: 'Keystone H/V' }, { value: 'corners', label: '4 cantos' }], () => cur.mode, (v) => { w().mode = v as 'keystone' | 'corners'; w().on = true; }))));
+  if (cur.mode === 'keystone') {
+    box.append(h('div', { class: 'inline' },
+      field('Vertical (%)', numInput(() => warpOf(p.warp).kV, (v) => { w().kV = Math.max(-60, Math.min(60, v)); w().on = true; }, 0.5), '+ estreita o topo'),
+      field('Horizontal (%)', numInput(() => warpOf(p.warp).kH, (v) => { w().kH = Math.max(-60, Math.min(60, v)); w().on = true; }, 0.5), '+ encurta a direita')));
+  } else {
+    CORNERS.forEach((nm, i) => box.append(h('div', { class: 'field' }, h('span', {}, `${nm} (% do raster)`), h('div', { class: 'triple two' },
+      h('label', { class: 'axis' }, h('em', {}, 'X'), numInput(() => warpOf(p.warp).c[i][0], (v) => { w().c[i][0] = v; w().on = true; }, 0.5)),
+      h('label', { class: 'axis' }, h('em', {}, 'Y'), numInput(() => warpOf(p.warp).c[i][1], (v) => { w().c[i][1] = v; w().on = true; }, 0.5))))));
+  }
+  box.append(h('div', { class: 'actions wrap' },
+    h('button', { class: 'primary', title: 'Calcula os 4 cantos para a imagem ficar retangular e direita na superfície', onclick: () => {
+      const r = autoKeystone(p, project, cat);
+      if (typeof r === 'string') return toast(r, true);
+      commit();
+      p.warp = { ...warpOf(p.warp), on: true, mode: 'corners', c: r.c };
+      update(true);
+      toast(`Keystone automático: imagem de ${n(r.width)} × ${n(r.height)} m.`);
+    } }, 'Keystone automático'),
+    h('button', { onclick: () => { commit(); p.warp = { ...defaultWarp(), mode: warpOf(p.warp).mode }; update(true); } }, 'Repor warp')));
+  const stat = h('small', { class: 'note' });
+  const show = () => {
+    const r = analysis.projectors.find((x) => x.id === p.id)?.warp;
+    stat.textContent = !r || !r.on ? `Sem correção: raster completo ${res[0]}×${res[1]}.`
+      : !r.ok ? 'Cantos inválidos (cruzados): a correção é ignorada.'
+      : `Resolução útil ≈ ${r.w}×${r.h} (${Math.round(r.used * 100)} % do raster). A zona fora da imagem fica preta.`;
+  };
+  refreshers.push(show);
+  show();
+  box.append(stat, h('p', { class: 'note' }, 'Como no projetor real, a correção é feita dentro do raster: perde-se resolução e brilho. Sempre que possível corrige com lens shift e posição.'));
 }
 
 function surfaceForm(box: HTMLElement, s: SurfaceItem): void {
+  if (s.shape === 'mesh') return meshForm(box, s);
   box.append(field('Forma', selectInput(
     [{ value: 'plane', label: 'Plana (tela, fachada)' }, { value: 'cylinder', label: 'Curva / sala 360°' }, { value: 'dome', label: 'Cúpula' }],
     () => s.shape,
@@ -292,6 +351,31 @@ function surfaceForm(box: HTMLElement, s: SurfaceItem): void {
   box.append(h('div', { class: 'inline' },
     s.shape !== 'plane' ? checkbox('Projeção por fora', () => s.convex, (v) => { s.convex = v; }) : null,
     checkbox('Retroprojeção', () => s.twoSided, (v) => { s.twoSided = v; })));
+}
+
+function meshForm(box: HTMLElement, s: SurfaceItem): void {
+  const m = s.mesh;
+  const info = h('p', { class: 'note' });
+  const show = () => {
+    if (!m) { info.textContent = 'Modelo sem geometria.'; return; }
+    const b = meshBounds(m), k = s.scale ?? 1;
+    info.textContent = `${m.file} · ${big(m.f.length / 3)} triângulos · ${n((b.max[0] - b.min[0]) * k)} × ${n((b.max[1] - b.min[1]) * k)} × ${n((b.max[2] - b.min[2]) * k)} m`;
+  };
+  refreshers.push(show);
+  show();
+  box.append(info);
+  box.append(h('div', { class: 'inline' },
+    field('Escala', numInput(() => s.scale ?? 1, (v) => { s.scale = Math.max(1e-4, v); }, 0.01, true), '1 = tamanho importado'),
+    field('Ganho', numInput(() => s.gain, (v) => { s.gain = Math.max(0.1, v); }, 0.1))));
+  box.append(h('div', { class: 'actions wrap' },
+    h('button', { title: 'O ficheiro estava em milímetros', onclick: () => { commit(); s.scale = (s.scale ?? 1) / 1000; update(true); } }, 'mm → m'),
+    h('button', { title: 'O ficheiro estava em centímetros', onclick: () => { commit(); s.scale = (s.scale ?? 1) / 100; update(true); } }, 'cm → m'),
+    h('button', { onclick: () => { commit(); s.scale = (s.scale ?? 1) * 10; update(true); } }, '×10'),
+    h('button', { onclick: () => { commit(); s.scale = 1; update(true); } }, 'Repor escala')));
+  box.append(h('div', { class: 'actions wrap' },
+    h('button', { onclick: () => { importTarget = s.id; $('fileObj').click(); } }, 'Substituir modelo…'),
+    h('button', { title: 'A base do modelo fica em y = 0', onclick: () => { commit(); s.pos[1] = 0; update(true); } }, 'Pousar no chão')));
+  box.append(h('p', { class: 'note' }, 'O modelo recebe luz pelas duas faces e faz sombra aos outros objetos no modo Luz.'));
 }
 
 function ledForm(box: HTMLElement, w: LedWallItem): void {
@@ -319,6 +403,93 @@ function renderProjectForm(box: HTMLElement): void {
     h('div', { class: 'inline' },
       field('Tensão (V)', numInput(() => project.settings.mainsVoltage, (v) => { project.settings.mainsVoltage = Math.max(1, v); }, 1)),
       field('Luz ambiente (lux)', numInput(() => project.settings.ambientLux, (v) => { project.settings.ambientLux = Math.max(0, v); }, 1))));
+  if (project.items.some((i) => i.type === 'projector'))
+    box.append(h('div', { class: 'actions' }, h('button', { onclick: () => openPatterns(null) }, 'Test patterns de todos os projetores…')));
+}
+
+// ── Modelos 3D (OBJ) ──────────────────────────────────────────────────────
+let importTarget: string | null = null;
+
+function importObj(file: File): void {
+  file.text().then((txt) => {
+    // Adivinha as unidades pelo tamanho: um modelo com centenas de unidades vem quase sempre em cm ou mm.
+    const raw = parseObj(txt, file.name, 1), b = meshBounds(raw);
+    const size = Math.max(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]);
+    const unit = size > 2000 ? 0.001 : size > 300 ? 0.01 : 1;
+    const mesh = unit === 1 ? raw : parseObj(txt, file.name, unit);
+    const mb = meshBounds(mesh);
+    commit();
+    const old = importTarget ? project.items.find((i): i is SurfaceItem => i.id === importTarget && i.type === 'surface') : undefined;
+    importTarget = null;
+    if (old) { old.mesh = mesh; old.scale = 1; selected = old.id; }
+    else {
+      const s: SurfaceItem = {
+        ...newSurface('plane', 1), name: file.name.replace(/\.obj$/i, ''), shape: 'mesh', mesh, scale: 1, twoSided: true,
+        width: mb.max[0] - mb.min[0], height: mb.max[1] - mb.min[1], pos: [0, 0, 0],
+      };
+      project.items.push(s);
+      selected = s.id;
+    }
+    update(true);
+    view.frame();
+    const u = unit === 1 ? 'metros' : unit === 0.01 ? 'centímetros' : 'milímetros';
+    toast(`${file.name}: ${big(mesh.f.length / 3)} triângulos, lido em ${u} (${n(mb.max[0] - mb.min[0])} × ${n(mb.max[1] - mb.min[1])} m). Ajusta a escala se não estiver certo.`);
+  }).catch((e) => toast(`Não foi possível importar: ${(e as Error).message}`, true));
+}
+
+// ── Test patterns ─────────────────────────────────────────────────────────
+const patternOpts = { overlap: true, blend: false };
+
+function openPatterns(id: string | null): void {
+  const list = project.items.filter((i): i is ProjectorItem => i.type === 'projector');
+  if (!list.length) return toast('Não há projetores.', true);
+  let cur = list.find((p) => p.id === id) ?? list[0];
+  const back = h('div', { class: 'modal-back' });
+  const close = () => { back.remove(); window.removeEventListener('keydown', onKey, true); };
+  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  window.addEventListener('keydown', onKey, true);
+  back.addEventListener('pointerdown', (e) => { if (e.target === back) close(); });
+
+  const img = h('img', { class: 'pattern', alt: 'Test pattern' });
+  const info = h('small', { class: 'note' });
+  const draw = () => {
+    const c = renderPattern(cur, project, cat, { width: 960, ...patternOpts });
+    img.src = c.toDataURL('image/png');
+    const pm = cat.projector(cur.model);
+    info.textContent = `Exporta à resolução nativa ${pm ? `${pm.res[0]}×${pm.res[1]}` : ''}. Desenhado no espaço da imagem: o warp é feito pelo projetor.`;
+  };
+  const chk = (label: string, key: keyof typeof patternOpts) => {
+    const el = h('input', { type: 'checkbox' });
+    el.checked = patternOpts[key];
+    el.addEventListener('change', () => { patternOpts[key] = el.checked; draw(); });
+    return h('label', { class: 'check' }, el, label);
+  };
+  const sel = h('select', {}, ...list.map((p) => h('option', { value: p.id }, p.name)));
+  sel.value = cur.id;
+  sel.addEventListener('change', () => { cur = list.find((p) => p.id === sel.value)!; draw(); });
+
+  const saveOne = async () => {
+    const png = await canvasPng(renderPattern(cur, project, cat, patternOpts));
+    download(patternFileName(cur), png as unknown as BlobPart, 'image/png');
+  };
+  const saveAll = async () => {
+    const files = [];
+    for (const p of list) files.push({ name: patternFileName(p), data: await canvasPng(renderPattern(p, project, cat, patternOpts)) });
+    download(`${fileName()}_testpatterns.zip`, zip(files) as unknown as BlobPart, 'application/zip');
+    if (!inFrame) toast(`${files.length} test patterns exportados.`);
+  };
+  back.append(h('div', { class: 'modal wide' },
+    h('h2', {}, 'Test patterns'),
+    h('div', { class: 'body' },
+      h('div', { class: 'grid2' }, labelled('Projetor', sel), h('div', {}, chk('Zonas de overlap (laranja)', 'overlap'), chk('Rampa de blend nas zonas partilhadas', 'blend'))),
+      img, info),
+    h('div', { class: 'foot' },
+      h('button', { class: 'primary', onclick: () => void saveOne() }, 'Guardar PNG'),
+      h('button', { onclick: () => void saveAll() }, `Guardar todos (${list.length}) em ZIP`),
+      h('span', { class: 'spacer' }),
+      h('button', { onclick: close }, 'Fechar'))));
+  document.body.append(back);
+  draw();
 }
 
 // ── Resultados ────────────────────────────────────────────────────────────
@@ -346,6 +517,7 @@ function renderResults(): void {
       ['Pixel na superfície', r.pixelMm ? `${n(r.pixelMm.avg)} mm (${n(r.pixelMm.min)}–${n(r.pixelMm.max)})` : '—'],
       ['Incidência no centro', r.incidenceDeg !== null ? `${n(r.incidenceDeg, 1)}°` : '—'],
       ['Raster útil', `${n(r.hitFraction * 100, 0)} %`],
+      ['Resolução útil', r.warp.on ? `${r.warp.w} × ${r.warp.h} (warp, ${n(r.warp.used * 100, 0)} %)` : `${r.res[0]} × ${r.res[1]}`],
       ['Fluxo', `${big(r.lumens)} lm`],
       ['Consumo', r.powerW ? `${big(r.powerW)} W · ${n(r.currentA, 1)} A` : 'sem dados'],
       ['Peso', `${n(r.weightKg, 1)} kg`],
@@ -475,7 +647,21 @@ $('frame').onclick = () => view.frame();
 segmented('tabs', (v) => { tab = v as typeof tab; $('app').dataset.tab = tab; update(false); });
 segmented('views', (v) => view.setView(v as ViewMode));
 segmented('gizmo', (v) => view.setGizmoMode(v as 'translate' | 'rotate'));
-segmented('maps', (v) => { mapMode = v as MapMode; update(false); });
+segmented('maps', (v) => { mapMode = v as MapMode; $('lightPanel').hidden = mapMode !== 'luz'; update(false); });
+const cone = { frustum: true, beam: true };
+$('cone').addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest('button');
+  if (!b) return;
+  const k = b.dataset.v as keyof typeof cone;
+  cone[k] = !cone[k];
+  b.classList.toggle('on', cone[k]);
+  view.setCone(cone.frustum, cone.beam);
+});
+$<HTMLSelectElement>('lightContent').onchange = (e) => view.setLight({ content: (e.target as HTMLSelectElement).value as LightContent });
+$<HTMLInputElement>('lightExposure').oninput = (e) => view.setLight({ exposure: 2 ** +(e.target as HTMLInputElement).value });
+$<HTMLInputElement>('lightBlend').onchange = (e) => view.setLight({ blend: (e.target as HTMLInputElement).checked });
+$('importObj').onclick = () => { importTarget = null; $('fileObj').click(); };
+$<HTMLInputElement>('fileObj').onchange = (e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) importObj(f); (e.target as HTMLInputElement).value = ''; };
 document.querySelectorAll<HTMLButtonElement>('[data-add]').forEach((b) => { b.onclick = () => addItem(b.dataset.add as never); });
 $('legendBar').style.background = RAMP_CSS;
 
@@ -495,7 +681,12 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'f') view.frame();
 });
 window.addEventListener('dragover', (e) => e.preventDefault());
-window.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer?.files?.[0]; if (f) openFile(f); });
+window.addEventListener('drop', (e) => {
+  e.preventDefault();
+  const f = e.dataTransfer?.files?.[0];
+  if (f && /\.obj$/i.test(f.name)) importObj(f);
+  else if (f) openFile(f);
+});
 
 update(true);
 // Para testes automáticos e depuração.

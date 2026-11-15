@@ -1,6 +1,7 @@
 // Geometria das superfícies de projeção: parametrização (u,v) e interseção com raios.
 import { DEG, Vec3, add, clamp, dot, mulMTV, mulMV, rotYXZ, scale, sub } from './math';
 import type { SurfaceItem } from './model';
+import { intersectMesh, meshArea, meshBounds } from './mesh';
 
 export interface Ray { o: Vec3; d: Vec3 }
 
@@ -18,6 +19,11 @@ const EPS = 1e-6;
 
 /** Ponto e normal (face útil) em coordenadas locais. u,v ∈ [0,1]. */
 export function surfaceLocal(s: SurfaceItem, u: number, v: number): { p: Vec3; n: Vec3 } {
+  if (s.shape === 'mesh') {
+    // Modelo importado: a parametrização (u,v) percorre a face da frente da caixa envolvente.
+    const b = s.mesh ? meshBounds(s.mesh) : { min: [0, 0, 0] as Vec3, max: [0, 0, 0] as Vec3 }, k = s.scale ?? 1;
+    return { p: [(b.min[0] + (b.max[0] - b.min[0]) * u) * k, (b.min[1] + (b.max[1] - b.min[1]) * v) * k, b.max[2] * k], n: [0, 0, 1] };
+  }
   if (s.shape === 'cylinder') {
     const th = (u - 0.5) * s.arcDeg * DEG;
     const p: Vec3 = [s.radius * Math.sin(th), (v - 0.5) * s.height, s.radius * (1 - Math.cos(th))];
@@ -42,6 +48,10 @@ export function surfaceWorld(s: SurfaceItem, u: number, v: number): { p: Vec3; n
 
 /** Dimensões desenvolvidas (ao longo da superfície), em metros. */
 export function surfaceSize(s: SurfaceItem): { w: number; h: number } {
+  if (s.shape === 'mesh') {
+    const b = s.mesh ? meshBounds(s.mesh) : { min: [0, 0, 0], max: [0, 0, 0] }, k = s.scale ?? 1;
+    return { w: (b.max[0] - b.min[0]) * k, h: (b.max[1] - b.min[1]) * k };
+  }
   if (s.shape === 'cylinder') return { w: s.radius * s.arcDeg * DEG, h: s.height };
   if (s.shape === 'dome') {
     const half = (s.arcDeg / 2) * DEG;
@@ -51,6 +61,7 @@ export function surfaceSize(s: SurfaceItem): { w: number; h: number } {
 }
 
 export function surfaceArea(s: SurfaceItem): number {
+  if (s.shape === 'mesh') return s.mesh ? meshArea(s.mesh, s.scale ?? 1) : 0;
   if (s.shape === 'cylinder') return s.radius * s.arcDeg * DEG * s.height;
   if (s.shape === 'dome') return 2 * Math.PI * s.radius ** 2 * (1 - Math.cos((s.arcDeg / 2) * DEG));
   return s.width * s.height;
@@ -71,6 +82,15 @@ export function intersectSurface(s: SurfaceItem, ray: Ray): Hit | null {
     return true;
   };
 
+  if (s.shape === 'mesh') {
+    // As normais dos modelos importados não são fiáveis: aceita as duas faces.
+    if (!s.mesh) return null;
+    const k = s.scale ?? 1;
+    const hit = intersectMesh(s.mesh, scale(o, 1 / k), d);
+    if (!hit) return null;
+    const t = hit.t * k, nl = dot(d, hit.n) < 0 ? hit.n : scale(hit.n, -1);
+    return { t, p: add(ray.o, scale(ray.d, t)), n: mulMV(R, nl), u: 0.5, v: 0.5, surfaceId: s.id };
+  }
   if (s.shape === 'plane') {
     if (Math.abs(d[2]) < EPS) return null;
     const t = -o[2] / d[2];

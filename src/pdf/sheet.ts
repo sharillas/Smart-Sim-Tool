@@ -370,7 +370,7 @@ export async function buildPdf(project: Project, cat: Catalog, analysis?: Analys
     { h: 'Ref.', w: 44 }, { h: 'Forma', w: 26 }, { h: 'Desenvolvida L×A (m)', w: 40, a: R }, { h: 'Área (m2)', w: 22, a: R }, { h: 'Cobertura (%)', w: 26, a: R },
     { h: 'Sobreposição (%)', w: 30, a: R }, { h: 'Lux méd.', w: 22, a: R }, { h: 'Lux máx.', w: 22, a: R }, { h: 'Nits méd.', w: 22, a: R },
   ], a.surfaces.map((f) => [
-    f.name, { plane: 'Plana', cylinder: 'Cilíndrica', dome: 'Cúpula' }[f.shape] ?? f.shape, `${num(f.w)} × ${num(f.h)}`, num(f.area, 1),
+    f.name, { plane: 'Plana', cylinder: 'Cilíndrica', dome: 'Cúpula', mesh: 'Modelo 3D' }[f.shape] ?? f.shape, `${num(f.w)} × ${num(f.h)}`, num(f.area, 1),
     num(f.map.coverage * 100, 0), num(f.map.overlap * 100, 0), int(f.map.luxAvg), int(f.map.maxLux), int(f.map.nitsAvg),
   ]));
 

@@ -1,9 +1,11 @@
 // Cobertura: o que cada projetor ilumina e o mapa de luz de cada superfície.
-import { DEG, Vec3, aimAngles, clamp, dist, dot, mulMV, norm, rotYXZ, sub } from './math';
+import { DEG, Vec3, add, aimAngles, clamp, cross, dist, dot, len, mulMV, norm, rotYXZ, scale, sub } from './math';
 import type { Catalog } from './db';
 import type { Project, ProjectorItem, SurfaceItem } from './model';
 import { Optics, illuminance, pointToRaster, resolveOptics, worldRay } from './optics';
 import { Hit, Ray, intersectSurface, surfaceSize, surfaceWorld } from './surface';
+import { H3, UNIT, WarpStats, applyH, homography, inscribedRect, warpMaps, warpStats } from './warp';
+import { MeshData, samples } from './mesh';
 
 export interface ProjectorResult {
   id: string;
@@ -40,6 +42,8 @@ export interface ProjectorResult {
   powerW: number;
   currentA: number;
   weightKg: number;
+  /** Warp / keystone: raster usado e resolução útil. */
+  warp: WarpStats;
 }
 
 const NU = 24, NV = 14, EDGE = 12;
@@ -65,19 +69,24 @@ export function analyzeProjector(item: ProjectorItem, project: Project, cat: Cat
     tr: 0, lumens: 0, res: [0, 0], throwDistance: null, centerHit: null, corners: [null, null, null, null],
     outline: [], hitFraction: 0, imageWidth: null, imageHeight: null, area: 0, luxAvg: 0, luxMin: 0, luxMax: 0,
     nitsAvg: 0, contrast: 0, pixelMm: null, incidenceDeg: null, powerW: 0, currentA: 0, weightKg: 0,
+    warp: warpStats(item.warp, [0, 0]),
   };
   if (!o) return { ...base, warnings: [`Modelo de projetor desconhecido: ${item.model}`] };
 
   const surfaces = surfacesOf(project);
   const gainOf = new Map(surfaces.map((s) => [s.id, s.gain]));
   const axis = mulMV(rotYXZ(item.rot[0], item.rot[1], item.rot[2]), [0, 0, -1]);
+  // (u,v) são coordenadas da imagem em [−1,1]; com warp a imagem ocupa só um quadrilátero do raster.
+  const toRaster = imageToRaster(item);
   const shoot = (u: number, v: number) => {
-    const ray = worldRay(item, o, u, v);
+    const r = toRaster(u, v);
+    const ray = worldRay(item, o, r[0], r[1]);
     return { ray, hit: castRay(ray, surfaces) };
   };
+  const ws = warpStats(item.warp, o.projector.res);
 
   const grid: (Vec3 | null)[] = new Array(NU * NV).fill(null);
-  const cellFlux = o.lumens / (NU * NV);
+  const cellFlux = (o.lumens * ws.used) / (NU * NV);
   let hits = 0, area = 0, flux = 0, gainFlux = 0, luxMin = Infinity, luxMax = 0;
   for (let j = 0; j < NV; j++) {
     for (let i = 0; i < NU; i++) {
@@ -105,8 +114,8 @@ export function analyzeProjector(item: ProjectorItem, project: Project, cat: Cat
   };
   for (let j = 0; j < NV; j++)
     for (let i = 0; i < NU; i++) {
-      if (i + 1 < NU) addPix(grid[j * NU + i], grid[j * NU + i + 1], o.projector.res[0] / NU);
-      if (j + 1 < NV) addPix(grid[j * NU + i], grid[(j + 1) * NU + i], o.projector.res[1] / NV);
+      if (i + 1 < NU) addPix(grid[j * NU + i], grid[j * NU + i + 1], ws.w / NU);
+      if (j + 1 < NV) addPix(grid[j * NU + i], grid[(j + 1) * NU + i], ws.h / NV);
     }
 
   const outline: (Vec3 | null)[] = [];
@@ -126,6 +135,9 @@ export function analyzeProjector(item: ProjectorItem, project: Project, cat: Cat
   const powerW = o.projector.power?.max ?? 0;
 
   const warnings = [...o.warnings];
+  if (ws.on && !ws.ok) warnings.push('Warp com cantos inválidos (cruzados): a correção está a ser ignorada.');
+  else if (ws.on && ws.used < 0.7) warnings.push(`O warp usa só ${Math.round(ws.used * 100)}% do raster (≈ ${ws.w}×${ws.h}): corrige com lens shift ou posição.`);
+  if (ws.outside) warnings.push('Um canto do warp sai fora do raster físico: essa parte da imagem perde-se.');
   if (hitFraction === 0) warnings.push('A imagem não atinge nenhuma superfície.');
   else if (hitFraction < 0.995) warnings.push(`${Math.round((1 - hitFraction) * 100)}% do raster cai fora das superfícies.`);
 
@@ -156,6 +168,30 @@ export function analyzeProjector(item: ProjectorItem, project: Project, cat: Cat
     powerW,
     currentA: powerW / project.settings.mainsVoltage,
     weightKg: o.projector.kg,
+    warp: ws,
+  };
+}
+
+/** Converte coordenadas da imagem (−1..1) em coordenadas do raster (−1..1), aplicando o warp. */
+export function imageToRaster(item: ProjectorItem): (u: number, v: number) => [number, number] {
+  const m = warpMaps(item.warp);
+  if (!m) return (u, v) => [u, v];
+  return (u, v) => {
+    const r = applyH(m.toRaster, (u + 1) / 2, (v + 1) / 2) ?? [0.5, 0.5];
+    return [r[0] * 2 - 1, r[1] * 2 - 1];
+  };
+}
+
+/** Converte coordenadas do raster (−1..1) em coordenadas da imagem (−1..1); null fora da imagem corrigida. */
+export function rasterToImage(item: ProjectorItem): (u: number, v: number) => [number, number] | null {
+  const m = warpMaps(item.warp);
+  const inside = (u: number, v: number): [number, number] | null => (Math.abs(u) <= 1 && Math.abs(v) <= 1 ? [u, v] : null);
+  if (!m) return inside;
+  const H: H3 = m.toImage;
+  return (u, v) => {
+    if (Math.abs(u) > 1 || Math.abs(v) > 1) return null;
+    const r = applyH(H, (u + 1) / 2, (v + 1) / 2);
+    return r ? inside(r[0] * 2 - 1, r[1] * 2 - 1) : null;
   };
 }
 
@@ -177,22 +213,25 @@ export interface LuxMap {
   nitsAvg: number;
 }
 
+interface Lit { item: ProjectorItem; index: number; o: Optics; toImage: ReturnType<typeof rasterToImage> }
+
 /** Mapa de luz de uma superfície somando todos os projetores ligados (sem oclusão entre superfícies). */
 export function surfaceLuxMap(surface: SurfaceItem, project: Project, cat: Catalog, nu = 96, nv = 54): LuxMap {
+  if (surface.shape === 'mesh') return meshLuxMap(surface, project, cat);
   const lux = new Float32Array(nu * nv);
   const count = new Uint8Array(nu * nv);
   const mask = new Uint32Array(nu * nv);
   const projectors = projectorsOf(project)
-    .map((item, index) => ({ item, index, o: item.on ? resolveOptics(item, cat) : null }))
-    .filter((x): x is { item: ProjectorItem; index: number; o: Optics } => x.o !== null);
+    .map((item, index) => ({ item, index, o: item.on ? resolveOptics(item, cat) : null, toImage: rasterToImage(item) }))
+    .filter((x): x is Lit => x.o !== null);
 
   for (let j = 0; j < nv; j++) {
     for (let i = 0; i < nu; i++) {
       const { p, n } = surfaceWorld(surface, (i + 0.5) / nu, (j + 0.5) / nv);
       const k = j * nu + i;
-      for (const { item, index, o } of projectors) {
+      for (const { item, index, o, toImage } of projectors) {
         const r = pointToRaster(item, o, p);
-        if (!r || Math.abs(r.u) > 1 || Math.abs(r.v) > 1) continue;
+        if (!r || !toImage(r.u, r.v)) continue;
         const toProj = norm(sub(item.pos, p));
         let cosInc = dot(n, toProj);
         if (surface.twoSided) cosInc = Math.abs(cosInc);
@@ -219,6 +258,100 @@ export function surfaceLuxMap(surface: SurfaceItem, project: Project, cat: Catal
     luxAvg,
     nitsAvg: (luxAvg * surface.gain) / Math.PI,
   };
+}
+
+const sampleCache = new WeakMap<MeshData, { scale: number; s: ReturnType<typeof samples> }>();
+
+/** Mapa de luz de um modelo importado: um valor por amostra (triângulos subdivididos; nu = n.º de amostras, nv = 1). */
+const meshMapCache = new WeakMap<MeshData, { key: string; map: LuxMap }>();
+
+function meshLuxMap(surface: SurfaceItem, project: Project, cat: Catalog): LuxMap {
+  const mesh = surface.mesh;
+  // O cálculo com oclusão é pesado: só se repete quando os projetores ou as superfícies mudam.
+  const key = JSON.stringify([project.items.map((i) => (i.type === 'projector' || i.type === 'surface' ? { ...i, mesh: i.type === 'surface' ? i.mesh?.v.length : 0 } : null)), surface.id]);
+  const cached = mesh && meshMapCache.get(mesh);
+  if (cached && cached.key === key) return cached.map;
+  const surfaces = surfacesOf(project);
+  const k = surface.scale ?? 1;
+  let sc = mesh ? sampleCache.get(mesh) : undefined;
+  if (mesh && (!sc || sc.scale !== k)) { sc = { scale: k, s: samples(mesh, k) }; sampleCache.set(mesh, sc); }
+  const T = sc?.s ?? [], n = T.length;
+  const lux = new Float32Array(n), count = new Uint8Array(n), mask = new Uint32Array(n);
+  const R = rotYXZ(surface.rot[0], surface.rot[1], surface.rot[2]);
+  const projectors = projectorsOf(project)
+    .map((item, index) => ({ item, index, o: item.on ? resolveOptics(item, cat) : null, toImage: rasterToImage(item) }))
+    .filter((x): x is Lit => x.o !== null);
+  let area = 0, covA = 0, overA = 0, sum = 0, maxLux = 0;
+  for (let t = 0; t < n; t++) {
+    const c = T[t].c, w = mulMV(R, [c[0] * k, c[1] * k, c[2] * k]);
+    const p: Vec3 = [surface.pos[0] + w[0], surface.pos[1] + w[1], surface.pos[2] + w[2]];
+    const nw = mulMV(R, T[t].n);
+    for (const { item, index, o, toImage } of projectors) {
+      const r = pointToRaster(item, o, p);
+      if (!r || !toImage(r.u, r.v)) continue;
+      const toP = sub(p, item.pos), d = dist(item.pos, p);
+      const first = castRay({ o: item.pos, d: norm(toP) }, surfaces);
+      if (first && first.t < d - Math.max(0.01, d * 1e-3)) continue;
+      const cosInc = Math.abs(dot(nw, norm(sub(item.pos, p))));
+      const e = illuminance(o, r.depth, cosInc, r.depth / dist(item.pos, p));
+      if (e <= 0) continue;
+      lux[t] += e; count[t]++; mask[t] |= 1 << (index % 32);
+    }
+    const a = T[t].a;
+    area += a;
+    if (count[t]) { covA += a; sum += lux[t] * a; }
+    if (count[t] > 1) overA += a;
+    if (lux[t] > maxLux) maxLux = lux[t];
+  }
+  const luxAvg = covA ? sum / covA : 0;
+  const map: LuxMap = {
+    nu: n, nv: 1, lux, count, mask, maxLux,
+    coverage: area ? covA / area : 0, overlap: area ? overA / area : 0,
+    luxAvg, nitsAvg: (luxAvg * surface.gain) / Math.PI,
+  };
+  if (mesh) meshMapCache.set(mesh, { key, map });
+  return map;
+}
+
+/**
+ * Parte da imagem de cada projetor que se sobrepõe a outros (para o test pattern e o blend).
+ * Grelha nu×nv em coordenadas da imagem, linha 0 em baixo: −1 = não atinge superfície;
+ * senão o peso de blend deste projetor (1 = sozinho, <1 = zona partilhada).
+ */
+export function blendGrid(item: ProjectorItem, project: Project, cat: Catalog, nu = 160, nv = 100): Float32Array {
+  const out = new Float32Array(nu * nv).fill(-1);
+  const o = resolveOptics(item, cat);
+  if (!o) return out;
+  const surfaces = surfacesOf(project);
+  const twoSided = new Map(surfaces.map((s) => [s.id, s.twoSided || s.shape === 'mesh']));
+  const others = projectorsOf(project)
+    .filter((q) => q.id !== item.id && q.on)
+    .map((q) => ({ q, o: resolveOptics(q, cat), toImage: rasterToImage(q) }))
+    .filter((x): x is { q: ProjectorItem; o: Optics; toImage: ReturnType<typeof rasterToImage> } => x.o !== null);
+  const toRaster = imageToRaster(item);
+  // Peso suave: distância à borda da imagem, como num blend automático.
+  const edge = (u: number, v: number) => Math.max(0, Math.min(1 - Math.abs(u), 1 - Math.abs(v)));
+  for (let j = 0; j < nv; j++)
+    for (let i = 0; i < nu; i++) {
+      const u = -1 + ((i + 0.5) * 2) / nu, v = -1 + ((j + 0.5) * 2) / nv;
+      const r = toRaster(u, v);
+      const hit = castRay(worldRay(item, o, r[0], r[1]), surfaces);
+      if (!hit) continue;
+      const mine = edge(u, v) ** 1.5;
+      let total = mine;
+      for (const x of others) {
+        const pr = pointToRaster(x.q, x.o, hit.p);
+        const im = pr && x.toImage(pr.u, pr.v);
+        if (!im) continue;
+        // A superfície tem de estar virada para o outro projetor e sem nada no caminho.
+        if (dot(hit.n, sub(x.q.pos, hit.p)) <= 0 && !twoSided.get(hit.surfaceId)) continue;
+        const back = castRay({ o: x.q.pos, d: norm(sub(hit.p, x.q.pos)) }, surfaces);
+        if (back && back.t < dist(x.q.pos, hit.p) - 0.02) continue;
+        total += edge(im[0], im[1]) ** 1.5;
+      }
+      out[j * nu + i] = total > 0 ? mine / total : 1;
+    }
+  return out;
 }
 
 /** Rotação [yaw, pitch, 0] para apontar o projetor a um ponto. */
@@ -252,4 +385,37 @@ export function autoLens(item: ProjectorItem, project: Project, cat: Catalog): L
     if (!best || score < best.score) best = { lens: l.id, model: l.model, zoom, tr, exact, score };
   }
   return best && { lens: best.lens, model: best.model, zoom: best.zoom, tr: best.tr, exact: best.exact };
+}
+
+/**
+ * Keystone automático: os cantos do raster no plano do ponto apontado definem um quadrilátero;
+ * o maior retângulo direito com o formato do projetor dentro dele, levado de volta ao raster,
+ * dá os 4 cantos do warp (em % do raster).
+ */
+export function autoKeystone(item: ProjectorItem, project: Project, cat: Catalog): { c: [number, number][]; width: number; height: number } | string {
+  const o = resolveOptics(item, cat);
+  if (!o) return 'Modelo de projetor desconhecido.';
+  const surfaces = surfacesOf(project);
+  const center = castRay(worldRay(item, o, 0, 0), surfaces);
+  if (!center) return 'O centro da imagem não atinge nenhuma superfície.';
+  const n = center.n;
+  let ux = cross([0, 1, 0], n);
+  if (len(ux) < 0.15) ux = cross(mulMV(rotYXZ(item.rot[0], item.rot[1], item.rot[2]), [0, 0, 1]), n);
+  ux = norm(ux);
+  const vy = norm(cross(n, ux));
+  const Q: [number, number][] = [];
+  for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    const ray = worldRay(item, o, u, v), den = dot(ray.d, n);
+    if (den > -1e-4) return 'Um canto do raster não atinge o plano do alvo (ângulo demasiado rasante).';
+    const t = dot(sub(center.p, ray.o), n) / den;
+    if (t <= 0) return 'Um canto do raster não atinge o plano do alvo.';
+    const p = sub(add(ray.o, scale(ray.d, t)), center.p);
+    Q.push([dot(p, ux), dot(p, vy)]);
+  }
+  const A = o.projector.res[0] / o.projector.res[1];
+  const R = inscribedRect(Q, A), G = homography(Q, UNIT);
+  if (!R || !G) return 'Não foi possível encontrar um retângulo dentro da imagem.';
+  const c = R.map(([x, y]) => applyH(G, x, y) ?? [0, 0]).map(([a, b]) => [Math.round(a * 1e4) / 100, Math.round(b * 1e4) / 100] as [number, number]);
+  const width = Math.hypot(R[1][0] - R[0][0], R[1][1] - R[0][1]);
+  return { c, width, height: width / A };
 }

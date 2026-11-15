@@ -1,4 +1,5 @@
 // Vista 3D (three.js): desenha o projeto, trata da seleção e do gizmo de mover/rodar.
+// No modo «Luz» cada projetor projeta o seu test pattern nas superfícies (com sombras e blend), como na obra.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
@@ -6,12 +7,26 @@ import type { Catalog } from '../core/db';
 import { DEG, Vec3 } from '../core/math';
 import type { Item, LedWallItem, Project, ProjectorItem, SurfaceItem } from '../core/model';
 import type { Analysis } from '../core/report';
-import type { LuxMap } from '../core/coverage';
+import { LuxMap, castRay, imageToRaster, surfacesOf } from '../core/coverage';
 import { ledColumns } from '../core/led';
 import { surfaceLocal } from '../core/surface';
+import { resolveOptics, worldRay } from '../core/optics';
+import { warpMaps } from '../core/warp';
+import type { MeshData } from '../core/mesh';
+import { buildProjectorModel, ProjectorMesh } from './projectorModel';
+import { renderPattern } from './pattern';
 
 export type ViewMode = 'persp' | 'plan' | 'front' | 'side';
-export type MapMode = 'cor' | 'lux';
+export type MapMode = 'cor' | 'lux' | 'luz';
+export type LightContent = 'pattern' | 'white' | 'color';
+
+export interface LightOptions {
+  content: LightContent;
+  /** Multiplicador da exposição (1 = automático). */
+  exposure: number;
+  /** Blend suave nas zonas partilhadas. */
+  blend: boolean;
+}
 
 export interface ViewportEvents {
   onSelect(id: string | null): void;
@@ -47,11 +62,108 @@ function disposeTree(o: THREE.Object3D): void {
     m.geometry?.dispose?.();
     const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
     for (const mat of mats) {
+      if (mat.userData.shared) continue;
       (mat as THREE.MeshBasicMaterial).map?.dispose?.();
       mat.dispose?.();
     }
   });
 }
+
+/** Identificador estável de uma malha, para não serializar os vértices em cada atualização. */
+const meshIds = new WeakMap<MeshData, number>();
+let meshSeq = 0;
+const meshId = (m: MeshData | undefined) => {
+  if (!m) return 0;
+  let id = meshIds.get(m);
+  if (!id) { id = ++meshSeq; meshIds.set(m, id); }
+  return id;
+};
+
+// ── Luz projetada ─────────────────────────────────────────────────────────
+const MAXP = 16;
+const DEPTH_W = 768, DEPTH_H = 480, PAT_W = 1024, PAT_H = 640;
+const NEAR = 0.05, FAR = 400;
+/** Camada dos objetos que fazem sombra à luz dos projetores. */
+const OCCLUDER = 1;
+
+const LIGHT_VERT = /* glsl */ `
+  varying vec3 vW; varying vec3 vN;
+  void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal);
+    gl_Position = projectionMatrix * viewMatrix * w; }`;
+
+const LIGHT_FRAG = /* glsl */ `
+  precision highp sampler2DArray;
+  varying vec3 vW; varying vec3 vN;
+  uniform int uCount; uniform int uContent; uniform float uRef; uniform float uBlend; uniform float uTwoSided; uniform float uGain;
+  uniform int uMode; uniform float uMax;
+  uniform mat4 uPV[${MAXP}]; uniform vec3 uPos[${MAXP}]; uniform vec4 uPrm[${MAXP}]; uniform mat3 uH[${MAXP}]; uniform vec3 uCol[${MAXP}];
+  uniform sampler2D uDepth; uniform vec2 uAtlas; uniform sampler2DArray uPat;
+  vec3 srgb(float r, float g, float b){ return pow(vec3(r, g, b) / 255.0, vec3(2.2)); }
+  vec3 ramp(float t){ t = clamp(t, 0.0, 1.0);
+    vec3 c0 = srgb(16.,22.,56.), c1 = srgb(31.,79.,216.), c2 = srgb(25.,195.,125.), c3 = srgb(255.,210.,61.), c4 = srgb(255.,77.,61.);
+    return t < 0.25 ? mix(c0, c1, t / 0.25) : t < 0.5 ? mix(c1, c2, (t - 0.25) / 0.25) : t < 0.75 ? mix(c2, c3, (t - 0.5) / 0.25) : mix(c3, c4, (t - 0.75) / 0.25); }
+  void main(){
+    vec3 N = normalize(vN);
+    vec3 acc = vec3(0.0); float wsum = 0.0; vec3 sum = vec3(0.0); float n = 0.0; float luxT = 0.0; vec3 csum = vec3(0.0);
+    for (int i = 0; i < ${MAXP}; i++) {
+      if (i >= uCount) break;
+      if (uPrm[i].w < 0.5) continue;
+      vec4 cp = uPV[i] * vec4(vW, 1.0);
+      if (cp.w <= 0.0) continue;
+      vec2 ndc = cp.xy / cp.w;
+      if (abs(ndc.x) > 1.0 || abs(ndc.y) > 1.0) continue;
+      vec2 uv = ndc * 0.5 + 0.5;
+      vec3 hq = uH[i] * vec3(uv, 1.0);
+      if (hq.z <= 0.0) continue;
+      vec2 cu = hq.xy / hq.z;
+      if (cu.x < 0.0 || cu.x > 1.0 || cu.y < 0.0 || cu.y > 1.0) continue;
+      vec3 toP = uPos[i] - vW; float d = length(toP);
+      float cosT = dot(N, toP / d);
+      if (cosT < 0.0) { if (uTwoSided > 0.5) cosT = -cosT; else continue; }
+      // Atlas de profundidade: um bloco por projetor; guarda 1/(1+d) (0 = nada à frente).
+      vec2 tile = vec2(mod(float(i), uAtlas.x), floor(float(i) / uAtlas.x));
+      float enc = texture(uDepth, (tile + clamp(uv, 0.001, 0.999)) / uAtlas).r;
+      float stored = enc > 0.0 ? 1.0 / enc - 1.0 : 1e9;
+      if (d > stored + 0.03 + 0.004 * d) continue;
+      float z = cp.w; float cosA = z / d;
+      float lux = uPrm[i].z / (uPrm[i].x * uPrm[i].y * z * z) * cosT / cosA;
+      vec3 c = uContent == 0 ? texture(uPat, vec3(cu, float(i))).rgb : uContent == 1 ? vec3(1.0) : uCol[i];
+      vec3 e = c * lux;
+      vec2 m = min(cu, 1.0 - cu) * 2.0; float w = pow(max(min(m.x, m.y), 1e-4), 1.5);
+      acc += e * w; wsum += w; sum += e; n += 1.0; luxT += lux; csum += pow(uCol[i], vec3(1.0));
+    }
+    if (uMode == 1 || uMode == 2) {
+      // Cobertura e Lux calculados por píxel (modelos importados), com as mesmas cores da análise.
+      vec3 shade = vec3(0.55 + 0.45 * abs(dot(N, normalize(vec3(0.35, 0.8, 0.45)))));
+      vec3 o2 = srgb(44., 49., 58.);
+      if (n > 0.5) o2 = uMode == 2 ? ramp(luxT / uMax) : (n > 1.5 ? min(csum / n + vec3(0.06), vec3(1.0)) : csum * 0.6);
+      gl_FragColor = vec4(o2 * shade, 1.0);
+      #include <colorspace_fragment>
+      return;
+    }
+    vec3 L = n < 0.5 ? vec3(0.0) : (uBlend > 0.5 ? acc / wsum : sum);
+    vec3 base = vec3(0.035, 0.038, 0.045) * (0.6 + 0.4 * abs(N.y));
+    vec3 o = base + (1.0 - exp(-L * uGain / uRef * 1.6));
+    gl_FragColor = vec4(o, 1.0);
+    #include <colorspace_fragment>
+  }`;
+
+const DEPTH_MAT = new THREE.ShaderMaterial({
+  side: THREE.DoubleSide,
+  uniforms: { uEye: { value: new THREE.Vector3() } },
+  vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+  fragmentShader: 'uniform vec3 uEye; varying vec3 vW; void main(){ gl_FragColor = vec4(1.0 / (1.0 + length(vW - uEye)), 0.0, 0.0, 1.0); }',
+});
+
+const BEAM_FRAG = /* glsl */ `
+  uniform vec3 uC; uniform float uK; varying float vt; varying float vd;
+  void main(){ float f = uK * (0.30 / (1.0 + pow(vd / 4.0, 2.0)) + 0.015) * (1.0 - 0.6 * vt);
+    gl_FragColor = vec4(uC * f, 1.0); }`;
+const BEAM_VERT = /* glsl */ `
+  attribute float t; uniform vec3 uO; varying float vt; varying float vd;
+  void main(){ vt = t; vec4 w = modelMatrix * vec4(position, 1.0); vd = length(w.xyz - uO); gl_Position = projectionMatrix * viewMatrix * w; }`;
+
+interface ProjRT { cam: THREE.PerspectiveCamera; sig: string }
 
 export class Viewport {
   private renderer: THREE.WebGLRenderer;
@@ -63,12 +175,29 @@ export class Viewport {
   private gizmo: TransformControls;
   private handles = new Map<string, THREE.Group>();
   private overlay = new THREE.Group();
+  private beams = new THREE.Group();
   private labels: HTMLDivElement;
   private labelEls = new Map<string, HTMLDivElement>();
   private selected: string | null = null;
   private mode: ViewMode = 'persp';
   private gizmoBusy = false;
   private framed = false;
+  private hemi: THREE.HemisphereLight;
+  private sun: THREE.DirectionalLight;
+  private grid: THREE.GridHelper;
+
+  private mapMode: MapMode = 'cor';
+  private light: LightOptions = { content: 'pattern', exposure: 1, blend: true };
+  private showFrustum = true;
+  private showBeam = true;
+  private lightMat: THREE.ShaderMaterial;
+  private depthRT: THREE.WebGLRenderTarget | null = null;
+  private atlas: [number, number] = [1, 1];
+  private patTex: THREE.DataArrayTexture | null = null;
+  private patSig: string[] = [];
+  private projRT = new Map<string, ProjRT>();
+  private lightDirty = true;
+  private last: { project: Project; analysis: Analysis } | null = null;
 
   constructor(private host: HTMLElement, private cat: Catalog, private events: ViewportEvents) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -79,12 +208,25 @@ export class Viewport {
     this.labels.className = 'labels';
     host.appendChild(this.labels);
 
-    const grid = new THREE.GridHelper(80, 80, 0x3a4250, 0x232830);
-    this.scene.add(grid, new THREE.AxesHelper(1.5), this.overlay);
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x30343c, 1.6));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.4);
-    sun.position.set(6, 12, 8);
-    this.scene.add(sun);
+    this.grid = new THREE.GridHelper(80, 80, 0x3a4250, 0x232830);
+    this.scene.add(this.grid, new THREE.AxesHelper(1.5), this.overlay, this.beams);
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0x30343c, 1.6);
+    this.scene.add(this.hemi);
+    this.sun = new THREE.DirectionalLight(0xffffff, 1.4);
+    this.sun.position.set(6, 12, 8);
+    this.scene.add(this.sun);
+
+    const U: Record<string, THREE.IUniform> = {
+      uCount: { value: 0 }, uContent: { value: 0 }, uRef: { value: 300 }, uBlend: { value: 1 }, uTwoSided: { value: 0 }, uGain: { value: 1 },
+      uMode: { value: 0 }, uMax: { value: 300 },
+      uPV: { value: [...Array(MAXP)].map(() => new THREE.Matrix4()) },
+      uPos: { value: [...Array(MAXP)].map(() => new THREE.Vector3()) },
+      uPrm: { value: [...Array(MAXP)].map(() => new THREE.Vector4()) },
+      uH: { value: [...Array(MAXP)].map(() => new THREE.Matrix3()) },
+      uCol: { value: [...Array(MAXP)].map(() => new THREE.Color()) },
+      uDepth: { value: null }, uAtlas: { value: new THREE.Vector2(1, 1) }, uPat: { value: null },
+    };
+    this.lightMat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: LIGHT_VERT, fragmentShader: LIGHT_FRAG, side: THREE.DoubleSide });
 
     this.persp.position.set(14, 11, 24);
     this.orbit = new OrbitControls(this.camera, this.renderer.domElement);
@@ -108,11 +250,17 @@ export class Viewport {
     this.resize();
     const loop = () => {
       this.orbit.update();
+      if (this.lightDirty && (this.mapMode === 'luz' || this.hasMesh())) this.updateLight();
       this.renderer.render(this.scene, this.camera);
       this.updateLabels();
       requestAnimationFrame(loop);
     };
     loop();
+  }
+
+  private hasMesh(): boolean {
+    for (const h of this.handles.values()) if (h.userData.isMesh) return true;
+    return false;
   }
 
   private emitTransform(done: boolean): void {
@@ -158,6 +306,18 @@ export class Viewport {
     this.gizmo.setSpace(mode === 'rotate' ? 'local' : 'world');
   }
 
+  /** Cone (linhas do frustum) e feixe de luz visíveis. */
+  setCone(frustum: boolean, beam: boolean): void {
+    this.showFrustum = frustum;
+    this.showBeam = beam;
+    if (this.last) this.rebuildOverlay(this.last.project, this.last.analysis);
+  }
+
+  setLight(opt: Partial<LightOptions>): void {
+    this.light = { ...this.light, ...opt };
+    this.lightDirty = true;
+  }
+
   private bounds(): THREE.Box3 {
     const box = new THREE.Box3();
     for (const h of this.handles.values()) box.expandByObject(h);
@@ -197,6 +357,16 @@ export class Viewport {
   /** Atualiza a cena a partir do projeto e da análise. */
   sync(project: Project, analysis: Analysis, selected: string | null, mapMode: MapMode): void {
     this.selected = selected;
+    this.last = { project, analysis };
+    const modeChanged = this.mapMode !== mapMode;
+    this.mapMode = mapMode;
+    const dark = mapMode === 'luz';
+    this.renderer.setClearColor(dark ? 0x07080a : 0x14171c);
+    this.hemi.intensity = dark ? 0.35 : 1.6;
+    this.sun.intensity = dark ? 0.25 : 1.4;
+    (this.grid.material as THREE.Material).opacity = dark ? 0.35 : 1;
+    (this.grid.material as THREE.Material).transparent = dark;
+
     const alive = new Set(project.items.map((i) => i.id));
     for (const [id, h] of this.handles) {
       if (alive.has(id)) continue;
@@ -206,6 +376,7 @@ export class Viewport {
       this.handles.delete(id);
       this.labelEls.get(id)?.remove();
       this.labelEls.delete(id);
+      this.projRT.delete(id);
     }
 
     const colors = project.items.filter((i): i is ProjectorItem => i.type === 'projector').map((p) => hexRgb(p.color));
@@ -226,18 +397,24 @@ export class Viewport {
       }
       h.position.set(item.pos[0], item.pos[1], item.pos[2]);
       h.rotation.set(item.rot[1] * DEG, item.rot[0] * DEG, item.rot[2] * DEG);
-      const { pos: _p, rot: _r, name: _n, wiring: _w, ...shape } = item as Item & Record<string, unknown>;
-      const sig = JSON.stringify(shape);
+      const { pos: _p, rot: _r, name: _n, wiring: _w, mesh: _m, color: _c, on: _o, warp: _wp, ...shape } = item as Item & Record<string, unknown>;
+      const sig = JSON.stringify({ ...shape, mesh: item.type === 'surface' ? meshId(item.mesh) : 0 });
       if (h.userData.sig !== sig) {
         for (const c of [...h.children]) { h.remove(c); disposeTree(c); }
         if (item.type === 'surface') this.buildSurface(h, item);
         else if (item.type === 'projector') this.buildProjector(h, item);
         else this.buildLedWall(h, item);
         h.userData.sig = sig;
+        h.userData.mode = undefined;
       }
+      if (item.type === 'projector') (h.userData.model as ProjectorMesh | undefined)?.setState(item.color, item.on);
       if (item.type === 'surface') {
+        if (h.userData.mode !== mapMode || modeChanged) this.applySurfaceMode(h, item);
         const map = analysis.surfaces.find((s) => s.id === item.id)?.map;
-        if (map) this.paint(h, map, mapMode, colors, luxScale);
+        if (h.userData.isMesh) {
+          const u = ((h.userData.surf as THREE.Mesh).material as THREE.ShaderMaterial).uniforms;
+          if (u?.uMax) { u.uMax.value = luxScale; u.uGain.value = item.gain; }
+        } else if (map && mapMode !== 'luz') this.paint(h, map, mapMode, colors, luxScale);
       }
       const el = this.labelEls.get(item.id)!;
       el.textContent = item.name;
@@ -250,18 +427,22 @@ export class Viewport {
     if (!sel && this.gizmo.object) this.gizmo.detach();
 
     this.rebuildOverlay(project, analysis);
+    this.lightDirty = true;
     if (!this.framed && project.items.length) { this.framed = true; this.setView(this.mode); }
   }
 
   frame(): void { this.setView(this.mode); }
 
+  // ── Superfícies ─────────────────────────────────────────────────────────
   private buildSurface(h: THREE.Group, s: SurfaceItem): void {
-    const nu = s.shape === 'plane' ? 1 : 64, nv = s.shape === 'dome' ? 24 : 1;
-    const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+    if (s.shape === 'mesh') return this.buildMesh(h, s);
+    const nu = s.shape === 'plane' ? 1 : 64, nv = s.shape === 'dome' ? 24 : s.shape === 'plane' ? 1 : 1;
+    const pos: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = [];
     for (let j = 0; j <= nv; j++)
       for (let i = 0; i <= nu; i++) {
-        const { p } = surfaceLocal(s, i / nu, j / nv);
+        const { p, n } = surfaceLocal(s, i / nu, j / nv);
         pos.push(p[0], p[1], p[2]);
+        nor.push(n[0], n[1], n[2]);
         uv.push(i / nu, j / nv);
       }
     for (let j = 0; j < nv; j++)
@@ -271,6 +452,7 @@ export class Viewport {
       }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     geo.setIndex(idx);
     const canvas = document.createElement('canvas');
@@ -280,9 +462,81 @@ export class Viewport {
     tex.minFilter = THREE.LinearFilter;
     tex.generateMipmaps = false;
     const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
-    h.add(mesh, new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), new THREE.LineBasicMaterial({ color: 0x8a94a6 })));
-    h.userData.canvas = canvas;
-    h.userData.tex = tex;
+    mesh.layers.enable(OCCLUDER);
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), new THREE.LineBasicMaterial({ color: 0x8a94a6 }));
+    h.add(mesh, edges);
+    Object.assign(h.userData, { canvas, tex, surf: mesh, basic: mesh.material, edges });
+  }
+
+  /** Modelo importado: triângulos soltos (normal da face) para pintar cada um com a sua cor. */
+  private buildMesh(h: THREE.Group, s: SurfaceItem): void {
+    const m = s.mesh;
+    if (!m) return;
+    const nt = m.f.length / 3, pos = new Float32Array(nt * 9), nor = new Float32Array(nt * 9);
+    const V = m.v;
+    for (let t = 0; t < nt; t++) {
+      const a = m.f[t * 3] * 3, b = m.f[t * 3 + 1] * 3, c = m.f[t * 3 + 2] * 3;
+      const ux = V[b] - V[a], uy = V[b + 1] - V[a + 1], uz = V[b + 2] - V[a + 2];
+      const wx = V[c] - V[a], wy = V[c + 1] - V[a + 1], wz = V[c + 2] - V[a + 2];
+      let nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+      const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+      [a, b, c].forEach((q, k) => {
+        const o = t * 9 + k * 3;
+        pos[o] = V[q]; pos[o + 1] = V[q + 1]; pos[o + 2] = V[q + 2];
+        nor[o] = nx; nor[o + 1] = ny; nor[o + 2] = nz;
+      });
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    // Os modelos são pintados sempre pelo shader de luz (cobertura, lux ou luz real, com sombras).
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x2c313a, side: THREE.DoubleSide }));
+    mesh.scale.setScalar(s.scale ?? 1);
+    mesh.layers.enable(OCCLUDER);
+    h.add(mesh);
+    let edges: THREE.LineSegments | null = null;
+    if (nt <= 40000) {
+      edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), new THREE.LineBasicMaterial({ color: 0x5d6675, transparent: true, opacity: 0.6 }));
+      edges.scale.setScalar(s.scale ?? 1);
+      h.add(edges);
+    }
+    Object.assign(h.userData, { surf: mesh, basic: mesh.material, edges, isMesh: true });
+  }
+
+  private applySurfaceMode(h: THREE.Group, s: SurfaceItem): void {
+    const mesh = h.userData.surf as THREE.Mesh | undefined;
+    if (!mesh) return;
+    if (this.mapMode === 'luz' || h.userData.isMesh) {
+      // Cada superfície tem o seu material (lados e ganho) mas todos partilham as matrizes dos projetores.
+      const m = this.lightMat.clone();
+      m.uniforms = {
+        ...this.lightMat.uniforms, uTwoSided: { value: s.twoSided || s.shape === 'mesh' ? 1 : 0 }, uGain: { value: s.gain },
+        uMode: { value: { luz: 0, cor: 1, lux: 2 }[this.mapMode] }, uMax: { value: 300 },
+      };
+      if (mesh.material !== h.userData.basic) (mesh.material as THREE.Material).dispose();
+      mesh.material = m;
+    } else if (mesh.material !== h.userData.basic) {
+      (mesh.material as THREE.Material).dispose();
+      mesh.material = h.userData.basic;
+    }
+    const edges = h.userData.edges as THREE.LineSegments | null;
+    if (edges) {
+      const em = edges.material as THREE.LineBasicMaterial;
+      em.transparent = true;
+      em.opacity = this.mapMode === 'luz' ? 0.25 : h.userData.isMesh ? 0.6 : 1;
+    }
+    h.userData.mode = this.mapMode;
+  }
+
+  private cellColor(map: LuxMap, k: number, mode: MapMode, colors: [number, number, number][], luxScale: number): [number, number, number] {
+    if (map.count[k] <= 0) return BASE;
+    if (mode === 'lux') return ramp(map.lux[k] / luxScale);
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let p = 0; p < colors.length && p < 32; p++)
+      if (map.mask[k] & (1 << p)) { r += colors[p][0]; g += colors[p][1]; b += colors[p][2]; n++; }
+    if (!n) return BASE;
+    const boost = n > 1 ? 1.0 : 0.72, add = n > 1 ? 60 : 0;
+    return [Math.min(255, (r / n) * boost + add), Math.min(255, (g / n) * boost + add), Math.min(255, (b / n) * boost + add)];
   }
 
   private paint(h: THREE.Group, map: LuxMap, mode: MapMode, colors: [number, number, number][], luxScale: number): void {
@@ -293,32 +547,19 @@ export class Viewport {
     for (let j = 0; j < map.nv; j++)
       for (let i = 0; i < map.nu; i++) {
         const k = j * map.nu + i, o = ((map.nv - 1 - j) * map.nu + i) * 4;
-        let c: [number, number, number] = BASE;
-        if (map.count[k] > 0) {
-          if (mode === 'lux') c = ramp(map.lux[k] / luxScale);
-          else {
-            let r = 0, g = 0, b = 0, n = 0;
-            for (let p = 0; p < colors.length && p < 32; p++)
-              if (map.mask[k] & (1 << p)) { r += colors[p][0]; g += colors[p][1]; b += colors[p][2]; n++; }
-            const boost = n > 1 ? 1.0 : 0.72;
-            c = n ? [Math.min(255, (r / n) * boost + (n > 1 ? 60 : 0)), Math.min(255, (g / n) * boost + (n > 1 ? 60 : 0)), Math.min(255, (b / n) * boost + (n > 1 ? 60 : 0))] : BASE;
-          }
-        }
+        const c = this.cellColor(map, k, mode, colors, luxScale);
         img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
       }
     ctx.putImageData(img, 0, 0);
     tex.needsUpdate = true;
   }
 
+  // ── Projetores e LED ────────────────────────────────────────────────────
   private buildProjector(h: THREE.Group, p: ProjectorItem): void {
-    const body = this.cat.projector(p.model)?.body ?? { w: 0.5, h: 0.2, d: 0.5 };
-    const box = new THREE.Mesh(new THREE.BoxGeometry(body.w, body.h, body.d), new THREE.MeshLambertMaterial({ color: p.on ? 0xc9ced8 : 0x5a606b }));
-    box.position.z = body.d / 2;
-    const r = Math.min(body.h, body.w) * 0.32;
-    const lens = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.08, 24), new THREE.MeshBasicMaterial({ color: p.on ? p.color : '#444a55' }));
-    lens.rotation.x = Math.PI / 2;
-    lens.position.z = -0.04;
-    h.add(box, lens);
+    const model = buildProjectorModel(this.cat.projector(p.model));
+    model.setState(p.color, p.on);
+    h.add(model.group);
+    h.userData.model = model;
   }
 
   private buildLedWall(h: THREE.Group, w: LedWallItem): void {
@@ -352,6 +593,7 @@ export class Viewport {
       const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
       for (let v = 16; v < 20; v++) uv.setX(v, (i + uv.getX(v)) / cols); // face +Z
       const m = new THREE.Mesh(geo, [side, side, side, side, front, side]);
+      m.layers.enable(OCCLUDER);
       const pivot = new THREE.Group();
       pivot.position.set(f.center[0], f.center[1], f.center[2]);
       pivot.rotation.y = f.yawDeg * DEG;
@@ -361,26 +603,62 @@ export class Viewport {
     });
   }
 
+  // ── Cone, feixe e contorno ─────────────────────────────────────────────
   private rebuildOverlay(project: Project, analysis: Analysis): void {
     for (const c of [...this.overlay.children]) { this.overlay.remove(c); disposeTree(c); }
+    for (const c of [...this.beams.children]) { this.beams.remove(c); disposeTree(c); }
     const V = (p: Vec3) => new THREE.Vector3(p[0], p[1], p[2]);
+    const surfaces = surfacesOf(project);
+    const real = this.mapMode === 'luz';
     for (const item of project.items) {
       if (item.type !== 'projector' || !item.on) continue;
       const r = analysis.projectors.find((x) => x.id === item.id);
-      if (!r) continue;
+      const o = resolveOptics(item, this.cat);
+      if (!r || !o) continue;
       const lens = V(item.pos);
       // Afasta 1 cm da superfície, na direção do projetor, para não coincidir com a malha.
       const lift = (p: Vec3) => { const v = V(p); return v.add(lens.clone().sub(v).normalize().multiplyScalar(0.01)); };
-      const beam: THREE.Vector3[] = [];
-      for (const c of r.corners) if (c) beam.push(lens, lift(c));
-      if (beam.length)
-        this.overlay.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(beam), new THREE.LineBasicMaterial({ color: item.color, transparent: true, opacity: 0.55 })));
+
+      // Contorno da imagem, com ponto final no sítio onde cada raio acaba (superfície ou à distância de projeção).
+      const toR = imageToRaster(item), fallback = r.throwDistance ?? 10;
+      const end = (u: number, v: number): THREE.Vector3 => {
+        const q = toR(u, v), ray = worldRay(item, o, q[0], q[1]), hit = castRay(ray, surfaces);
+        return hit ? lift(hit.p) : V([ray.o[0] + ray.d[0] * fallback, ray.o[1] + ray.d[1] * fallback, ray.o[2] + ray.d[2] * fallback]);
+      };
+      const N = 16, ring: THREE.Vector3[] = [];
+      const edge = (f: (t: number) => [number, number]) => { for (let k = 0; k < N; k++) ring.push(end(...f(k / N))); };
+      edge((t) => [-1 + 2 * t, -1]); edge((t) => [1, -1 + 2 * t]); edge((t) => [1 - 2 * t, 1]); edge((t) => [-1, 1 - 2 * t]);
+
+      if (this.showFrustum) {
+        const lines: THREE.Vector3[] = [];
+        for (const k of [0, N, 2 * N, 3 * N]) lines.push(lens, ring[k]);
+        this.overlay.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lines), new THREE.LineBasicMaterial({ color: item.color, transparent: true, opacity: 0.6 })));
+      }
       const outline: THREE.Vector3[] = [];
-      const pts = [...r.outline, r.outline[0] ?? null];
-      for (let i = 0; i + 1 < pts.length; i++) { const a = pts[i], b = pts[i + 1]; if (a && b) outline.push(lift(a), lift(b)); }
-      if (outline.length)
-        this.overlay.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(outline), new THREE.LineBasicMaterial({ color: item.color })));
-      if (r.centerHit) {
+      for (let k = 0; k < ring.length; k++) outline.push(ring[k], ring[(k + 1) % ring.length]);
+      this.overlay.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(outline), new THREE.LineBasicMaterial({ color: item.color, transparent: real, opacity: real ? 0.5 : 1 })));
+
+      if (this.showBeam) {
+        const pos: number[] = [], t: number[] = [];
+        for (let k = 0; k < ring.length; k++) {
+          const a = ring[k], b = ring[(k + 1) % ring.length];
+          pos.push(lens.x, lens.y, lens.z, a.x, a.y, a.z, b.x, b.y, b.z);
+          t.push(0, 1, 1);
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute('t', new THREE.Float32BufferAttribute(t, 1));
+        const k = Math.min(3, Math.max(0.3, o.lumens / 20000)) * (real ? 1 : 0.6);
+        const mat = new THREE.ShaderMaterial({
+          transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+          uniforms: { uC: { value: new THREE.Color(real ? '#fff6ea' : item.color) }, uK: { value: k }, uO: { value: lens.clone() } },
+          vertexShader: BEAM_VERT, fragmentShader: BEAM_FRAG,
+        });
+        const beam = new THREE.Mesh(geo, mat);
+        beam.frustumCulled = false;
+        this.beams.add(beam);
+      }
+      if (r.centerHit && !real) {
         const axis = new THREE.Line(new THREE.BufferGeometry().setFromPoints([lens, V(r.centerHit.p)]), new THREE.LineDashedMaterial({ color: 0x9aa3b2, dashSize: 0.3, gapSize: 0.18, transparent: true, opacity: 0.7 }));
         axis.computeLineDistances();
         this.overlay.add(axis);
@@ -388,6 +666,110 @@ export class Viewport {
     }
     const sel = this.selected ? this.handles.get(this.selected) : undefined;
     if (sel) this.overlay.add(new THREE.BoxHelper(sel, 0xffb020));
+  }
+
+  // ── Luz projetada: profundidade por projetor e test patterns ───────────
+  private updateLight(): void {
+    this.lightDirty = false;
+    if (!this.last) return;
+    const { project } = this.last;
+    const projs = project.items.filter((i): i is ProjectorItem => i.type === 'projector').slice(0, MAXP);
+    const U = this.lightMat.uniforms;
+    const n = Math.max(1, projs.length);
+    const cols = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / cols);
+    if (!this.depthRT || this.atlas[0] !== cols || this.atlas[1] !== rows) {
+      this.depthRT?.dispose();
+      this.depthRT = new THREE.WebGLRenderTarget(cols * DEPTH_W, rows * DEPTH_H, { type: THREE.HalfFloatType, depthBuffer: true });
+      this.depthRT.texture.minFilter = this.depthRT.texture.magFilter = THREE.NearestFilter;
+      this.depthRT.texture.generateMipmaps = false;
+      this.atlas = [cols, rows];
+    }
+    this.updatePatterns(project, projs);
+
+    const prevTarget = this.renderer.getRenderTarget();
+    const prevClear = this.renderer.getClearColor(new THREE.Color()), prevAlpha = this.renderer.getClearAlpha();
+    // Preto = nada à frente do projetor (distância infinita).
+    this.renderer.setClearColor(0x000000, 1);
+    this.scene.overrideMaterial = DEPTH_MAT;
+    const bg = this.scene.background;
+    this.scene.background = null;
+    projs.forEach((p, i) => {
+      const o = resolveOptics(p, this.cat);
+      let pr = this.projRT.get(p.id);
+      if (!pr) { pr = { cam: new THREE.PerspectiveCamera(), sig: '' }; pr.cam.layers.set(OCCLUDER); this.projRT.set(p.id, pr); }
+      const cam = pr.cam;
+      cam.position.set(p.pos[0], p.pos[1], p.pos[2]);
+      cam.rotation.set(p.rot[1] * DEG, p.rot[0] * DEG, p.rot[2] * DEG, 'YXZ');
+      cam.updateMatrixWorld(true);
+      if (o) {
+        const l = (-0.5 + o.shiftH) * o.w1 * NEAR, r = (0.5 + o.shiftH) * o.w1 * NEAR;
+        const b = (-0.5 + o.shiftV) * o.h1 * NEAR, t = (0.5 + o.shiftV) * o.h1 * NEAR;
+        cam.projectionMatrix.makePerspective(l, r, t, b, NEAR, FAR);
+        cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+      }
+      DEPTH_MAT.uniforms.uEye.value.copy(cam.position);
+      const rt = this.depthRT!;
+      rt.viewport.set((i % cols) * DEPTH_W, Math.floor(i / cols) * DEPTH_H, DEPTH_W, DEPTH_H);
+      rt.scissor.copy(rt.viewport);
+      rt.scissorTest = true;
+      this.renderer.setRenderTarget(rt);
+      this.renderer.clear();
+      this.renderer.render(this.scene, cam);
+      (U.uPV.value as THREE.Matrix4[])[i].multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+      (U.uPos.value as THREE.Vector3[])[i].copy(cam.position);
+      (U.uPrm.value as THREE.Vector4[])[i].set(o?.w1 ?? 1, o?.h1 ?? 1, o?.lumens ?? 0, p.on && o ? 1 : 0);
+      (U.uCol.value as THREE.Color[])[i].set(p.color);
+      const m = warpMaps(p.warp), H = (U.uH.value as THREE.Matrix3[])[i];
+      // three.js Matrix3.set recebe por linhas, como a homografia.
+      if (m) H.set(...(m.toImage as [number, number, number, number, number, number, number, number, number]));
+      else H.identity();
+    });
+    this.scene.overrideMaterial = null;
+    this.scene.background = bg;
+    this.renderer.setRenderTarget(prevTarget);
+    this.renderer.setClearColor(prevClear, prevAlpha);
+
+    U.uCount.value = projs.length;
+    U.uDepth.value = this.depthRT.texture;
+    (U.uAtlas.value as THREE.Vector2).set(cols, rows);
+    U.uPat.value = this.patTex;
+    U.uContent.value = { pattern: 0, white: 1, color: 2 }[this.light.content];
+    U.uBlend.value = this.light.blend ? 1 : 0;
+    // Exposição automática: o branco corresponde à iluminância média das superfícies iluminadas.
+    const avg = this.last.analysis.surfaces.map((s) => s.map.luxAvg).filter((x) => x > 0);
+    const ref = avg.length ? Math.max(...avg) : 300;
+    U.uRef.value = Math.max(1, ref / Math.max(0.05, this.light.exposure));
+  }
+
+  private updatePatterns(project: Project, projs: ProjectorItem[]): void {
+    const n = Math.max(1, projs.length);
+    const sigs = projs.map((p) => JSON.stringify([p.name, p.color, p.model, p.lens, p.zoom, p.shiftH, p.shiftV, p.warp, project.meta.name]));
+    if (this.patTex && this.patTex.image.depth === n && sigs.every((s, i) => s === this.patSig[i])) return;
+    const layer = PAT_W * PAT_H * 4;
+    let data: Uint8Array<ArrayBuffer>;
+    if (!this.patTex || this.patTex.image.depth !== n) {
+      this.patTex?.dispose();
+      data = new Uint8Array(layer * n);
+      this.patTex = new THREE.DataArrayTexture(data, PAT_W, PAT_H, n);
+      this.patTex.colorSpace = THREE.SRGBColorSpace;
+      this.patTex.minFilter = THREE.LinearFilter;
+      this.patTex.magFilter = THREE.LinearFilter;
+      this.patTex.generateMipmaps = false;
+      this.patSig = [];
+    } else data = this.patTex.image.data as Uint8Array<ArrayBuffer>;
+    const c = document.createElement('canvas');
+    c.width = PAT_W; c.height = PAT_H;
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    projs.forEach((p, i) => {
+      if (this.patSig[i] === sigs[i]) return;
+      const pat = renderPattern(p, project, this.cat, { width: 1600 });
+      g.drawImage(pat, 0, 0, PAT_W, PAT_H);
+      const img = g.getImageData(0, 0, PAT_W, PAT_H).data;
+      // As texturas de dados não viram na vertical: a linha 0 tem de ser a de baixo.
+      for (let y = 0; y < PAT_H; y++) data.set(img.subarray((PAT_H - 1 - y) * PAT_W * 4, (PAT_H - y) * PAT_W * 4), i * layer + y * PAT_W * 4);
+    });
+    this.patSig = sigs;
+    this.patTex.needsUpdate = true;
   }
 
   private updateLabels(): void {

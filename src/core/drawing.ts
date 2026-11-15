@@ -38,6 +38,17 @@ export function projectPoint(view: ViewKind, p: Vec3): P2 {
 
 const fmt = (m: number): string => m.toFixed(2);
 
+/** Invólucro convexo 2D (cadeia monótona). */
+export function hull(pts: P2[]): P2[] {
+  const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const cr = (o: P2, a: P2, b: P2) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo: P2[] = [], up: P2[] = [];
+  for (const q of p) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (const q of p.reverse()) { while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  return [...lo.slice(0, -1), ...up.slice(0, -1)];
+}
+
 function boxEdges(corner: (x: number, y: number, z: number) => Vec3, x: [number, number], y: [number, number], z: [number, number]): [Vec3, Vec3][] {
   const c = (i: number, j: number, k: number) => corner(x[i], y[j], z[k]);
   const e: [Vec3, Vec3][] = [];
@@ -86,7 +97,16 @@ export function buildView(project: Project, analysis: Analysis, cat: Catalog, vi
         return pts;
       };
       let all: P2[] = [];
-      if (s.shape === 'plane') {
+      if (s.shape === 'mesh') {
+        // Modelo importado: contorno (invólucro convexo) dos vértices nesta vista.
+        const m = s.mesh, k = s.scale ?? 1, R = rotYXZ(s.rot[0], s.rot[1], s.rot[2]);
+        if (!m) continue;
+        const step = Math.max(1, Math.floor(m.v.length / 3 / 20000));
+        const pts: P2[] = [];
+        for (let i = 0; i < m.v.length; i += 3 * step) pts.push(pr(add(s.pos, mulMV(R, [m.v[i] * k, m.v[i + 1] * k, m.v[i + 2] * k]))));
+        all = hull(pts);
+        prims.push({ k: 'poly', pts: all, closed: true, layer: 'surface' });
+      } else if (s.shape === 'plane') {
         all = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) => pr(surfaceWorld(s, u, v).p));
         prims.push({ k: 'poly', pts: all, closed: true, layer: 'surface' });
       } else if (s.shape === 'cylinder') {

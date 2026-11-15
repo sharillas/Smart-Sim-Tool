@@ -1,0 +1,28 @@
+{
+ "_note": "Projetores e lentes acrescentados pelo Smart Sim Tool à base do MapSim. Junta-se em data/equipment.json com scripts/import-mapsim-db.mjs.",
+ "sources": {
+  "sonyFHZ85help": { "t": "Sony VPL-FHZ85/FHZ80 — Help Guide, Lens Shift Range (VS/HS por lente, % da imagem inteira)", "u": "https://helpguide.sony.net/vpl/fhz85/v1/en/contents/TP1000518821.html" },
+  "sonyFHZ85pc": { "t": "ProjectorCentral — Sony VPL-FHZ85B (brilho, TR da lente standard, lentes opcionais, medidas, peso)", "u": "https://www.projectorcentral.com/Sony-VPL-FHZ85B.htm" },
+  "sonyFHZ85": { "t": "Sony VPL-FHZ85 — especificações (pro.sony)", "u": "https://pro.sony/en_AU/pdf/vpl-fhz85" },
+  "sonyPHZ61pc": { "t": "ProjectorCentral — Sony VPL-PHZ61", "u": "https://www.projectorcentral.com/sony-vpl-phz61.htm" },
+  "sonyPHZ51pc": { "t": "ProjectorCentral — Sony VPL-PHZ51", "u": "https://www.projectorcentral.com/sony-vpl-phz51.htm" },
+  "sonyPHZ61": { "t": "Sony VPL-PHZ61 — especificações (pro.sony)", "u": "https://pro.sony/en_IN/pdf/products/laser-projectors/vpl-phz61" }
+ },
+ "shiftUnit": { "sony": "full", "sonyf": "full", "sonyp": "full" },
+ "projectors": [
+  { "id": "vpl-fhz85", "brand": "Sony", "model": "VPL-FHZ85", "family": "sonyf", "trCol": "sf", "res": [1920, 1200], "resNote": "WUXGA 1920×1200; 3LCD", "lumens": 7300, "lumNote": "7 300 lm ISO 21118 (5 840 lm em Eco), laser Z-Phosphor", "body": { "w": 0.46, "h": 0.169, "d": 0.494 }, "kg": 13, "src": ["sonyFHZ85pc", "sonyFHZ85"], "verified": true, "series": "VPL-F Series (3LCD laser, lente intercambiável)", "chip": 0.76, "power": { "max": 506, "note": "506 W (100–240 V) segundo a ProjectorCentral; confirmar na folha Sony" } },
+  { "id": "vpl-fhz80", "brand": "Sony", "model": "VPL-FHZ80", "family": "sonyf", "trCol": "sf", "res": [1920, 1200], "resNote": "WUXGA 1920×1200; 3LCD", "lumens": 6000, "lumNote": "6 000 lm ISO 21118 (4 800 lm em Eco), laser Z-Phosphor", "body": { "w": 0.46, "h": 0.169, "d": 0.494 }, "kg": 13, "src": ["sonyFHZ85pc", "sonyFHZ85"], "verified": true, "series": "VPL-F Series (3LCD laser, lente intercambiável)", "chip": 0.76, "power": { "max": 506, "note": "Mesmo chassis da FHZ85; confirmar na folha Sony" } },
+  { "id": "vpl-phz61", "brand": "Sony", "model": "VPL-PHZ61", "family": "sonyp", "trCol": "sp", "res": [1920, 1200], "resNote": "WUXGA 1920×1200; 3LCD", "lumens": 6400, "lumNote": "6 400 lm ISO 21118 (4 700 lm em Eco), laser", "body": { "w": 0.422, "h": 0.129, "d": 0.338 }, "kg": 7, "src": ["sonyPHZ61pc", "sonyPHZ61"], "verified": false, "series": "VPL-P Series (3LCD laser, lente fixa com zoom 1,6×)", "chip": 0.64, "power": { "max": 463, "note": "463 W (100–240 V) segundo a ProjectorCentral" } },
+  { "id": "vpl-phz51", "brand": "Sony", "model": "VPL-PHZ51", "family": "sonyp", "trCol": "sp", "res": [1920, 1200], "resNote": "WUXGA 1920×1200; 3LCD", "lumens": 5300, "lumNote": "5 300 lm ISO 21118 (4 000 lm em Eco), laser", "body": { "w": 0.422, "h": 0.129, "d": 0.338 }, "kg": 6.8, "src": ["sonyPHZ51pc"], "verified": false, "series": "VPL-P Series (3LCD laser, lente fixa com zoom 1,6×)", "chip": 0.64, "power": { "max": 463, "note": "463 W (100–240 V) segundo a ProjectorCentral" } }
+ ],
+ "lenses": [
+  { "id": "VPL-F-STD", "brand": "Sony", "model": "Lente standard VPL-F (incluída)", "type": "Zoom (standard)", "family": "sonyf", "tr": { "sf": [1.39, 2.23] }, "shift": { "v": [-5, 70], "h": [-32, 32], "verified": true, "note": "Sony: V +70% / −5%, H ±32% (% da imagem inteira)." }, "src": ["sonyFHZ85help", "sonyFHZ85pc"] },
+  { "id": "VPLL-3003", "brand": "Sony", "model": "VPLL-3003 (fixa, ultra curta)", "type": "Fixa", "family": "sonyf", "tr": { "sf": [0.33, 0.33] }, "shift": { "v": [-5, 5], "h": [-5, 5], "verified": true, "note": "Sony: V ±5%, H ±5%." }, "src": ["sonyFHZ85help", "sonyFHZ85pc"] },
+  { "id": "VPLL-3007", "brand": "Sony", "model": "VPLL-3007 (fixa)", "type": "Fixa", "family": "sonyf", "tr": { "sf": [0.65, 0.65] }, "shift": { "v": [-5, 10], "h": [-4, 4], "verified": true, "note": "Sony: V +10% / −5%, H ±4%." }, "src": ["sonyFHZ85help", "sonyFHZ85pc"] },
+  { "id": "VPLL-Z3009", "brand": "Sony", "model": "VPLL-Z3009", "type": "Zoom (curta)", "family": "sonyf", "tr": { "sf": [0.85, 1.0] }, "shift": { "v": [-5, 50], "h": [-24, 24], "verified": true, "note": "Sony: V +50% / −5%, H ±24%." }, "src": ["sonyFHZ85help", "sonyFHZ85pc"] },
+  { "id": "VPLL-Z3010", "brand": "Sony", "model": "VPLL-Z3010", "type": "Zoom (curta)", "family": "sonyf", "tr": { "sf": [1.0, 1.39] }, "shift": { "v": [-5, 60], "h": [-29, 29], "verified": true, "note": "Sony: V +60% / −5%, H ±29% (shift combinado reduz o alcance)." }, "src": ["sonyFHZ85help", "sonyFHZ85pc"] },
+  { "id": "VPLL-Z3024", "brand": "Sony", "model": "VPLL-Z3024", "type": "Zoom (longa)", "family": "sonyf", "tr": { "sf": [2.34, 3.19] }, "shift": { "v": [-5, 60], "h": [-32, 32], "verified": true, "note": "Sony: V +60% / −5%, H ±32%." }, "src": ["sonyFHZ85help", "sonyFHZ85pc"] },
+  { "id": "VPLL-Z3032", "brand": "Sony", "model": "VPLL-Z3032", "type": "Zoom (longa)", "family": "sonyf", "tr": { "sf": [3.18, 4.84] }, "shift": { "v": [-5, 60], "h": [-32, 32], "verified": true, "note": "Sony: V +60% / −5%, H ±32%." }, "src": ["sonyFHZ85help", "sonyFHZ85pc"] },
+  { "id": "VPL-P-FIX", "brand": "Sony", "model": "Lente fixa VPL-P (zoom 1,6×)", "type": "Zoom (incorporada)", "family": "sonyp", "tr": { "sp": [1.23, 1.97] }, "shift": { "v": [-35, 55], "h": [-15, 15], "verified": false, "note": "Fontes secundárias: V +55% / −35%, H ±15% (há listagens com o sinal vertical trocado — confirmar na folha Sony)." }, "src": ["sonyPHZ61pc", "sonyPHZ51pc"] }
+ ]
+}
