@@ -151,3 +151,35 @@ svg.graph .linklabel { font: 9.5px var(--mono); fill: #c8cfda; text-anchor: midd
   #left, #right { border: 0; border-top: 1px solid var(--line); }
   #status { white-space: normal; padding: 6px 12px; }
 }
+
+/* Cablagem desenhada à mão */
+svg.wires.draw { cursor: crosshair; touch-action: none; user-select: none; }
+svg.wires .cap.bad { fill: var(--bad); }
+.chain.empty b { color: var(--dim); font-weight: 400; }
+
+/* Diagrama: arrastar ligações */
+svg.graph .dot.drop { stroke-width: 4; r: 8; }
+svg.graph .ghost { filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.6)); }
+.devrow { display: flex; align-items: center; gap: 2px; }
+.devrow .dev { flex: 1; min-width: 0; }
+.devrow .mini { opacity: 0; padding: 1px 6px; }
+.devrow:hover .mini, .devrow .mini:focus-visible { opacity: 1; }
+.inspector .actions { display: flex; gap: 4px; }
+
+/* Editor de equipamento */
+.modal-back { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(8, 10, 13, 0.6); padding: 16px; }
+.modal { width: min(640px, 100%); max-height: 100%; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5); }
+.modal h2 { margin: 0; padding: 12px 14px; font-size: 13px; border-bottom: 1px solid var(--line); }
+.modal h3 { margin: 12px 0 4px; font-size: 11.5px; color: var(--dim); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+.modal .body { padding: 10px 14px; overflow-y: auto; display: grid; gap: 6px; }
+.modal .foot { display: flex; gap: 6px; padding: 10px 14px; border-top: 1px solid var(--line); }
+.modal input[type=text], .modal input[type=number], .modal select { width: 100%; min-width: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 3px; padding: 3px 6px; }
+.modal .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+.modal .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 10px; margin-top: 6px; }
+.modal .ports { display: grid; gap: 3px; }
+.modal .portrow { grid-template-columns: 1fr 90px 120px 60px 26px; }
+.modal .portrow.head span { font-size: 10.5px; color: var(--dim); }
+.modal .ports > button { justify-self: start; margin-top: 3px; }
+.modal .check { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+.modal button.danger { border-color: #6b2b27; color: var(--bad); }
+@media (max-width: 560px) { .modal .grid2, .modal .grid3 { grid-template-columns: 1fr; } .modal .portrow { grid-template-columns: 1fr 1fr; } }

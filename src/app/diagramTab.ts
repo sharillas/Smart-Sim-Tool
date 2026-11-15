@@ -1,10 +1,12 @@
 // Aba "Diagrama": esquema de sinal com equipamento da base de dados, elementos da cena e ligações entre portas.
-import type { PortGroup, Signal } from '../core/db';
-import { DiagNode, newId } from '../core/model';
+import type { DbDevice, PortGroup, Signal } from '../core/db';
+import { DiagLink, DiagNode, DiagPort, Diagram, newId } from '../core/model';
 import {
-  NODE_HEAD, NODE_ROW, NODE_W, PortRow, SIGNALS, connect, generateDiagram, linkSignal, nodeHeight, nodeRows, nodeSubtitle,
-  portPosition, pruneDiagram, removeNode,
+  NODE_HEAD, NODE_ROW, NODE_W, PortRow, SIGNALS, connect, generateDiagram, linkAt, linkSignal, nodeHeight, nodeRows, nodeSubtitle,
+  portPosition, portRow, pruneDiagram, removeNode,
 } from '../core/diagram';
+import { cloneDevice } from '../core/library';
+import { EditorResult, newDevice, openDeviceEditor } from './deviceEditor';
 import { AppCtx, Tab, h, pick, s } from './dom';
 
 type Pending = { node: string; row: PortRow } | null;
@@ -15,6 +17,7 @@ export function createDiagramTab(host: HTMLElement, ctx: AppCtx): Tab {
   let pending: Pending = null;
   let query = '';
   let stageEl: HTMLElement | null = null;
+  let rootEl: SVGGElement | null = null;
   let fitted = false;
 
   const diagram = () => ctx.project().diagram;
@@ -35,6 +38,26 @@ export function createDiagramTab(host: HTMLElement, ctx: AppCtx): Tab {
   }
   function addNode(n: Omit<DiagNode, 'id' | 'x' | 'y'>): void {
     mutate(() => { const id = newId('n'); diagram().nodes.push({ ...n, id, ...freeSpot() }); selNode = id; selLink = null; });
+  }
+
+  /** Abre o editor e aplica o resultado à biblioteca e ao projeto. */
+  function editDevice(dev: DbDevice, onSaved?: (d: DbDevice) => void): void {
+    openDeviceEditor(ctx, dev, (r: EditorResult) => {
+      const lib = ctx.project().library;
+      mutate(() => {
+        if (r.action === 'save') {
+          ctx.cat.saveUserDevice(r.device);
+          if (lib) lib.devices = lib.devices.map((x) => (x.id === r.device.id ? cloneDevice(r.device) : x));
+          onSaved?.(r.device);
+        } else {
+          ctx.cat.removeUserDevice(r.device.id);
+          if (lib) lib.devices = lib.devices.filter((x) => x.id !== r.device.id);
+        }
+      });
+      ctx.saveLibrary();
+      ctx.toast(r.action === 'save' ? `"${r.device.model}" gravado na biblioteca.`
+        : r.action === 'reset' ? `"${r.device.model}" voltou ao original da base de dados.` : 'Equipamento apagado da biblioteca.');
+    });
   }
 
   function fit(): void {
@@ -61,13 +84,14 @@ export function createDiagramTab(host: HTMLElement, ctx: AppCtx): Tab {
     });
     const deviceList = (): HTMLElement => {
       const qq = query.trim().toLowerCase();
-      const list = ctx.cat.db.devices.filter((x) => !qq || `${x.brand} ${x.model} ${x.category}`.toLowerCase().includes(qq));
+      const list = ctx.cat.devices().filter((x) => !qq || `${x.brand} ${x.model} ${x.category}`.toLowerCase().includes(qq));
       const groups = [...new Set(list.map((x) => x.category))];
       return h('div', { class: 'devices' }, ...groups.flatMap((c) => [
         h('div', { class: 'group' }, c),
-        ...list.filter((x) => x.category === c).map((x) => h('button', {
-          class: 'dev', title: x.note ?? '', onclick: () => addNode({ kind: 'device', device: x.id, label: x.model }),
-        }, h('b', {}, x.model), h('small', {}, x.brand))),
+        ...list.filter((x) => x.category === c).map((x) => h('div', { class: 'devrow' },
+          h('button', { class: 'dev', title: x.note ?? '', onclick: () => addNode({ kind: 'device', device: x.id, label: x.model }) },
+            h('b', {}, x.model), h('small', {}, `${ctx.cat.isEdited(x.id) ? '✎ ' : ''}${x.brand}`)),
+          h('button', { class: 'mini', title: 'Editar este equipamento', onclick: () => editDevice(x) }, '✎'))),
       ]), !list.length && h('div', { class: 'empty' }, 'Nada encontrado.'));
     };
     return h('aside', { class: 'side' },
@@ -83,8 +107,10 @@ export function createDiagramTab(host: HTMLElement, ctx: AppCtx): Tab {
       h('h2', {}, 'Equipamento'),
       h('div', { class: 'pad' }, search),
       deviceList(),
-      h('div', { class: 'pad' }, h('button', { onclick: () => addNode({ kind: 'custom', label: 'Equipamento', ports: [
-        { id: 'in-1', label: 'Entrada', dir: 'in', type: 'hdmi', count: 1 }, { id: 'out-1', label: 'Saída', dir: 'out', type: 'hdmi', count: 1 }] }) }, '+ Personalizado')),
+      h('div', { class: 'pad actions wrap' },
+        h('button', { title: 'Cria um equipamento na tua biblioteca', onclick: () => editDevice(newDevice(), (d) => addNode({ kind: 'device', device: d.id, label: d.model })) }, '+ Novo equipamento'),
+        h('button', { title: 'Nó só deste diagrama, com portas definidas à mão', onclick: () => addNode({ kind: 'custom', label: 'Equipamento', ports: [
+          { id: 'in-1', label: 'Entrada', dir: 'in', type: 'hdmi', count: 1 }, { id: 'out-1', label: 'Saída', dir: 'out', type: 'hdmi', count: 1 }] }) }, '+ Personalizado')),
     );
   }
 
@@ -103,8 +129,14 @@ export function createDiagramTab(host: HTMLElement, ctx: AppCtx): Tab {
     if (!node) return null;
     const label = h('input', { type: 'text', value: node.label });
     label.addEventListener('change', () => mutate(() => { node.label = label.value; }));
+    const dev = node.kind === 'device' ? ctx.cat.device(node.device ?? '') : undefined;
     const box = h('div', { class: 'inspector' }, h('b', {}, nodeSubtitle(node, ctx.project(), ctx.cat)), label,
-      h('button', { onclick: () => mutate(() => { removeNode(d, node.id); selNode = null; }) }, 'Apagar'));
+      h('div', { class: 'actions wrap' },
+        dev && h('button', { title: 'Muda as portas e os dados deste equipamento na biblioteca', onclick: () => editDevice(dev) }, 'Editar equipamento…'),
+        node.kind === 'custom' && h('button', { title: 'Passa este nó a equipamento da biblioteca, para o reutilizar', onclick: () => editDevice(
+          { id: newId('user'), brand: '', model: node.label, category: 'Personalizado', verified: 'utilizador', ports: JSON.parse(JSON.stringify(node.ports ?? [])) },
+          (saved) => { node.kind = 'device'; node.device = saved.id; delete node.ports; }) }, 'Guardar na biblioteca'),
+        h('button', { onclick: () => mutate(() => { removeNode(d, node.id); selNode = null; }) }, 'Apagar')));
     if (node.kind === 'custom') {
       const ports = node.ports ?? (node.ports = []);
       const types = (Object.keys(SIGNALS) as Signal[]).map((t): [string, string] => [t, SIGNALS[t].label]);
@@ -138,7 +170,7 @@ export function createDiagramTab(host: HTMLElement, ctx: AppCtx): Tab {
       const path = `M${p1.x},${p1.y} C${p1.x + dx},${p1.y} ${p2.x - dx},${p2.y} ${p2.x},${p2.y}`;
       const pickLink = (e: Event) => { e.stopPropagation(); selLink = link.id; selNode = null; pending = null; render(); };
       root.append(
-        s('path', { d: path, fill: 'none', stroke: SIGNALS[sig.type].color, 'stroke-width': link.id === selLink ? 4 : 2, 'stroke-dasharray': sig.mismatch ? '6 4' : '' }),
+        s('path', { d: path, fill: 'none', stroke: SIGNALS[sig.type].color, 'stroke-width': link.id === selLink ? 4 : 2, 'stroke-dasharray': sig.mismatch ? '6 4' : '', 'data-link': link.id }),
         s('path', { d: path, fill: 'none', stroke: 'transparent', 'stroke-width': 12, class: 'hit', onpointerdown: pickLink }));
       if (link.label) root.append(s('text', { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 - 5, class: 'linklabel' }, link.label));
     }
@@ -154,17 +186,19 @@ export function createDiagramTab(host: HTMLElement, ctx: AppCtx): Tab {
       const port = (row: PortRow, i: number, right: boolean) => {
         const y = NODE_HEAD + i * NODE_ROW + NODE_ROW / 2;
         const isPending = pending?.node === node.id && pending.row.group.id === row.group.id && pending.row.index === row.index;
-        const click = (e: Event) => { e.stopPropagation(); clickPort(node.id, row); };
+        const down = (e: PointerEvent) => startWire(e, node, row);
+        const tag = { 'data-node': node.id, 'data-port': row.group.id, 'data-index': row.index };
         g.append(
           s('text', { x: right ? NODE_W - 11 : 11, y: y + 3.5, class: `port${row.used ? '' : ' free'}`, 'text-anchor': right ? 'end' : 'start' }, clip(row.label, 18)),
-          s('circle', { cx: right ? NODE_W : 0, cy: y, r: isPending ? 7 : 5, fill: row.used ? SIGNALS[row.group.type].color : '#14171c', stroke: SIGNALS[row.group.type].color, 'stroke-width': 2, class: 'dot', onpointerdown: click }),
-          s('rect', { x: right ? NODE_W / 2 : 0, y: y - NODE_ROW / 2, width: NODE_W / 2, height: NODE_ROW, fill: 'transparent', class: 'hit', onpointerdown: click }));
+          s('rect', { x: right ? NODE_W / 2 : 0, y: y - NODE_ROW / 2, width: NODE_W / 2, height: NODE_ROW, fill: 'transparent', class: 'hit', onpointerdown: down, ...tag }),
+          s('circle', { cx: right ? NODE_W : 0, cy: y, r: isPending ? 7 : 5, fill: row.used ? SIGNALS[row.group.type].color : '#14171c', stroke: SIGNALS[row.group.type].color, 'stroke-width': 2, class: 'dot', onpointerdown: down, ...tag }));
       };
       rows.inputs.forEach((r, i) => port(r, i, false));
       rows.outputs.forEach((r, i) => port(r, i, true));
       root.append(g);
     }
     svg.append(root);
+    rootEl = root;
 
     svg.addEventListener('pointerdown', (e) => {
       if (e.target !== svg) return;
@@ -205,22 +239,107 @@ export function createDiagramTab(host: HTMLElement, ctx: AppCtx): Tab {
     window.addEventListener('pointerup', up);
   }
 
+  /** Curva de cabo de uma saída (a) para uma entrada (b). */
+  const cable = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+    const dx = Math.max(40, Math.abs(b.x - a.x) / 2);
+    return `M${a.x},${a.y} C${a.x + dx},${a.y} ${b.x - dx},${b.y} ${b.x},${b.y}`;
+  };
+  const samePort = (a: DiagPort, b: DiagPort) => a.node === b.node && a.port === b.port && a.index === b.index;
+
+  /**
+   * Arrastar a partir de uma porta: de uma porta livre cria uma ligação nova até à porta onde se larga;
+   * de uma porta ligada, desliga essa ponta e leva-a para outra porta. Sem arrastar, funciona por cliques.
+   */
+  function startWire(e: PointerEvent, node: DiagNode, row: PortRow): void {
+    e.stopPropagation();
+    if (e.button !== 0 || !rootEl) return;
+    const d = diagram(), project = ctx.project();
+    const here: DiagPort = { node: node.id, port: row.group.id, index: row.index };
+    const moving = row.used ? linkAt(d, here) : undefined;
+    // Ponta fixa do cabo: a outra ponta da ligação existente, ou esta porta.
+    const fixed: DiagPort = moving ? (samePort(moving.from, here) ? moving.to : moving.from) : here;
+    const fixedNode = d.nodes.find((x) => x.id === fixed.node);
+    const fixedRows = fixedNode && nodeRows(fixedNode, d, project, ctx.cat);
+    const anchor = fixedNode && fixedRows && portPosition(fixedNode, fixedRows, fixed);
+    const fixedGroup = fixedRows && [...fixedRows.inputs, ...fixedRows.outputs].find((r) => r.group.id === fixed.port)?.group;
+    if (!anchor || !fixedGroup) return;
+    const root = rootEl, svg = root.ownerSVGElement!;
+    const toLocal = (ev: PointerEvent) => {
+      const r = svg.getBoundingClientRect();
+      return { x: (ev.clientX - r.left - view.x) / view.k, y: (ev.clientY - r.top - view.y) / view.k };
+    };
+    const sx = e.clientX, sy = e.clientY;
+    let ghost: SVGPathElement | null = null;
+    const move = (ev: PointerEvent) => {
+      if (!ghost) {
+        if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) return;
+        ghost = s('path', { fill: 'none', stroke: SIGNALS[fixedGroup.type].color, 'stroke-width': 2.5, 'stroke-dasharray': '7 4', class: 'ghost', 'pointer-events': 'none' });
+        root.append(ghost);
+        if (moving) root.querySelectorAll(`[data-link="${moving.id}"]`).forEach((el) => el.setAttribute('opacity', '0.15'));
+        pending = null;
+      }
+      const p = toLocal(ev);
+      ghost.setAttribute('d', fixedGroup.dir === 'out' ? cable(anchor, p) : cable(p, anchor));
+      root.querySelectorAll('.drop').forEach((el) => el.classList.remove('drop'));
+      dropTarget(ev)?.el.classList.add('drop');
+    };
+    const up = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      if (!ghost) return clickPort(node.id, row);
+      const target = dropTarget(ev);
+      if (!target || samePort(target.port, here) || samePort(target.port, fixed)) return render();
+      tryLink(fixed, target.port, moving);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }
+
+  /** Porta por baixo do rato (lida dos atributos data-* da bolinha ou da linha da porta). */
+  function dropTarget(ev: PointerEvent): { el: SVGElement; port: DiagPort } | null {
+    const hits = document.elementsFromPoint(ev.clientX, ev.clientY)
+      .filter((x): x is SVGElement => x instanceof SVGElement && !!x.dataset.node);
+    const el = hits.find((x) => x.classList.contains('dot')) ?? hits[0];
+    if (!el) return null;
+    const dot = el.classList.contains('dot') ? el : el.parentElement?.querySelector<SVGElement>(
+      `.dot[data-port="${el.dataset.port}"][data-index="${el.dataset.index}"]`) ?? el;
+    return { el: dot, port: { node: el.dataset.node!, port: el.dataset.port!, index: +el.dataset.index! } };
+  }
+
+  /**
+   * Liga `a` a `b` (a ordem não importa: uma tem de ser saída e a outra entrada).
+   * `replacing` é a ligação que está a mudar de sítio: sai antes de validar e fica como estava se a nova falhar.
+   */
+  function tryLink(a: DiagPort, b: DiagPort, replacing?: DiagLink): void {
+    const d = diagram(), project = ctx.project();
+    const trial: Diagram = { nodes: d.nodes, links: d.links.filter((l) => l !== replacing) };
+    const rowOf = (p: DiagPort) => {
+      const nd = d.nodes.find((x) => x.id === p.node);
+      return nd ? portRow(trial, nd, project, ctx.cat, p.port, p.index) : null;
+    };
+    const ra = rowOf(a), rb = rowOf(b);
+    if (!ra || !rb) { render(); return; }
+    const err = connect(trial, { node: a.node, row: ra }, { node: b.node, row: rb });
+    if (err) { ctx.toast(err, true); render(); return; }
+    const added = trial.links[trial.links.length - 1];
+    if (replacing?.label) added.label = replacing.label;
+    ctx.commit();
+    d.links = trial.links;
+    selLink = added.id; selNode = null;
+    if (linkSignal(added, d, project, ctx.cat).mismatch) ctx.toast('Tipos de sinal diferentes: a ligação fica a tracejado, precisa de conversor.');
+    ctx.changed();
+  }
+
   function clickPort(nodeId: string, row: PortRow): void {
     if (!pending) {
-      if (row.used) return ctx.toast('Essa porta já está ligada. Seleciona a ligação e apaga-a para a libertar.');
+      if (row.used) return ctx.toast('Essa porta já está ligada. Arrasta a partir dela para levar o cabo para outra porta.');
       pending = { node: nodeId, row };
       return render();
     }
     const first = pending;
     pending = null;
     if (first.node === nodeId && first.row.group.id === row.group.id && first.row.index === row.index) return render();
-    const d = diagram();
-    ctx.commit();
-    const err = connect(d, first, { node: nodeId, row });
-    if (err) { ctx.toast(err, true); render(); return; }
-    const sig = linkSignal(d.links[d.links.length - 1], d, ctx.project(), ctx.cat);
-    if (sig.mismatch) ctx.toast('Tipos de sinal diferentes: a ligação fica a tracejado, precisa de conversor.');
-    ctx.changed();
+    tryLink({ node: first.node, port: first.row.group.id, index: first.row.index }, { node: nodeId, port: row.group.id, index: row.index });
   }
 
   function legend(): HTMLElement {
@@ -243,8 +362,8 @@ export function createDiagramTab(host: HTMLElement, ctx: AppCtx): Tab {
     const insp = inspector();
     if (insp) stageEl.append(insp);
     stageEl.append(legend());
-    if (!d.nodes.length) stageEl.append(h('div', { class: 'blank over' }, 'Diagrama vazio. Usa "Gerar a partir da cena" ou clica num equipamento da lista para o acrescentar. Liga clicando numa saída e depois numa entrada.'));
-    else if (pending) stageEl.append(h('div', { class: 'hint' }, 'Agora clica na porta de destino (ou no fundo para cancelar).'));
+    if (!d.nodes.length) stageEl.append(h('div', { class: 'blank over' }, 'Diagrama vazio. Usa "Gerar a partir da cena" ou clica num equipamento da lista para o acrescentar. Liga arrastando de uma saída para uma entrada.'));
+    else if (pending) stageEl.append(h('div', { class: 'hint' }, 'Agora clica na porta de destino (ou no fundo para cancelar). Também podes arrastar de porta para porta.'));
     host.querySelector('aside.side')!.scrollTop = scroll;
     if (hadFocus) { const i = host.querySelector<HTMLInputElement>('.side input[type=text]'); i?.focus(); i?.setSelectionRange(i.value.length, i.value.length); }
     if (!fitted && d.nodes.length && stageEl.getBoundingClientRect().width > 50) { fitted = true; fit(); render(); }

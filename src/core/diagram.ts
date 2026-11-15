@@ -90,6 +90,21 @@ export function linkSignal(link: DiagLink, diagram: Diagram, project: Project, c
   return { type: (a?.type ?? b?.type ?? 'hdmi') as Signal, mismatch: !!a && !!b && a.type !== b.type };
 }
 
+/** Linha de uma porta concreta (grupo + índice), com o estado de ocupação atual; null se não existir. */
+export function portRow(diagram: Diagram, node: DiagNode, project: Project, cat: Catalog, portId: string, index: number): PortRow | null {
+  const group = nodePorts(node, project, cat).find((g) => g.id === portId);
+  if (!group || index < 0 || index >= group.count) return null;
+  const used = diagram.links.some((l) => (l.from.node === node.id && l.from.port === portId && l.from.index === index)
+    || (l.to.node === node.id && l.to.port === portId && l.to.index === index));
+  return { group, index, used, label: group.count === 1 ? group.label : `${group.label} ${index + 1}` };
+}
+
+/** Ligação que usa esta porta, se houver. */
+export function linkAt(diagram: Diagram, p: DiagPort): DiagLink | undefined {
+  const same = (a: DiagPort) => a.node === p.node && a.port === p.port && a.index === p.index;
+  return diagram.links.find((l) => same(l.from) || same(l.to));
+}
+
 /** Liga uma saída a uma entrada. Devolve o erro, ou null se ligou. */
 export function connect(diagram: Diagram, a: { node: string; row: PortRow }, b: { node: string; row: PortRow }): string | null {
   if (a.node === b.node) return 'Não se liga um equipamento a si próprio.';
@@ -164,9 +179,10 @@ export function generateDiagram(project: Project, cat: Catalog): Diagram {
         units.push(p);
         feed(p);
       }
+      const ledOut = proc.ports.find((g) => g.dir === 'out' && g.type === 'led')?.id ?? 'out-led';
       for (let i = 0; i < ports; i++) {
         const u = Math.floor(i / proc.led.ethPorts);
-        if (units[u]) link({ node: units[u].id, port: 'out-led', index: i % proc.led.ethPorts }, { node: wall.id, port: 'in-led', index: i });
+        if (units[u]) link({ node: units[u].id, port: ledOut, index: i % proc.led.ethPorts }, { node: wall.id, port: 'in-led', index: i });
       }
     }
     y = Math.max(y + NODE_HEAD + ports * NODE_ROW + NODE_PAD + 24, yProc);

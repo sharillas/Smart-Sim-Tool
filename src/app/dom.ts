@@ -59,6 +59,8 @@ export interface AppCtx {
   /** Recalcula e redesenha tudo. */
   changed(): void;
   toast(msg: string, bad?: boolean): void;
+  /** Grava a biblioteca de equipamento do utilizador (neste computador). */
+  saveLibrary(): void;
 }
 
 export interface Tab {

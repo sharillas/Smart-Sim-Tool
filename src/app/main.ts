@@ -12,11 +12,19 @@ import { surfaceWorld } from '../core/surface';
 import { buildPdf } from '../pdf/sheet';
 import { MapMode, RAMP_CSS, ViewMode, Viewport } from './viewport';
 import { generateDiagram, pruneDiagram } from '../core/diagram';
+import { embedLibrary } from '../core/library';
 import { AppCtx, big, h, n } from './dom';
 import { createWiringTab } from './wiringTab';
 import { createDiagramTab } from './diagramTab';
 
 const cat = new Catalog(equipment as unknown as EquipmentDb);
+// Biblioteca de equipamento do utilizador (edições e equipamento novo), guardada neste computador.
+const LIBRARY_KEY = 'smartsim.library.v1';
+try { cat.setUserDevices(JSON.parse(localStorage.getItem(LIBRARY_KEY) ?? '[]')); } catch { /* sem armazenamento: começa vazia */ }
+function saveLibrary(): void {
+  try { localStorage.setItem(LIBRARY_KEY, JSON.stringify(cat.userDevices())); }
+  catch { toast('Não foi possível gravar a biblioteca neste computador; as alterações ficam só neste projeto.', true); }
+}
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const inFrame = (() => { try { return window.self !== window.top; } catch { return true; } })();
 
@@ -73,13 +81,14 @@ function restore(from: string[], to: string[]): void {
   update(true);
 }
 
-const ctx: AppCtx = { cat, project: () => project, analysis: () => analysis, commit, changed: () => update(false), toast };
+const ctx: AppCtx = { cat, project: () => project, analysis: () => analysis, commit, changed: () => update(false), toast, saveLibrary };
 const wiringTab = createWiringTab($('wiring'), ctx);
 const diagramTab = createDiagramTab($('diagram'), ctx);
 let tab: 'scene' | 'wiring' | 'diagram' = 'scene';
 
 /** Recalcula e redesenha. `rebuildForm` = reconstruir o formulário (seleção ou estrutura mudou). */
 function update(rebuildForm: boolean): void {
+  embedLibrary(project, cat);
   pruneDiagram(project, cat);
   analysis = analyzeProject(project, cat);
   view.sync(project, analysis, selected, mapMode);
@@ -394,7 +403,7 @@ function renderStatus(): void {
   const maxLux = Math.max(0, ...analysis.surfaces.map((s) => s.map.maxLux));
   $('status').textContent =
     `${t.projectors} projetores · ${t.ledPanels} painéis LED · ${n(t.powerMaxW / 1000, 2)} kW · ${n(t.currentA, 1)} A · ${big(t.weightKg)} kg` +
-    ` · ${analysis.warnings.length} avisos · BD ${cat.db.version} (${cat.db.projectors.length} projetores, ${cat.db.lenses.length} lentes, ${cat.db.led.length} LED, ${cat.db.devices.length} AV)`;
+    ` · ${analysis.warnings.length} avisos · BD ${cat.db.version} (${cat.db.projectors.length} projetores, ${cat.db.lenses.length} lentes, ${cat.db.led.length} LED, ${cat.devices().length} AV)`;
   $('legend').style.display = mapMode === 'lux' ? '' : 'none';
   $('legendMax').textContent = `${big(maxLux)} lux`;
   ($('undo') as HTMLButtonElement).disabled = !history.length;

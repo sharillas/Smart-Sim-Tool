@@ -119,15 +119,20 @@ export function analyzeWiring(item: LedWallItem, cat: Catalog, settings: Setting
   const unassignedData = missing(dataChains), unassignedPower = missing(powerChains);
   const totalPixels = count * tilePixels, resX = cols * panel.res[0], resY = rows * panel.res[1];
   const usedPorts = data.filter((c) => c.tiles.length).length;
+  // A cadeia i é a porta i: a n.ª porta do sistema pode estar numa segunda unidade mesmo com portas livres antes dela.
+  const lastPort = data.reduce((m, c, i) => (c.tiles.length ? i + 1 : m), 0);
 
   const warnings: string[] = [];
   let processorsNeeded = 0;
   if (!processor) warnings.push('Sem controladora escolhida: a capacidade por porta usa o valor típico de 650 000 px.');
   else if (processor.led) {
     const cap = processor.led;
-    processorsNeeded = Math.max(1, Math.ceil(usedPorts / cap.ethPorts), Math.ceil(totalPixels / cap.maxPixels));
-    if (usedPorts > cap.ethPorts)
-      warnings.push(`${usedPorts} portas usadas e a ${processor.model} tem ${cap.ethPorts}: são precisas ${Math.ceil(usedPorts / cap.ethPorts)} unidades.`);
+    const byPorts = Math.ceil(lastPort / cap.ethPorts);
+    processorsNeeded = Math.max(1, byPorts, Math.ceil(totalPixels / cap.maxPixels));
+    if (byPorts > 1)
+      warnings.push(usedPorts === lastPort
+        ? `${usedPorts} portas usadas e a ${processor.model} tem ${cap.ethPorts}: são precisas ${byPorts} unidades.`
+        : `A cablagem usa até à porta ${lastPort} e a ${processor.model} tem ${cap.ethPorts}: são precisas ${byPorts} unidades.`);
     if (totalPixels > cap.maxPixels)
       warnings.push(`${(totalPixels / 1e6).toFixed(2)} MP excede os ${(cap.maxPixels / 1e6).toFixed(2)} MP de uma ${processor.model}.`);
     if (cap.maxWidth && resX > cap.maxWidth) warnings.push(`Largura de ${resX} px excede o máximo de ${cap.maxWidth} px da ${processor.model}.`);
@@ -152,3 +157,56 @@ export function analyzeWiring(item: LedWallItem, cat: Catalog, settings: Setting
 
 /** Cores para distinguir cadeias (repetem a partir da 12.ª). */
 export const CHAIN_COLORS = ['#e8590c', '#1c7ed6', '#2f9e44', '#ae3ec9', '#f08c00', '#0c8599', '#e03131', '#5f3dc4', '#74b816', '#d6336c', '#1098ad', '#b08900'];
+
+// ── Desenho à mão das cadeias (como no NovaStar SmartLCT) ─────────────────
+
+const take = (chains: number[][], keep: number, t: number) => {
+  chains.forEach((c, i) => { if (i !== keep) { const at = c.indexOf(t); if (at >= 0) c.splice(at, 1); } });
+};
+
+/**
+ * Começa um traço na cadeia `active` no tile `t`:
+ * se o tile já é da cadeia, ela é cortada a seguir a ele e continua dali; senão o tile junta-se ao fim.
+ * Um tile de outra cadeia passa para esta.
+ */
+export function strokeStart(chains: number[][], active: number, t: number): void {
+  while (chains.length <= active) chains.push([]);
+  const chain = chains[active], at = chain.indexOf(t);
+  if (at >= 0) { chain.splice(at + 1); return; }
+  take(chains, active, t);
+  chain.push(t);
+}
+
+/**
+ * Leva a ponta da cadeia `active` até ao tile `t`, uma casa de cada vez na horizontal ou na vertical,
+ * para um movimento rápido do rato não saltar tiles. Passar por cima do tile anterior desfaz o último passo.
+ * Pára ao encontrar um tile que já é desta cadeia.
+ */
+export function strokeTo(chains: number[][], active: number, t: number, cols: number, rows: number): void {
+  const chain = chains[active];
+  if (!chain?.length || t < 0 || t >= cols * rows) return;
+  const tc = t % cols, tr = Math.floor(t / cols);
+  for (let guard = 0; guard < cols * rows * 2; guard++) {
+    const head = chain[chain.length - 1];
+    if (head === t) return;
+    const hc = head % cols, hr = Math.floor(head / cols);
+    const dc = tc - hc, dr = tr - hr;
+    const next = Math.abs(dc) >= Math.abs(dr) ? head + Math.sign(dc) : head + Math.sign(dr) * cols;
+    if (chain.length >= 2 && chain[chain.length - 2] === next) { chain.pop(); continue; }
+    if (chain.includes(next)) return;
+    take(chains, active, next);
+    chain.push(next);
+  }
+}
+
+/** Retira um tile de qualquer cadeia. */
+export function removeTile(chains: number[][], t: number): void {
+  for (const c of chains) { const at = c.indexOf(t); if (at >= 0) c.splice(at, 1); }
+}
+
+/** Remove as cadeias vazias do fim (as do meio ficam, para não mudar o número das portas seguintes). */
+export function trimChains(chains: number[][]): number[][] {
+  const out = chains.map((c) => [...c]);
+  while (out.length && !out[out.length - 1].length) out.pop();
+  return out;
+}

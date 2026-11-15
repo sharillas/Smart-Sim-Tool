@@ -1,5 +1,6 @@
 // Modelo de dados do projeto (.ssim.json). Tudo em metros e graus.
 import type { Vec3 } from './math';
+import type { DbDevice } from './db';
 
 export interface Meta {
   name: string;
@@ -127,6 +128,8 @@ export interface Project {
   settings: Settings;
   items: Item[];
   diagram: Diagram;
+  /** Equipamento editado pelo utilizador que o projeto usa, guardado com ele. */
+  library?: { devices: DbDevice[] };
 }
 
 export const PROJECTOR_COLORS = ['#ff8a3d', '#3db8ff', '#7ddc5a', '#e85ad6', '#ffd23d', '#5af0d0', '#ff5a6e', '#a78bfa'];

@@ -124,6 +124,10 @@ export class Catalog {
   private lm = new Map<string, DbLens>();
   private dm = new Map<string, DbLed>();
   private vm = new Map<string, DbDevice>();
+  /** Equipamento editado ou criado pelo utilizador (biblioteca local deste computador). */
+  private userDev = new Map<string, DbDevice>();
+  /** Definições guardadas dentro do projeto aberto; têm prioridade para o ficheiro abrir igual noutro computador. */
+  private projDev = new Map<string, DbDevice>();
 
   constructor(public readonly db: EquipmentDb) {
     for (const p of db.projectors) this.pm.set(p.id, p);
@@ -135,9 +139,31 @@ export class Catalog {
   projector(id: string): DbProjector | undefined { return this.pm.get(id); }
   lens(id: string): DbLens | undefined { return this.lm.get(id); }
   led(id: string): DbLed | undefined { return this.dm.get(id); }
-  device(id: string): DbDevice | undefined { return this.vm.get(id); }
+  device(id: string): DbDevice | undefined { return this.projDev.get(id) ?? this.userDev.get(id) ?? this.vm.get(id); }
+  /** Versão original da base de dados (sem edições). */
+  builtinDevice(id: string): DbDevice | undefined { return this.vm.get(id); }
+  userDevice(id: string): DbDevice | undefined { return this.userDev.get(id); }
+  userDevices(): DbDevice[] { return [...this.userDev.values()]; }
+  /** O utilizador alterou ou criou este equipamento. */
+  isEdited(id: string): boolean { return this.userDev.has(id) || this.projDev.has(id); }
+
+  setUserDevices(list: DbDevice[]): void {
+    this.userDev = new Map(list.filter((d) => d?.id).map((d) => [d.id, d]));
+  }
+  setProjectDevices(list: DbDevice[] | undefined): void {
+    this.projDev = new Map((list ?? []).filter((d) => d?.id).map((d) => [d.id, d]));
+  }
+  saveUserDevice(d: DbDevice): void { this.userDev.set(d.id, d); if (this.projDev.has(d.id)) this.projDev.set(d.id, d); }
+  removeUserDevice(id: string): void { this.userDev.delete(id); this.projDev.delete(id); }
+
+  /** Todos os dispositivos com as edições aplicadas: os da base de dados pela ordem original e os novos no fim. */
+  devices(): DbDevice[] {
+    const ids = [...this.vm.keys()];
+    for (const id of [...this.userDev.keys(), ...this.projDev.keys()]) if (!ids.includes(id)) ids.push(id);
+    return ids.map((id) => this.device(id)!);
+  }
   /** Controladoras LED (dispositivos com capacidade de píxeis). */
-  ledProcessors(): DbDevice[] { return (this.db.devices ?? []).filter((d) => d.led); }
+  ledProcessors(): DbDevice[] { return this.devices().filter((d) => d.led); }
 
   /** Lentes com throw ratio publicado para este projetor. */
   lensesFor(p: DbProjector): DbLens[] {
