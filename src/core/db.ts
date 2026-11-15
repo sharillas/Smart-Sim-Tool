@@ -1,0 +1,157 @@
+// Base de dados de equipamento (data/equipment.json) e catálogo de consulta.
+
+export interface ShiftRange {
+  v: [number, number];
+  h: [number, number];
+  verified?: boolean;
+  note?: string;
+}
+
+export interface DbProjector {
+  id: string;
+  brand: string;
+  model: string;
+  series?: string;
+  /** Família de baioneta/lentes. */
+  family: string;
+  /** Coluna de throw ratio a usar em `lens.tr`. */
+  trCol: string;
+  res: [number, number];
+  lumens: number;
+  lumNote?: string;
+  resNote?: string;
+  /** Corpo em metros. */
+  body: { w: number; h: number; d: number };
+  kg: number;
+  power?: { max?: number; typ?: number; stby?: number; note?: string };
+  verified?: boolean;
+  src?: string[];
+}
+
+export interface DbLens {
+  id: string;
+  brand: string;
+  model: string;
+  type: string;
+  family: string;
+  /** Throw ratio [wide, tele] por coluna (família de chip). */
+  tr: Record<string, [number, number]>;
+  shift?: ShiftRange | null;
+  shiftBy?: Record<string, ShiftRange | null>;
+  /** Lúmenes efetivos por projetor quando a lente reduz o fluxo. */
+  lumens?: Record<string, number>;
+  src?: string[];
+}
+
+export interface DbLed {
+  id: string;
+  brand: string;
+  model: string;
+  series?: string;
+  env: 'indoor' | 'outdoor';
+  /** Pixel pitch em mm. */
+  pitch: number;
+  /** Painel em mm. */
+  panel: { w: number; h: number; d: number };
+  res: [number, number];
+  kg: number;
+  nits: number;
+  /** Consumo por painel em W. */
+  power: { max: number; avg: number };
+  refresh?: number;
+  ip?: string;
+  /** Curvatura por junta em graus (negativo = convexo). */
+  curve?: { min: number; max: number } | null;
+  /** N.º máximo de painéis suspensos na vertical. */
+  maxHang?: number;
+  transparency?: number;
+  /** 'fabricante' | 'secundario' | 'parcial'. */
+  verified: string;
+  note?: string;
+  src?: string[];
+}
+
+export type Signal = 'hdmi' | 'sdi' | 'dp' | 'dvi' | 'led' | 'fiber' | 'eth' | 'ref' | 'audio';
+
+/** Grupo de portas iguais de um dispositivo (ex.: 16× Ethernet de saída). */
+export interface PortGroup {
+  id: string;
+  label: string;
+  dir: 'in' | 'out';
+  type: Signal;
+  count: number;
+}
+
+/** Capacidade de uma controladora LED. */
+export interface LedCapacity {
+  ethPorts: number;
+  optPorts: number;
+  maxPixels: number;
+  /** Píxeis por porta a 60 Hz com fonte de 8 bit e de 10 bit. */
+  pxPerPort8: number;
+  pxPerPort10: number;
+  maxWidth: number | null;
+  maxHeight: number | null;
+}
+
+export interface DbDevice {
+  id: string;
+  brand: string;
+  model: string;
+  category: string;
+  ports: PortGroup[];
+  led?: LedCapacity;
+  powerW?: number;
+  /** 'fabricante' | 'secundario' | 'generico'. */
+  verified: string;
+  note?: string;
+  src?: string[];
+}
+
+export interface EquipmentDb {
+  schema: number;
+  version: string;
+  sources: Record<string, { t: string; u: string }>;
+  conventions: { shiftUnit: Record<string, 'half' | 'full'>; note?: string };
+  projectors: DbProjector[];
+  lenses: DbLens[];
+  led: DbLed[];
+  devices: DbDevice[];
+}
+
+export class Catalog {
+  private pm = new Map<string, DbProjector>();
+  private lm = new Map<string, DbLens>();
+  private dm = new Map<string, DbLed>();
+  private vm = new Map<string, DbDevice>();
+
+  constructor(public readonly db: EquipmentDb) {
+    for (const p of db.projectors) this.pm.set(p.id, p);
+    for (const l of db.lenses) this.lm.set(l.id, l);
+    for (const d of db.led) this.dm.set(d.id, d);
+    for (const d of db.devices ?? []) this.vm.set(d.id, d);
+  }
+
+  projector(id: string): DbProjector | undefined { return this.pm.get(id); }
+  lens(id: string): DbLens | undefined { return this.lm.get(id); }
+  led(id: string): DbLed | undefined { return this.dm.get(id); }
+  device(id: string): DbDevice | undefined { return this.vm.get(id); }
+  /** Controladoras LED (dispositivos com capacidade de píxeis). */
+  ledProcessors(): DbDevice[] { return (this.db.devices ?? []).filter((d) => d.led); }
+
+  /** Lentes com throw ratio publicado para este projetor. */
+  lensesFor(p: DbProjector): DbLens[] {
+    return this.db.lenses.filter((l) => l.family === p.family && l.tr[p.trCol] !== undefined);
+  }
+
+  /** Gama de lens shift (em % do fabricante) desta lente neste projetor. */
+  shiftRange(l: DbLens, p: DbProjector): ShiftRange | null {
+    if (l.shiftBy && p.trCol in l.shiftBy) return l.shiftBy[p.trCol];
+    return l.shift ?? null;
+  }
+
+  /** 'half': 100 % = meia imagem (Barco, Christie). 'full': 100 % = imagem inteira (Panasonic, Epson). */
+  shiftUnit(p: DbProjector): 'half' | 'full' {
+    return this.db.conventions.shiftUnit[p.family] ?? 'full';
+  }
+}

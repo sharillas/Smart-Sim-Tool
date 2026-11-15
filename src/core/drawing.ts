@@ -1,0 +1,179 @@
+// Vistas ortográficas (planta, alçado, corte) como primitivas 2D em metros, para o PDF técnico.
+import { Vec3, add, mulMV, rotYXZ } from './math';
+import type { Catalog } from './db';
+import type { LedWallItem, Project, ProjectorItem, SurfaceItem } from './model';
+import type { Analysis } from './report';
+import { ledColumns } from './led';
+import { surfaceWorld } from './surface';
+
+export type ViewKind = 'plan' | 'front' | 'side';
+export type P2 = [number, number];
+export type Layer = 'surface' | 'led' | 'ledgrid' | 'projector' | 'beam' | 'image' | 'axis' | 'ground';
+
+export type Prim =
+  | { k: 'poly'; pts: P2[]; closed: boolean; layer: Layer; color?: string; fill?: boolean }
+  | { k: 'text'; at: P2; s: string; color?: string; dyMm: number }
+  | { k: 'dim'; a: P2; b: P2; offsetMm: number; s: string };
+
+export interface ViewDrawing {
+  kind: ViewKind;
+  title: string;
+  prims: Prim[];
+  min: P2;
+  max: P2;
+}
+
+export const VIEW_TITLES: Record<ViewKind, string> = {
+  plan: 'PLANTA',
+  front: 'ALÇADO FRONTAL',
+  side: 'CORTE LATERAL',
+};
+
+/** Planta: X para a direita, público em baixo. Alçado: visto do público. Corte: visto de +X. */
+export function projectPoint(view: ViewKind, p: Vec3): P2 {
+  if (view === 'plan') return [p[0], -p[2]];
+  if (view === 'front') return [p[0], p[1]];
+  return [-p[2], p[1]];
+}
+
+const fmt = (m: number): string => m.toFixed(2);
+
+function boxEdges(corner: (x: number, y: number, z: number) => Vec3, x: [number, number], y: [number, number], z: [number, number]): [Vec3, Vec3][] {
+  const c = (i: number, j: number, k: number) => corner(x[i], y[j], z[k]);
+  const e: [Vec3, Vec3][] = [];
+  for (const [a, b] of [[0, 0], [0, 1], [1, 0], [1, 1]] as const) {
+    e.push([c(0, a, b), c(1, a, b)], [c(a, 0, b), c(a, 1, b)], [c(a, b, 0), c(a, b, 1)]);
+  }
+  return e;
+}
+
+export function buildView(project: Project, analysis: Analysis, cat: Catalog, view: ViewKind): ViewDrawing {
+  const prims: Prim[] = [];
+  const pr = (p: Vec3) => projectPoint(view, p);
+  const dims = new Map<string, Prim>();
+  const addDim = (a: P2, b: P2, offsetMm: number) => {
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (length < 0.05) return;
+    const key = [a, b].flat().map((n) => n.toFixed(2)).join(',');
+    dims.set(key, { k: 'dim', a, b, offsetMm, s: fmt(length) });
+  };
+  /** Cotas da caixa envolvente de um objeto nesta vista. */
+  const bboxDims = (pts: P2[], far = false) => {
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    if (view === 'plan') addDim([x0, y1], [x1, y1], 7);
+    if (view === 'front') { addDim([x0, y0], [x1, y0], -7); addDim([x0, y0], [x0, y1], 7); }
+    if (view === 'side') addDim([x1, y0], [x1, y1], far ? -15 : -7);
+    return { cx: (x0 + x1) / 2, y1 };
+  };
+  const labels = new Map<string, Prim & { k: 'text' }>();
+  /** Etiquetas no mesmo sítio (ex.: dois projetores alinhados no corte) juntam-se numa só. */
+  const addLabel = (at: P2, s: string, dyMm: number, color?: string) => {
+    const key = `${Math.round(at[0] * 2)},${Math.round(at[1] * 2)}`;
+    const prev = labels.get(key);
+    if (prev) { prev.s += ` · ${s}`; prev.color = undefined; }
+    else labels.set(key, { k: 'text', at, s, dyMm, color });
+  };
+
+  for (const item of project.items) {
+    if (item.type === 'surface') {
+      const s = item as SurfaceItem;
+      const line = (f: (t: number) => [number, number], n: number, closed = false) => {
+        const pts: P2[] = [];
+        for (let i = 0; i <= n; i++) pts.push(pr(surfaceWorld(s, ...f(i / n)).p));
+        if (closed) pts.pop();
+        prims.push({ k: 'poly', pts, closed, layer: 'surface' });
+        return pts;
+      };
+      let all: P2[] = [];
+      if (s.shape === 'plane') {
+        all = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) => pr(surfaceWorld(s, u, v).p));
+        prims.push({ k: 'poly', pts: all, closed: true, layer: 'surface' });
+      } else if (s.shape === 'cylinder') {
+        all = [...line((t) => [t, 0], 48), ...line((t) => [t, 1], 48), ...line((t) => [0, t], 1), ...line((t) => [1, t], 1)];
+      } else {
+        all = line((t) => [t, 0], 64, true);
+        for (const u of [0, 0.25, 0.5, 0.75]) all.push(...line((t) => [u, t], 24));
+        line((t) => [t, 0.5], 64, true);
+      }
+      const b = bboxDims(all);
+      addLabel([b.cx, b.y1], s.name, view === 'plan' ? 11 : 2);
+    } else if (item.type === 'ledwall') {
+      const w = item as LedWallItem;
+      const panel = cat.led(w.panel);
+      if (!panel) continue;
+      const R = rotYXZ(w.rot[0], w.rot[1], w.rot[2]);
+      const pw = panel.panel.w / 1000, ph = panel.panel.h / 1000, pd = panel.panel.d / 1000;
+      const H = Math.round(w.rows) * ph;
+      const all: P2[] = [];
+      for (const f of ledColumns({ ...w, cols: Math.max(1, Math.round(w.cols)) }, panel)) {
+        const Rc = rotYXZ(f.yawDeg, 0, 0);
+        const corner = (x: number, y: number, z: number): Vec3 => add(w.pos, mulMV(R, add(f.center, mulMV(Rc, [x, y, z]))));
+        const face: Vec3[] = view === 'plan'
+          ? [corner(-pw / 2, H / 2, 0), corner(pw / 2, H / 2, 0), corner(pw / 2, H / 2, -pd), corner(-pw / 2, H / 2, -pd)]
+          : [corner(-pw / 2, -H / 2, 0), corner(pw / 2, -H / 2, 0), corner(pw / 2, H / 2, 0), corner(-pw / 2, H / 2, 0)];
+        prims.push({ k: 'poly', pts: face.map(pr), closed: true, layer: 'led', fill: true });
+        for (const [a, b] of boxEdges(corner, [-pw / 2, pw / 2], [-H / 2, H / 2], [-pd, 0])) {
+          const pa = pr(a), pb = pr(b);
+          all.push(pa, pb);
+          prims.push({ k: 'poly', pts: [pa, pb], closed: false, layer: 'led' });
+        }
+        if (view !== 'plan')
+          for (let r = 1; r < Math.round(w.rows); r++) {
+            const y = -H / 2 + r * ph;
+            prims.push({ k: 'poly', pts: [pr(corner(-pw / 2, y, 0)), pr(corner(pw / 2, y, 0))], closed: false, layer: 'ledgrid' });
+          }
+      }
+      const b = bboxDims(all, true);
+      addLabel([b.cx, b.y1], w.name, view === 'plan' ? 11 : 2);
+    }
+  }
+
+  let n = 0;
+  for (const item of project.items) {
+    if (item.type !== 'projector') continue;
+    const p = item as ProjectorItem;
+    const res = analysis.projectors.find((r) => r.id === p.id);
+    const body = cat.projector(p.model)?.body ?? { w: 0.5, h: 0.2, d: 0.5 };
+    const R = rotYXZ(p.rot[0], p.rot[1], p.rot[2]);
+    const corner = (x: number, y: number, z: number): Vec3 => add(p.pos, mulMV(R, [x, y, z]));
+    for (const [a, b] of boxEdges(corner, [-body.w / 2, body.w / 2], [-body.h / 2, body.h / 2], [0, body.d]))
+      prims.push({ k: 'poly', pts: [pr(a), pr(b)], closed: false, layer: 'projector' });
+    const lens = pr(p.pos);
+    addLabel(pr(corner(0, body.h / 2, body.d / 2)), p.name, view === 'plan' ? -6 : 2, p.color);
+
+    if (res && p.on) {
+      for (const c of res.corners) if (c) prims.push({ k: 'poly', pts: [lens, pr(c)], closed: false, layer: 'beam', color: p.color });
+      // O contorno pode ter falhas (raios perdidos): parte-se em troços contínuos.
+      let run: P2[] = [];
+      const flush = () => { if (run.length > 1) prims.push({ k: 'poly', pts: run, closed: false, layer: 'image', color: p.color }); run = []; };
+      for (const o of [...res.outline, res.outline[0] ?? null]) (o ? run.push(pr(o)) : flush());
+      flush();
+      if (res.centerHit) {
+        const hit = pr(res.centerHit.p);
+        prims.push({ k: 'poly', pts: [lens, hit], closed: false, layer: 'axis' });
+        if (view === 'plan') addDim(lens, hit, n % 2 ? -5 : 5);
+        if (view === 'side') addDim([lens[0], 0], [hit[0], 0], -7 - 5 * (n % 2));
+      }
+    }
+    if (view === 'side') addDim([lens[0], 0], lens, 6);
+    n++;
+  }
+
+  prims.push(...dims.values(), ...labels.values());
+
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const grow = (p: P2) => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); };
+  for (const q of prims) {
+    if (q.k === 'poly') q.pts.forEach(grow);
+    else if (q.k === 'dim') { grow(q.a); grow(q.b); }
+    else grow(q.at);
+  }
+  if (!isFinite(x0)) { x0 = -1; x1 = 1; y0 = -1; y1 = 1; }
+  if (view !== 'plan') {
+    y0 = Math.min(y0, 0);
+    prims.push({ k: 'poly', pts: [[x0 - 0.5, 0], [x1 + 0.5, 0]], closed: false, layer: 'ground' });
+    x0 -= 0.5; x1 += 0.5;
+  }
+  return { kind: view, title: VIEW_TITLES[view], prims, min: [x0, y0], max: [x1, y1] };
+}

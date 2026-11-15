@@ -1,0 +1,423 @@
+{
+ "sources": {
+  "4wallUpad26": {
+   "t": "4Wall — 2.6mm Unilumin Upad IV (ficha de aluguer)",
+   "u": "https://www.4wall.com/rentals/9759073/2-6mm-unilumin-upad-iv"
+  },
+  "4wallUpad19": {
+   "t": "4Wall — 1.9mm Unilumin Upad IV (ficha de aluguer)",
+   "u": "https://www.4wall.com/rentals/9759452/1-9mm-unilumin-upad-iv"
+  },
+  "4wallUpadS": {
+   "t": "4Wall — 2.6mm Unilumin Upad IV-S (ficha de aluguer)",
+   "u": "https://www.4wall.com/rentals/9759075/2-6mm-unilumin-upad-iv-s"
+  },
+  "uniUpad4": {
+   "t": "Unilumin — UpadIV (folheto do fabricante)",
+   "u": "https://www.unilumin.com/media/upload/UpadIV.pdf"
+  },
+  "mlOmega26be": {
+   "t": "Music & Lights / PROLIGHTS — OmegaPix 26BE",
+   "u": "https://musiclights.it/product/OMEGAX26BE"
+  },
+  "mlOmega39t": {
+   "t": "Music & Lights / PROLIGHTS — OmegaPix 39T",
+   "u": "https://musiclights.it/product/OMEGAX39T"
+  },
+  "trauluxTRent39": {
+   "t": "Traulux — T-RENT-3.9-O-AL-50",
+   "u": "https://traulux.net/location-cabinet-led-traulux-t-rent-3-9--t-rent-3__9-o-al-50"
+  },
+  "lwcFabGalaxy": {
+   "t": "LED Wall Central — Fabulux FAB-P3.9-7.8 (Galaxy)",
+   "u": "https://www.ledwallcentral.com/Fabulux-FAB-P3.9-7.8.htm"
+  },
+  "lwcFabPTS": {
+   "t": "LED Wall Central — Fabulux FAB-PTS3.9 (Platinum S)",
+   "u": "https://www.ledwallcentral.com/Fabulux-FAB-PTS3.9.htm"
+  },
+  "trauluxMiniled": {
+   "t": "Charmex / Traulux — T-RENT MINILED (ficha técnica)",
+   "u": "https://charmex.net/downloads/t-rent-miniled-2023-_3008_5.pdf"
+  },
+  "trauluxFlex": {
+   "t": "Traulux — T-RENT-2.6-ML-FLEX",
+   "u": "https://traulux.net/trent-flex-miniled--t-rent-2__6-ml-flex/41176"
+  },
+  "trauluxVr": {
+   "t": "Charmex / Traulux — T-RENT VR (ficha técnica)",
+   "u": "https://charmex.net/downloads/datasheet-led-traulux_t-rent-vr-_3332_6.pdf"
+  },
+  "trauluxVrPage": {
+   "t": "Traulux — T-RENT-2.6-ML-VR",
+   "u": "https://traulux.net/cabinets-vr-para-trent--t-rent-2__6-ml-vr"
+  }
+ },
+ "led": [
+  {
+   "id": "unilumin-upad4-26",
+   "brand": "Unilumin",
+   "model": "UpadIV 2.6",
+   "series": "UpadIV",
+   "env": "indoor",
+   "pitch": 2.6,
+   "panel": {
+    "w": 500,
+    "h": 500,
+    "d": 70
+   },
+   "res": [
+    192,
+    192
+   ],
+   "kg": 6.3,
+   "nits": 1000,
+   "power": {
+    "max": 120,
+    "avg": 40
+   },
+   "refresh": 3840,
+   "ip": "IP30",
+   "curve": {
+    "min": -5,
+    "max": 10
+   },
+   "verified": "secundario",
+   "note": "Valores da ficha de aluguer da 4Wall. Outras fontes indicam 1200 nits e 150 W máx. / 50 W méd. (versão XR) — confirmar com o lote.",
+   "src": [
+    "4wallUpad26",
+    "uniUpad4"
+   ]
+  },
+  {
+   "id": "unilumin-upad4-19",
+   "brand": "Unilumin",
+   "model": "UpadIV 1.9",
+   "series": "UpadIV",
+   "env": "indoor",
+   "pitch": 1.9,
+   "panel": {
+    "w": 500,
+    "h": 500,
+    "d": 70.1
+   },
+   "res": [
+    256,
+    256
+   ],
+   "kg": 6.3,
+   "nits": 1200,
+   "power": {
+    "max": 120,
+    "avg": 40
+   },
+   "refresh": 7680,
+   "curve": {
+    "min": -5,
+    "max": 10
+   },
+   "verified": "secundario",
+   "note": "Valores da ficha de aluguer da 4Wall.",
+   "src": [
+    "4wallUpad19",
+    "uniUpad4"
+   ]
+  },
+  {
+   "id": "unilumin-upad4s-26",
+   "brand": "Unilumin",
+   "model": "UpadIV-S 2.6",
+   "series": "UpadIV",
+   "env": "indoor",
+   "pitch": 2.6,
+   "panel": {
+    "w": 500,
+    "h": 500,
+    "d": 80
+   },
+   "res": [
+    192,
+    192
+   ],
+   "kg": 7.7,
+   "nits": 1200,
+   "power": {
+    "max": 150,
+    "avg": 45
+   },
+   "refresh": 3840,
+   "ip": "IP30",
+   "curve": {
+    "min": -20,
+    "max": 20
+   },
+   "verified": "secundario",
+   "note": "Brilho 800–1200 nits. Curvatura ±20° na ficha da 4Wall; o comunicado da 4Wall refere ±40° — confirmar.",
+   "src": [
+    "4wallUpadS"
+   ]
+  },
+  {
+   "id": "prolights-omegapix-26be",
+   "brand": "Prolights",
+   "model": "OmegaPix 26BE",
+   "series": "OmegaPix",
+   "env": "indoor",
+   "pitch": 2.6,
+   "panel": {
+    "w": 500,
+    "h": 500,
+    "d": 90.6
+   },
+   "res": [
+    192,
+    192
+   ],
+   "kg": 9,
+   "nits": 1000,
+   "power": {
+    "max": 160,
+    "avg": 53
+   },
+   "refresh": 2760,
+   "ip": "IP30",
+   "curve": {
+    "min": -5,
+    "max": 10
+   },
+   "maxHang": 20,
+   "verified": "fabricante",
+   "note": "Curvatura por placas: côncavo 2°/5°/10°, convexo 2°/5°.",
+   "src": [
+    "mlOmega26be"
+   ]
+  },
+  {
+   "id": "prolights-omegapix-39t",
+   "brand": "Prolights",
+   "model": "OmegaPix 39T",
+   "series": "OmegaPix",
+   "env": "outdoor",
+   "pitch": 3.9,
+   "panel": {
+    "w": 500,
+    "h": 500,
+    "d": 90.6
+   },
+   "res": [
+    128,
+    128
+   ],
+   "kg": 9,
+   "nits": 5000,
+   "power": {
+    "max": 210,
+    "avg": 70
+   },
+   "refresh": 3840,
+   "ip": "IP65",
+   "curve": {
+    "min": -5,
+    "max": 10
+   },
+   "maxHang": 20,
+   "verified": "fabricante",
+   "note": "Curvatura por placas: côncavo 2°/5°/10°, convexo 2°/5°.",
+   "src": [
+    "mlOmega39t"
+   ]
+  },
+  {
+   "id": "traulux-trent-39-o",
+   "brand": "Traulux",
+   "model": "T-Rent 3.9 Outdoor (T-RENT-3.9-O-AL-50)",
+   "series": "T-Rent",
+   "env": "outdoor",
+   "pitch": 3.9,
+   "panel": {
+    "w": 500,
+    "h": 500,
+    "d": 80
+   },
+   "res": [
+    128,
+    128
+   ],
+   "kg": 9,
+   "nits": 5000,
+   "power": {
+    "max": 160,
+    "avg": 53
+   },
+   "curve": null,
+   "verified": "parcial",
+   "note": "Do fabricante: cabinet 50×50 cm, 9 kg, 5000 nits, consumo máx. 640 W/m². Resolução deduzida do pitch; profundidade (80 mm) e consumo médio (1/3 do máximo) são estimativas — pedir a ficha técnica à Charmex.",
+   "src": [
+    "trauluxTRent39"
+   ]
+  },
+  {
+   "id": "fabulux-galaxy-39-78",
+   "brand": "Fabulux",
+   "model": "FAB-P3.9-7.8 (Galaxy, transparente)",
+   "series": "Galaxy",
+   "env": "outdoor",
+   "pitch": 3.9,
+   "panel": {
+    "w": 1000,
+    "h": 500,
+    "d": 82
+   },
+   "res": [
+    256,
+    64
+   ],
+   "kg": 7.8,
+   "nits": 4500,
+   "power": {
+    "max": 128,
+    "avg": 43
+   },
+   "refresh": 7680,
+   "ip": "IP65",
+   "curve": null,
+   "transparency": 51,
+   "verified": "secundario",
+   "note": "Pitch 3.9 mm horizontal / 7.8 mm vertical. Dados do diretório LED Wall Central, não da ficha do fabricante.",
+   "src": [
+    "lwcFabGalaxy"
+   ]
+  },
+  {
+   "id": "fabulux-pts-39",
+   "brand": "Fabulux",
+   "model": "FAB-PTS3.9 (Platinum S)",
+   "series": "Platinum S",
+   "env": "outdoor",
+   "pitch": 3.9,
+   "panel": {
+    "w": 500,
+    "h": 1000,
+    "d": 103.1
+   },
+   "res": [
+    128,
+    256
+   ],
+   "kg": 17,
+   "nits": 7000,
+   "power": {
+    "max": 325,
+    "avg": 98
+   },
+   "refresh": 3840,
+   "ip": "IP66",
+   "curve": null,
+   "verified": "secundario",
+   "note": "Painel de instalação fixa exterior. Dados do diretório LED Wall Central, não da ficha do fabricante.",
+   "src": [
+    "lwcFabPTS"
+   ]
+  },
+  {
+   "id": "traulux-trent-26-reto",
+   "brand": "Traulux",
+   "model": "T-Rent 2.6 MiniLED Reto (T-RENT-2.6-MINILED)",
+   "series": "T-Rent MiniLED",
+   "env": "indoor",
+   "pitch": 2.6,
+   "panel": {
+    "w": 500,
+    "h": 500,
+    "d": 75
+   },
+   "res": [
+    192,
+    192
+   ],
+   "kg": 8,
+   "nits": 1500,
+   "power": {
+    "max": 180,
+    "avg": 80
+   },
+   "refresh": 3840,
+   "curve": {
+    "min": -6,
+    "max": 6
+   },
+   "verified": "fabricante",
+   "note": "Ficha Charmex: >1500 nits, 180 W máx. / 80 W méd., 8 kg. Fecho de curva em ±3° e ±6°. Refresh 3840 Hz (7680 Hz na versão 7K).",
+   "src": [
+    "trauluxMiniled"
+   ]
+  },
+  {
+   "id": "traulux-trent-26-flex",
+   "brand": "Traulux",
+   "model": "T-Rent 2.6 MiniLED Flex (T-RENT-2.6-ML-FLEX)",
+   "series": "T-Rent MiniLED",
+   "env": "indoor",
+   "pitch": 2.6,
+   "panel": {
+    "w": 500,
+    "h": 500,
+    "d": 75
+   },
+   "res": [
+    192,
+    192
+   ],
+   "kg": 8,
+   "nits": 1500,
+   "power": {
+    "max": 180,
+    "avg": 80
+   },
+   "refresh": 7680,
+   "curve": {
+    "min": -45,
+    "max": 45
+   },
+   "verified": "parcial",
+   "note": "Do fabricante: 500×500 mm, 192×192 px, 7680 Hz, curva até 45° por cabinet. Peso, consumo, brilho e profundidade copiados do T-Rent 2.6 reto — confirmar na ficha do Flex.",
+   "src": [
+    "trauluxFlex"
+   ]
+  },
+  {
+   "id": "traulux-trent-26-canto",
+   "brand": "Traulux",
+   "model": "T-Rent 2.6 MiniLED Canto VR (T-RENT-2.6-ML-VR)",
+   "series": "T-Rent MiniLED",
+   "env": "indoor",
+   "pitch": 2.6,
+   "panel": {
+    "w": 250,
+    "h": 500,
+    "d": 75
+   },
+   "res": [
+    96,
+    192
+   ],
+   "kg": 6,
+   "nits": 1500,
+   "power": {
+    "max": 180,
+    "avg": 80
+   },
+   "refresh": 7680,
+   "curve": {
+    "min": -90,
+    "max": 90
+   },
+   "verified": "fabricante",
+   "note": "Cabinet de canto curvo de 250×500 mm para fazer 90° sem moldura. A app desenha-o plano com 250 mm de largura; a geometria exata do arco não está na ficha. Para um canto, usa uma parede de 1 coluna entre duas paredes retas.",
+   "src": [
+    "trauluxVr",
+    "trauluxVrPage"
+   ]
+  }
+ ]
+}

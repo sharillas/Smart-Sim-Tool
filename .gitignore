@@ -1,0 +1,10 @@
+node_modules/
+release/
+out/
+.tools/
+build-log.txt
+*.log
+
+# Ficheiros locais que nao devem ir para o repositorio
+key.txt
+MapSim-Setup-*.exe

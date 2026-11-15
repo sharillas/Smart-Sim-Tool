@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Sim Tool</title>
+<style>/*CSS*/</style>
+</head>
+<body>
+<div id="app" data-tab="scene">
+  <header id="bar">
+    <div class="brand"><b>SMART SIM</b><span>TOOL</span></div>
+    <div class="grp">
+      <button id="new" title="Projeto vazio">Novo</button>
+      <button id="demo" title="Carregar o projeto de demonstração">Demo</button>
+      <button id="open" title="Abrir um ficheiro .ssim.json">Abrir</button>
+      <button id="save" title="Guardar (Ctrl+S)">Guardar</button>
+    </div>
+    <div class="seg tabs" id="tabs">
+      <button data-v="scene" class="on">Cena 3D</button><button data-v="wiring">Cablagem LED</button><button data-v="diagram">Diagrama</button>
+    </div>
+    <div class="grp">
+      <button id="undo" title="Anular (Ctrl+Z)">Anular</button>
+      <button id="redo" title="Refazer (Ctrl+Y)">Refazer</button>
+    </div>
+    <div class="seg only3d" id="views">
+      <button data-v="persp" class="on">3D</button><button data-v="plan">Planta</button><button data-v="front">Alçado</button><button data-v="side">Corte</button>
+    </div>
+    <button id="frame" class="only3d" title="Enquadrar tudo (F)">Enquadrar</button>
+    <div class="seg only3d" id="gizmo">
+      <button data-v="translate" class="on" title="Mover (W)">Mover</button><button data-v="rotate" title="Rodar (E)">Rodar</button>
+    </div>
+    <div class="seg only3d" id="maps">
+      <button data-v="cor" class="on" title="Cor de cada projetor; mais claro onde há sobreposição">Cobertura</button><button data-v="lux" title="Mapa de iluminância">Lux</button>
+    </div>
+    <span class="spacer"></span>
+    <button id="pdf" class="primary">Exportar PDF técnico</button>
+  </header>
+
+  <aside id="left">
+    <h2>Cena</h2>
+    <div id="tree"></div>
+    <h2>Adicionar</h2>
+    <div class="add">
+      <button data-add="projector">Projetor</button>
+      <button data-add="ledwall">Parede LED</button>
+      <button data-add="plane">Tela plana</button>
+      <button data-add="cylinder">Curva / 360°</button>
+      <button data-add="dome">Cúpula</button>
+    </div>
+  </aside>
+
+  <main id="viewport">
+    <div id="legend"><span>0</span><i id="legendBar"></i><span id="legendMax"></span></div>
+  </main>
+
+  <aside id="right">
+    <h2 id="formTitle">Projeto</h2>
+    <div id="form"></div>
+    <h2>Resultados</h2>
+    <div id="results"></div>
+  </aside>
+
+  <section id="wiring" class="tabview"></section>
+  <section id="diagram" class="tabview"></section>
+
+  <footer id="status"></footer>
+</div>
+<div id="toasts"></div>
+<input type="file" id="file" accept=".json,.ssim" hidden>
+<script>/*JS*/</script>
+</body>
+</html>

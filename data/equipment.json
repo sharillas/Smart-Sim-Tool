@@ -1,0 +1,4110 @@
+{
+ "schema": 2,
+ "version": "2026.11.14",
+ "origin": {
+  "projectorsAndLenses": "MapSim db.json v2026.11.14.4 (Daniel Nunes) — specs oficiais dos fabricantes",
+  "led": "Smart Sim Tool — data/led.json",
+  "devices": "Smart Sim Tool — data/av.json"
+ },
+ "sources": {
+  "panaRQ25": {
+   "t": "Panasonic PT-RQ25K series — Spec file (EU)",
+   "u": "https://eu.connect.panasonic.com/sites/default/files/media/document/2024-04/rq25kg_spec_en.pdf"
+  },
+  "panaLensQR": {
+   "t": "Panasonic — Optional Lenses Quick Reference (Jun 2026)",
+   "u": "https://eu.connect.panasonic.com/sites/default/files/media/document/2025-03/Lens_QR_June26_cmyk.pdf"
+  },
+  "epsonSpec": {
+   "t": "Epson EB-PU2220B series — Specifications (Rev.D)",
+   "u": "https://files.support.epson.com/pdf/specs/specifications_ebpu2220series_en_r103.pdf"
+  },
+  "barcoSpec": {
+   "t": "Barco UDX-4K32 — Spec sheet",
+   "u": "https://assets.barco.com/m/68e96a3b1d09716e/original/UDX-4K32-en-Spec-sheet.pdf"
+  },
+  "barcoManual": {
+   "t": "Barco UDX user manual — Specifications",
+   "u": "https://www.barco.com/manuals/R5906112/cl0gagr9mdkb.html"
+  },
+  "barcoW32": {
+   "t": "Barco UDX user manual — UDX-W32",
+   "u": "https://www.barco.com/manuals/R5906112/zh47py8bn5bj.html"
+  },
+  "barcoLens": {
+   "t": "Barco M00939 — TLD+ compatible lenses & throw ratio (UDM/UDX)",
+   "u": "https://files.hdtvsupply.com/barco-f50-lens-manual.pdf"
+  },
+  "panaRQ18": {
+   "t": "Panasonic PT-RQ18K — especificações",
+   "u": "https://eu.connect.panasonic.com/gb/en/pt-rq18k"
+  },
+  "panaRZ14": {
+   "t": "Panasonic PT-RZ14K — especificações",
+   "u": "https://docs.connect.panasonic.com/projector/products/rz14k/spec"
+  },
+  "barco4K40": {
+   "t": "Barco UDX user manual — UDX-4K40",
+   "u": "https://www.barco.com/manuals/R5906112/o7imrw4wd1q2.html"
+  },
+  "barco4K28": {
+   "t": "Barco UDX user manual — UDX-4K28",
+   "u": "https://www.barco.com/manuals/R5906112/hg9vlm9o116y.html"
+  },
+  "barco4K22": {
+   "t": "Barco UDX user manual — UDX-4K22",
+   "u": "https://www.barco.com/manuals/R5906112/nw607jqo2w3i.html"
+  },
+  "barcoW40": {
+   "t": "Barco UDX user manual — UDX-W40",
+   "u": "https://www.barco.com/manuals/R5906112/np2z38cjrf9l.html"
+  },
+  "barcoW26": {
+   "t": "Barco UDX user manual — UDX-W26",
+   "u": "https://www.barco.com/manuals/R5906112RU/ajllh91btu0v.html"
+  },
+  "epsonPQ": {
+   "t": "Epson EB-PQ2220B/PQ2216B/W/PQ2213B — Specifications (Rev02)",
+   "u": "https://download3.ebz.epson.net/dsc/f/03/00/15/88/32/3fe37a314a2f5816b0569acfb2d9262dc5eddfab/Specifications_EBPQ2220B_EBPQ2216BW_EBPQ2213B_EN_Rev02.pdf"
+  },
+  "chrLens": {
+   "t": "Christie Griffyn Series lens throw ratios (020-103422-08, 02-2026)",
+   "u": "https://www.christiedigital.com/globalassets/resources/public/020-103422-08-Christie-LIT-TECH-REF-Griffyn-Series-LTR.pdf"
+  },
+  "chr4K50": {
+   "t": "Christie Griffyn 4K50-RGB — datasheet",
+   "u": "https://www.christiedigital.com/products/projectors/all-projectors/griffyn-series/griffyn-4k50-rgb/"
+  },
+  "chr4K35": {
+   "t": "Christie Griffyn 4K35-RGB — datasheet",
+   "u": "https://www.christiedigital.com/globalassets/resources/public/Griffyn-4K35-rgb-datasheet.pdf"
+  },
+  "chr4K32": {
+   "t": "Christie Griffyn 4K32-RGB — datasheet (fim de produção 2023)",
+   "u": "https://www.christiedigital.com/products/end-of-support/projectors/Mirage-4k32-rgb"
+  },
+  "barcoHDX": {
+   "t": "Barco HDX-W20 FLEX — Spec sheet (PT)",
+   "u": "https://assets.barco.com/m/6631c007e3845afc/original/HDX-W20-FLEX-pt-Spec-sheet.pdf"
+  },
+  "barcoTLD067": {
+   "t": "Barco — TLD+ lens (0.67:1 WUXGA) (0.73:1 SXGA+) R9862000",
+   "u": "https://www.barco.com/de/support/tld-067"
+  },
+  "agR9862000": {
+   "t": "Audio General — Barco R9862000 (TR por resolução, lens shift; revendedor)",
+   "u": "https://www.audiogeneral.com/store/products/view/0601-1307-UB"
+  },
+  "panaRZ24pw": {
+   "t": "Panasonic PT-RZ24K — Spec file (EU)",
+   "u": "https://eu.connect.panasonic.com/sites/default/files/media/document/2024-04/rz24kg_spec_en_0.pdf"
+  },
+  "panaRZ17pw": {
+   "t": "Panasonic PT-RZ17K — Spec file (EU)",
+   "u": "https://eu.connect.panasonic.com/sites/default/files/media/document/2024-04/rz17kg_spec_en_0.pdf"
+  },
+  "barcoW40pw": {
+   "t": "Barco UDX-W40 FLEX — página do produto",
+   "u": "https://www.barco.com/product/udx-w40"
+  },
+  "barco4K40pw": {
+   "t": "Barco UDX-4K40 FLEX — página do produto",
+   "u": "https://barco.com/product/udx-4k40"
+  },
+  "chr4K50pw": {
+   "t": "Christie Griffyn 4K50-RGB — datasheet (cópia Blooloop)",
+   "u": "https://blooloop.com/download/christie-griffyn-4k50-rgb-pure-laser-projector"
+  },
+  "chr4K32pw": {
+   "t": "Christie Griffyn 4K32-RGB — datasheet Abr 2021 (cópia Projectisle)",
+   "u": "https://www.projectisle.com.au/Images/Products/76393/Christie_4K32-RGB_Brochure.pdf"
+  },
+  "4wallUpad26": {
+   "t": "4Wall — 2.6mm Unilumin Upad IV (ficha de aluguer)",
+   "u": "https://www.4wall.com/rentals/9759073/2-6mm-unilumin-upad-iv"
+  },
+  "4wallUpad19": {
+   "t": "4Wall — 1.9mm Unilumin Upad IV (ficha de aluguer)",
+   "u": "https://www.4wall.com/rentals/9759452/1-9mm-unilumin-upad-iv"
+  },
+  "4wallUpadS": {
+   "t": "4Wall — 2.6mm Unilumin Upad IV-S (ficha de aluguer)",
+   "u": "https://www.4wall.com/rentals/9759075/2-6mm-unilumin-upad-iv-s"
+  },
+  "uniUpad4": {
+   "t": "Unilumin — UpadIV (folheto do fabricante)",
+   "u": "https://www.unilumin.com/media/upload/UpadIV.pdf"
+  },
+  "mlOmega26be": {
+   "t": "Music & Lights / PROLIGHTS — OmegaPix 26BE",
+   "u": "https://musiclights.it/product/OMEGAX26BE"
+  },
+  "mlOmega39t": {
+   "t": "Music & Lights / PROLIGHTS — OmegaPix 39T",
+   "u": "https://musiclights.it/product/OMEGAX39T"
+  },
+  "trauluxTRent39": {
+   "t": "Traulux — T-RENT-3.9-O-AL-50",
+   "u": "https://traulux.net/location-cabinet-led-traulux-t-rent-3-9--t-rent-3__9-o-al-50"
+  },
+  "lwcFabGalaxy": {
+   "t": "LED Wall Central — Fabulux FAB-P3.9-7.8 (Galaxy)",
+   "u": "https://www.ledwallcentral.com/Fabulux-FAB-P3.9-7.8.htm"
+  },
+  "lwcFabPTS": {
+   "t": "LED Wall Central — Fabulux FAB-PTS3.9 (Platinum S)",
+   "u": "https://www.ledwallcentral.com/Fabulux-FAB-PTS3.9.htm"
+  },
+  "trauluxMiniled": {
+   "t": "Charmex / Traulux — T-RENT MINILED (ficha técnica)",
+   "u": "https://charmex.net/downloads/t-rent-miniled-2023-_3008_5.pdf"
+  },
+  "trauluxFlex": {
+   "t": "Traulux — T-RENT-2.6-ML-FLEX",
+   "u": "https://traulux.net/trent-flex-miniled--t-rent-2__6-ml-flex/41176"
+  },
+  "trauluxVr": {
+   "t": "Charmex / Traulux — T-RENT VR (ficha técnica)",
+   "u": "https://charmex.net/downloads/datasheet-led-traulux_t-rent-vr-_3332_6.pdf"
+  },
+  "trauluxVrPage": {
+   "t": "Traulux — T-RENT-2.6-ML-VR",
+   "u": "https://traulux.net/cabinets-vr-para-trent--t-rent-2__6-ml-vr"
+  },
+  "novaMctrl4k": {
+   "t": "NovaStar MCTRL4K — Specifications",
+   "u": "https://shop.ccisolutions.com/StoreFront/jsp/pdf/NOV-MCTRL4K_specifications.pdf"
+  },
+  "novaMctrl4kPorts": {
+   "t": "NovaStar MCTRL4K — Specifications (capacidade por porta)",
+   "u": "https://blocks.digis.ru/upload/iblock/95b/Spetsifikatsiya-Novastar-MCTRL4K.pdf"
+  },
+  "novaR5": {
+   "t": "NovaStar MCTRL R5 — Specifications V1.0.2",
+   "u": "https://www.rentex.com/wp-content/uploads/2019/11/NovaStar-MCTRL-R5-Mfr-Spec-Sheet.pdf"
+  },
+  "novaR5Ports": {
+   "t": "Dynamo LED Displays — MCTRL R5 (capacidade por porta)",
+   "u": "https://dynamo-led-displays.co.uk/novastar-mctrl-r5-led-controller/"
+  },
+  "novaMx40": {
+   "t": "NovaStar MX40 Pro — Specifications V1.1.0",
+   "u": "https://www.logando.de/wp-content/uploads/2024/02/MX40-Pro-LED-Display-Controller-Specifications-V1.1.0-1.pdf"
+  },
+  "novaMx40Ports": {
+   "t": "NovaStar MX40 Pro — Specifications V1.0.0 (capacidade por porta)",
+   "u": "https://cdn.shopify.com/s/files/1/0150/7190/3844/files/MX40_Pro_LED_Display_Controller_Specifications-V1.0.0.pdf"
+  },
+  "mlMx40": {
+   "t": "Music & Lights — NovaStar MX40 Pro",
+   "u": "https://musiclights.it/product/NOVAMX40PRO?lang=EN"
+  },
+  "barcoE2g2": {
+   "t": "Barco — Specifications of E2 Gen 2",
+   "u": "https://www.barco.com/manuals/R5905948/l74n3y1d3887.html"
+  },
+  "barcoE2g2Out": {
+   "t": "Barco — E2 Gen 2 (saídas)",
+   "u": "https://www.barco.com/de/product/e2-gen-2"
+  },
+  "barcoEncore3": {
+   "t": "Rentex — Barco Encore3 (configuração standard)",
+   "u": "https://www.rentex.com/?p=24497"
+  },
+  "bmdStudio": {
+   "t": "Blackmagic Design — Studio Camera models",
+   "u": "https://www.blackmagicdesign.com/products/blackmagicstudiocamera/models"
+  },
+  "bmdAtem": {
+   "t": "Thomann — Blackmagic ATEM 1 M/E Constellation HD",
+   "u": "https://www.thomann.de/gb/cat_BF_blackmagic_design.html"
+  }
+ },
+ "conventions": {
+  "shiftUnit": {
+   "barco": "half",
+   "christie": "half",
+   "pana": "full",
+   "epson": "full"
+  },
+  "note": "Convenção de lens shift por fabricante — validar com as calculadoras oficiais antes de uso em obra."
+ },
+ "projectors": [
+  {
+   "id": "udx-w40",
+   "brand": "Barco",
+   "model": "UDX-W40",
+   "family": "barco",
+   "trCol": "bw",
+   "res": [
+    1920,
+    1200
+   ],
+   "resNote": "WUXGA 1920×1200; 3× DLP 0.96\"",
+   "lumens": 39000,
+   "lumNote": "39 000 ANSI lm, ±10%",
+   "body": {
+    "w": 0.66,
+    "h": 0.35,
+    "d": 0.83
+   },
+   "kg": 92,
+   "src": [
+    "barcoW40"
+   ],
+   "verified": true,
+   "series": "UDX Series (3-Chip DLP)",
+   "chip": 0.96,
+   "uniformity": 0.95,
+   "power": {
+    "max": 3750,
+    "circuit": 20,
+    "stby": 10,
+    "src": [
+     "barcoW40pw"
+    ],
+    "note": "200-240 V ±10%, 20 A"
+   }
+  },
+  {
+   "id": "udx-4k40",
+   "brand": "Barco",
+   "model": "UDX-4K40",
+   "family": "barco",
+   "trCol": "b4k",
+   "res": [
+    3840,
+    2400
+   ],
+   "resNote": "4K UHD 3840×2400; nativo WQXGA 2560×1600; 3× DLP 0.9\"",
+   "lumens": 35500,
+   "lumNote": "35 500 ANSI lm (4K UHD) / 36 500 (WQ), ±10%",
+   "body": {
+    "w": 0.66,
+    "h": 0.35,
+    "d": 0.83
+   },
+   "kg": 92,
+   "src": [
+    "barco4K40"
+   ],
+   "verified": true,
+   "series": "UDX Series (3-Chip DLP)",
+   "chip": 0.9,
+   "uniformity": 0.95,
+   "power": {
+    "max": 3750,
+    "circuit": 20,
+    "stby": 10,
+    "src": [
+     "barco4K40pw"
+    ],
+    "note": "200-240 V ±10%, 20 A"
+   }
+  },
+  {
+   "id": "udx-w32",
+   "brand": "Barco",
+   "model": "UDX-W32",
+   "family": "barco",
+   "trCol": "bw",
+   "res": [
+    1920,
+    1200
+   ],
+   "resNote": "WUXGA 1920×1200; 3× DLP 0.96\"",
+   "lumens": 31000,
+   "lumNote": "31 000 ANSI lm, ±10%",
+   "body": {
+    "w": 0.66,
+    "h": 0.35,
+    "d": 0.83
+   },
+   "kg": 92,
+   "src": [
+    "barcoW32"
+   ],
+   "verified": true,
+   "series": "UDX Series (3-Chip DLP)",
+   "chip": 0.96,
+   "uniformity": 0.95,
+   "power": {
+    "max": 3100,
+    "typ": 2900,
+    "circuit": 20,
+    "stby": 10,
+    "src": [
+     "barcoW32"
+    ],
+    "note": "200-240 V ±10%, 20 A"
+   }
+  },
+  {
+   "id": "udx-4k32",
+   "brand": "Barco",
+   "model": "UDX-4K32",
+   "family": "barco",
+   "trCol": "b4k",
+   "res": [
+    3840,
+    2400
+   ],
+   "resNote": "4K UHD 3840×2400; nativo WQXGA 2560×1600; 3× DLP 0.9\"",
+   "lumens": 29000,
+   "lumNote": "29 000 ANSI lm (4K UHD) / 30 000 (WQ), ±10%",
+   "body": {
+    "w": 0.66,
+    "h": 0.35,
+    "d": 0.83
+   },
+   "kg": 92,
+   "src": [
+    "barcoSpec",
+    "barcoManual"
+   ],
+   "verified": true,
+   "series": "UDX Series (3-Chip DLP)",
+   "chip": 0.9,
+   "uniformity": 0.95,
+   "power": {
+    "max": 3100,
+    "typ": 2900,
+    "circuit": 20,
+    "stby": 10,
+    "src": [
+     "barcoSpec"
+    ],
+    "note": "200-240 V ±10%, 20 A"
+   }
+  },
+  {
+   "id": "udx-4k28",
+   "brand": "Barco",
+   "model": "UDX-4K28",
+   "family": "barco",
+   "trCol": "b4k",
+   "res": [
+    3840,
+    2400
+   ],
+   "resNote": "4K UHD 3840×2400; nativo WQXGA 2560×1600; 3× DLP 0.9\"",
+   "lumens": 26500,
+   "lumNote": "26 500 ANSI lm, ±10%",
+   "body": {
+    "w": 0.66,
+    "h": 0.35,
+    "d": 0.83
+   },
+   "kg": 92,
+   "src": [
+    "barco4K28"
+   ],
+   "verified": true,
+   "series": "UDX Series (3-Chip DLP)",
+   "chip": 0.9,
+   "uniformity": 0.95,
+   "power": {
+    "max": 2650,
+    "typ": 2450,
+    "stby": 10,
+    "src": [
+     "barco4K28"
+    ],
+    "note": "Manual Barco: 200-240 V (±10%) \"32A\"; 120-160 V 20 A (potência reduzida)"
+   }
+  },
+  {
+   "id": "udx-w26",
+   "brand": "Barco",
+   "model": "UDX-W26",
+   "family": "barco",
+   "trCol": "bw",
+   "res": [
+    1920,
+    1200
+   ],
+   "resNote": "WUXGA 1920×1200; 3× DLP 0.96\"",
+   "lumens": 25000,
+   "lumNote": "25 000 ANSI lm, ±10%",
+   "body": {
+    "w": 0.66,
+    "h": 0.35,
+    "d": 0.83
+   },
+   "kg": 92,
+   "src": [
+    "barcoW26"
+   ],
+   "verified": true,
+   "series": "UDX Series (3-Chip DLP)",
+   "chip": 0.96,
+   "uniformity": 0.95,
+   "power": {
+    "max": 2650,
+    "typ": 2450,
+    "circuit": 20,
+    "stby": 10,
+    "src": [
+     "barcoW26"
+    ],
+    "note": "200-240 V ±10%, 20 A"
+   }
+  },
+  {
+   "id": "udx-4k22",
+   "brand": "Barco",
+   "model": "UDX-4K22",
+   "family": "barco",
+   "trCol": "b4k",
+   "res": [
+    3840,
+    2400
+   ],
+   "resNote": "4K UHD 3840×2400; nativo WQXGA 2560×1600; 3× DLP 0.9\"",
+   "lumens": 18000,
+   "lumNote": "18 000 ANSI lm (4K UHD) / 19 000 (WQ), ±10%",
+   "body": {
+    "w": 0.66,
+    "h": 0.35,
+    "d": 0.83
+   },
+   "kg": 87.5,
+   "src": [
+    "barco4K22"
+   ],
+   "verified": true,
+   "series": "UDX Series (3-Chip DLP)",
+   "chip": 0.9,
+   "uniformity": 0.95,
+   "power": {
+    "max": 1900,
+    "circuit": 20,
+    "stby": 10,
+    "src": [
+     "barco4K22"
+    ],
+    "note": "1900 W @ 230 V; 200-240 V ±10%, 20 A"
+   }
+  },
+  {
+   "id": "hdx-w20",
+   "brand": "Barco",
+   "model": "HDX-W20 FLEX",
+   "family": "barco",
+   "trCol": "bhdx",
+   "res": [
+    1920,
+    1200
+   ],
+   "resNote": "WUXGA 1920×1200; 3× DLP 0.96\"",
+   "lumens": 18500,
+   "lumNote": "20 000 lm centro (Barco); 18 500 ANSI; xénon 2.5 kW, FLEX 10–20 k",
+   "body": {
+    "w": 0.475,
+    "h": 0.382,
+    "d": 0.725
+   },
+   "kg": 50,
+   "src": [
+    "barcoHDX"
+   ],
+   "verified": true,
+   "series": "HDX Series (3-Chip DLP, xénon)",
+   "chip": 0.96,
+   "power": {
+    "max": 2850,
+    "stby": 8,
+    "src": [
+     "barcoHDX"
+    ],
+    "note": "200-240 V, 50-60 Hz; 2850 W; standby < 8 W"
+   }
+  },
+  {
+   "id": "griffyn-4k50",
+   "brand": "Christie",
+   "model": "Griffyn 4K50-RGB",
+   "family": "christie",
+   "trCol": "chr4k",
+   "res": [
+    4096,
+    2160
+   ],
+   "resNote": "4K nativo 4096×2160; 3DLP 1.38\"",
+   "lumens": 44500,
+   "lumNote": "50 000 ISO / 44 500 ANSI lm",
+   "body": {
+    "w": 0.635,
+    "h": 0.38,
+    "d": 0.922
+   },
+   "kg": 89.3,
+   "src": [
+    "chr4K50",
+    "chrLens"
+   ],
+   "verified": true,
+   "series": "Griffyn Series (3DLP RGB laser)",
+   "chip": 1.38,
+   "power": {
+    "max": 3800,
+    "typ": 2800,
+    "amps": 19,
+    "src": [
+     "chr4K50pw"
+    ],
+    "note": "200-240 VAC, 19 A, monofásico; ficha IEC60309 30 A"
+   }
+  },
+  {
+   "id": "griffyn-4k35",
+   "brand": "Christie",
+   "model": "Griffyn 4K35-RGB",
+   "family": "christie",
+   "trCol": "chr4k",
+   "res": [
+    4096,
+    2160
+   ],
+   "resNote": "4K nativo 4096×2160; 3DLP 1.38\"",
+   "lumens": 32500,
+   "lumNote": "36 500 ISO / 32 500 ANSI lm",
+   "body": {
+    "w": 0.635,
+    "h": 0.38,
+    "d": 0.922
+   },
+   "kg": 81,
+   "src": [
+    "chr4K35",
+    "chrLens"
+   ],
+   "verified": true,
+   "series": "Griffyn Series (3DLP RGB laser)",
+   "chip": 1.38,
+   "power": {
+    "max": 2800,
+    "typ": 1800,
+    "amps": 14,
+    "src": [
+     "chr4K35"
+    ],
+    "note": "200-240 VAC, 14 A, monofásico; entrada IEC60320 C20"
+   }
+  },
+  {
+   "id": "griffyn-4k32",
+   "brand": "Christie",
+   "model": "Griffyn 4K32-RGB",
+   "family": "christie",
+   "trCol": "chr4k",
+   "res": [
+    4096,
+    2160
+   ],
+   "resNote": "4K nativo 4096×2160; 3DLP 1.38\"",
+   "lumens": 30000,
+   "lumNote": "34 000 ISO / 30 000 ANSI lm (fim de produção 2023)",
+   "body": {
+    "w": 0.635,
+    "h": 0.38,
+    "d": 0.922
+   },
+   "kg": 77.3,
+   "src": [
+    "chr4K32",
+    "chrLens"
+   ],
+   "verified": true,
+   "series": "Griffyn Series (3DLP RGB laser)",
+   "chip": 1.38,
+   "power": {
+    "max": 2600,
+    "amps": 13,
+    "src": [
+     "chr4K32pw"
+    ],
+    "note": "200-240 VAC, 13 A, monofásico; entrada IEC60320 C20"
+   }
+  },
+  {
+   "id": "eb-pq2220b",
+   "brand": "Epson",
+   "model": "EB-PQ2220B",
+   "family": "epson",
+   "trCol": "epq",
+   "res": [
+    3840,
+    2160
+   ],
+   "resNote": "4K UHD 3840×2160 (4K Crystal Motion sobre 3LCD 1.04\" 1920×1080)",
+   "lumens": 20000,
+   "lumNote": "20 000 lm (Normal); depende da lente",
+   "body": {
+    "w": 0.586,
+    "h": 0.185,
+    "d": 0.492
+   },
+   "kg": 29.2,
+   "src": [
+    "epsonPQ"
+   ],
+   "verified": true,
+   "series": "EB-PQ2200 Series (3LCD 4K)",
+   "chip": 1.04,
+   "power": {
+    "max": 1431,
+    "typ": 975,
+    "stby": 2,
+    "src": [
+     "epsonPQ"
+    ],
+    "note": "Normal 1431 W / Quiet 975 W (220-240 V)"
+   }
+  },
+  {
+   "id": "eb-pq2216b",
+   "brand": "Epson",
+   "model": "EB-PQ2216B",
+   "family": "epson",
+   "trCol": "epq",
+   "res": [
+    3840,
+    2160
+   ],
+   "resNote": "4K UHD 3840×2160 (4K Crystal Motion sobre 3LCD 1.04\" 1920×1080)",
+   "lumens": 16000,
+   "lumNote": "16 000 lm (Normal); depende da lente",
+   "body": {
+    "w": 0.586,
+    "h": 0.185,
+    "d": 0.492
+   },
+   "kg": 28.8,
+   "src": [
+    "epsonPQ"
+   ],
+   "verified": true,
+   "series": "EB-PQ2200 Series (3LCD 4K)",
+   "chip": 1.04,
+   "power": {
+    "max": 1114,
+    "typ": 784,
+    "stby": 2,
+    "src": [
+     "epsonPQ"
+    ],
+    "note": "Normal 1114 W / Quiet 784 W (220-240 V)"
+   }
+  },
+  {
+   "id": "eb-pq2216w",
+   "brand": "Epson",
+   "model": "EB-PQ2216W",
+   "family": "epson",
+   "trCol": "epq",
+   "res": [
+    3840,
+    2160
+   ],
+   "resNote": "4K UHD 3840×2160 (4K Crystal Motion sobre 3LCD 1.04\" 1920×1080) · chassis branco",
+   "lumens": 16000,
+   "lumNote": "16 000 lm (Normal); depende da lente",
+   "body": {
+    "w": 0.586,
+    "h": 0.185,
+    "d": 0.492
+   },
+   "kg": 28.8,
+   "src": [
+    "epsonPQ"
+   ],
+   "verified": true,
+   "series": "EB-PQ2200 Series (3LCD 4K)",
+   "chip": 1.04,
+   "power": {
+    "max": 1114,
+    "typ": 784,
+    "stby": 2,
+    "src": [
+     "epsonPQ"
+    ],
+    "note": "Normal 1114 W / Quiet 784 W (220-240 V)"
+   }
+  },
+  {
+   "id": "eb-pq2213b",
+   "brand": "Epson",
+   "model": "EB-PQ2213B",
+   "family": "epson",
+   "trCol": "epq",
+   "res": [
+    3840,
+    2160
+   ],
+   "resNote": "4K UHD 3840×2160 (4K Crystal Motion sobre 3LCD 1.04\" 1920×1080)",
+   "lumens": 13000,
+   "lumNote": "13 000 lm (Normal); depende da lente",
+   "body": {
+    "w": 0.586,
+    "h": 0.185,
+    "d": 0.492
+   },
+   "kg": 28.8,
+   "src": [
+    "epsonPQ"
+   ],
+   "verified": true,
+   "series": "EB-PQ2200 Series (3LCD 4K)",
+   "chip": 1.04,
+   "power": {
+    "max": 925,
+    "typ": 666,
+    "stby": 2,
+    "src": [
+     "epsonPQ"
+    ],
+    "note": "Normal 925 W / Quiet 666 W (220-240 V)"
+   }
+  },
+  {
+   "id": "eb-pu2120w",
+   "brand": "Epson",
+   "model": "EB-PU2120W",
+   "family": "epson",
+   "trCol": "epson",
+   "res": [
+    1920,
+    1200
+   ],
+   "resNote": "WUXGA 1920×1200; 3LCD 1.0\" · chassis branco",
+   "lumens": 20000,
+   "lumNote": "20 000 lm (Normal); depende da lente",
+   "body": {
+    "w": 0.586,
+    "h": 0.185,
+    "d": 0.492
+   },
+   "kg": 24.4,
+   "src": [
+    "epsonSpec"
+   ],
+   "verified": true,
+   "series": "EB-PU2200 Series (3LCD)",
+   "chip": 1,
+   "power": {
+    "max": 1301,
+    "typ": 899,
+    "amps": 6.6,
+    "stby": 2,
+    "src": [
+     "epsonSpec"
+    ],
+    "note": "Normal 1301 W / Quiet 899 W (220-240 V)"
+   }
+  },
+  {
+   "id": "eb-pu2220b",
+   "brand": "Epson",
+   "model": "EB-PU2220B",
+   "family": "epson",
+   "trCol": "epson",
+   "res": [
+    1920,
+    1200
+   ],
+   "resNote": "WUXGA 1920×1200; 3LCD 1.0\" (4K enhancement)",
+   "lumens": 20000,
+   "lumNote": "20 000 lm (Normal); depende da lente — ver tabela",
+   "body": {
+    "w": 0.586,
+    "h": 0.185,
+    "d": 0.492
+   },
+   "kg": 24.4,
+   "src": [
+    "epsonSpec"
+   ],
+   "verified": true,
+   "series": "EB-PU2200 Series (3LCD)",
+   "chip": 1,
+   "power": {
+    "max": 1301,
+    "typ": 899,
+    "amps": 6.6,
+    "stby": 2,
+    "src": [
+     "epsonSpec"
+    ],
+    "note": "Normal 1301 W / Quiet 899 W (220-240 V)"
+   }
+  },
+  {
+   "id": "eb-pu2116w",
+   "brand": "Epson",
+   "model": "EB-PU2116W",
+   "family": "epson",
+   "trCol": "epson",
+   "res": [
+    1920,
+    1200
+   ],
+   "resNote": "WUXGA 1920×1200; 3LCD 1.0\" · chassis branco",
+   "lumens": 16000,
+   "lumNote": "16 000 lm (Normal); depende da lente",
+   "body": {
+    "w": 0.586,
+    "h": 0.185,
+    "d": 0.492
+   },
+   "kg": 24.3,
+   "src": [
+    "epsonSpec"
+   ],
+   "verified": true,
+   "series": "EB-PU2200 Series (3LCD)",
+   "chip": 1,
+   "power": {
+    "max": 1083,
+    "typ": 773,
+    "amps": 5,
+    "stby": 2,
+    "src": [
+     "epsonSpec"
+    ],
+    "note": "Normal 1083 W / Quiet 773 W (220-240 V); corrente nominal 11.2–5.0 A (100–240 V)"
+   }
+  },
+  {
+   "id": "eb-pu2216b",
+   "brand": "Epson",
+   "model": "EB-PU2216B",
+   "family": "epson",
+   "trCol": "epson",
+   "res": [
+    1920,
+    1200
+   ],
+   "resNote": "WUXGA 1920×1200; 3LCD 1.0\"",
+   "lumens": 16000,
+   "lumNote": "16 000 lm (Normal); depende da lente",
+   "body": {
+    "w": 0.586,
+    "h": 0.185,
+    "d": 0.492
+   },
+   "kg": 24.2,
+   "src": [
+    "epsonSpec"
+   ],
+   "verified": true,
+   "series": "EB-PU2200 Series (3LCD)",
+   "chip": 1,
+   "power": {
+    "max": 1083,
+    "typ": 773,
+    "amps": 5,
+    "stby": 2,
+    "src": [
+     "epsonSpec"
+    ],
+    "note": "Normal 1083 W / Quiet 773 W (220-240 V); corrente nominal 11.2–5.0 A (100–240 V)"
+   }
+  },
+  {
+   "id": "eb-pu2113w",
+   "brand": "Epson",
+   "model": "EB-PU2113W",
+   "family": "epson",
+   "trCol": "epson",
+   "res": [
+    1920,
+    1200
+   ],
+   "resNote": "WUXGA 1920×1200; 3LCD 1.0\" · chassis branco",
+   "lumens": 13000,
+   "lumNote": "13 000 lm (Normal); depende da lente",
+   "body": {
+    "w": 0.586,
+    "h": 0.185,
+    "d": 0.492
+   },
+   "kg": 23.8,
+   "src": [
+    "epsonSpec"
+   ],
+   "verified": true,
+   "series": "EB-PU2200 Series (3LCD)",
+   "chip": 1,
+   "power": {
+    "max": 864,
+    "typ": 633,
+    "amps": 4,
+    "stby": 2,
+    "src": [
+     "epsonSpec"
+    ],
+    "note": "Normal 864 W / Quiet 633 W (220-240 V); corrente nominal 8.9–4.0 A (100–240 V)"
+   }
+  },
+  {
+   "id": "eb-pu2213b",
+   "brand": "Epson",
+   "model": "EB-PU2213B",
+   "family": "epson",
+   "trCol": "epson",
+   "res": [
+    1920,
+    1200
+   ],
+   "resNote": "WUXGA 1920×1200; 3LCD 1.0\"",
+   "lumens": 13000,
+   "lumNote": "13 000 lm (Normal); depende da lente",
+   "body": {
+    "w": 0.586,
+    "h": 0.185,
+    "d": 0.492
+   },
+   "kg": 23.7,
+   "src": [
+    "epsonSpec"
+   ],
+   "verified": true,
+   "series": "EB-PU2200 Series (3LCD)",
+   "chip": 1,
+   "power": {
+    "max": 864,
+    "typ": 633,
+    "amps": 4,
+    "stby": 2,
+    "src": [
+     "epsonSpec"
+    ],
+    "note": "Normal 864 W / Quiet 633 W (220-240 V); corrente nominal 8.9–4.0 A (100–240 V)"
+   }
+  },
+  {
+   "id": "pt-rq25k",
+   "brand": "Panasonic",
+   "model": "PT-RQ25K",
+   "family": "pana",
+   "trCol": "pana",
+   "res": [
+    3840,
+    2400
+   ],
+   "resNote": "4K (3840×2400) com Quad Pixel Drive; 3× DLP 0.8\" 1920×1200",
+   "lumens": 20000,
+   "lumNote": "20 000 lm (Normal), 21 000 lm centro",
+   "body": {
+    "w": 0.55,
+    "h": 0.22,
+    "d": 0.57
+   },
+   "kg": 35,
+   "src": [
+    "panaRQ25"
+   ],
+   "verified": true,
+   "series": "PT-RQ25K Series (3-Chip DLP)",
+   "chip": 0.8,
+   "power": {
+    "max": 1490,
+    "va": 1520,
+    "typ": 1330,
+    "stby": 12,
+    "src": [
+     "panaRQ25"
+    ]
+   }
+  },
+  {
+   "id": "pt-rz24k",
+   "brand": "Panasonic",
+   "model": "PT-RZ24K",
+   "family": "pana",
+   "trCol": "pana",
+   "res": [
+    1920,
+    1200
+   ],
+   "resNote": "WUXGA 1920×1200; 3× DLP 0.8\"",
+   "lumens": 20000,
+   "lumNote": "20 000 lm (Normal)",
+   "body": {
+    "w": 0.55,
+    "h": 0.22,
+    "d": 0.57
+   },
+   "kg": 35,
+   "src": [
+    "panaRQ25"
+   ],
+   "verified": true,
+   "series": "PT-RQ25K Series (3-Chip DLP)",
+   "chip": 0.8,
+   "power": {
+    "max": 1470,
+    "va": 1520,
+    "typ": 1310,
+    "stby": 12,
+    "src": [
+     "panaRZ24pw"
+    ]
+   }
+  },
+  {
+   "id": "pt-rq18k",
+   "brand": "Panasonic",
+   "model": "PT-RQ18K",
+   "family": "pana",
+   "trCol": "pana",
+   "res": [
+    3840,
+    2400
+   ],
+   "resNote": "4K (3840×2400) com Quad Pixel Drive; 3× DLP 0.8\" 1920×1200",
+   "lumens": 16000,
+   "lumNote": "16 000 lm (Normal), 16 800 lm centro",
+   "body": {
+    "w": 0.55,
+    "h": 0.22,
+    "d": 0.57
+   },
+   "kg": 35,
+   "src": [
+    "panaRQ18",
+    "panaRQ25"
+   ],
+   "verified": true,
+   "series": "PT-RQ25K Series (3-Chip DLP)",
+   "chip": 0.8,
+   "power": {
+    "max": 1190,
+    "va": 1220,
+    "typ": 1030,
+    "src": [
+     "panaRQ18"
+    ]
+   }
+  },
+  {
+   "id": "pt-rz17k",
+   "brand": "Panasonic",
+   "model": "PT-RZ17K",
+   "family": "pana",
+   "trCol": "pana",
+   "res": [
+    1920,
+    1200
+   ],
+   "resNote": "WUXGA 1920×1200; 3× DLP 0.8\"",
+   "lumens": 16000,
+   "lumNote": "16 000 lm (Normal), 16 800 lm centro",
+   "body": {
+    "w": 0.55,
+    "h": 0.22,
+    "d": 0.57
+   },
+   "kg": 35,
+   "src": [
+    "panaRQ18",
+    "panaRQ25"
+   ],
+   "verified": true,
+   "series": "PT-RQ25K Series (3-Chip DLP)",
+   "chip": 0.8,
+   "power": {
+    "max": 1170,
+    "va": 1220,
+    "typ": 1010,
+    "stby": 12,
+    "src": [
+     "panaRZ17pw"
+    ]
+   }
+  },
+  {
+   "id": "pt-rz14k",
+   "brand": "Panasonic",
+   "model": "PT-RZ14K",
+   "family": "pana",
+   "trCol": "pana",
+   "res": [
+    1920,
+    1200
+   ],
+   "resNote": "WUXGA 1920×1200; 3× DLP 0.8\"",
+   "lumens": 14000,
+   "lumNote": "14 000 lm (ISO/ANSI), 14 700 lm centro",
+   "body": {
+    "w": 0.55,
+    "h": 0.22,
+    "d": 0.57
+   },
+   "kg": 35,
+   "src": [
+    "panaRZ14"
+   ],
+   "verified": true,
+   "series": "PT-RZ14K (3-Chip DLP)",
+   "chip": 0.8,
+   "power": {
+    "max": 1050,
+    "va": 1060,
+    "typ": 950,
+    "src": [
+     "panaRZ14"
+    ]
+   }
+  }
+ ],
+ "lenses": [
+  {
+   "id": "ET-D3LEW200",
+   "brand": "Panasonic",
+   "model": "ET-D3LEW200",
+   "type": "Zoom",
+   "family": "pana",
+   "tr": {
+    "pana": [
+     0.779,
+     1.02
+    ]
+   },
+   "formula": {
+    "kind": "pana",
+    "LW": [
+     0.6798,
+     -0.1001
+    ],
+    "LT": [
+     0.891,
+     -0.1076
+    ]
+   },
+   "shift": {
+    "v": [
+     -57,
+     57
+    ],
+    "h": [
+     -18,
+     18
+    ],
+    "verified": true
+   },
+   "src": [
+    "panaRQ25"
+   ]
+  },
+  {
+   "id": "ET-D3LEW300",
+   "brand": "Panasonic",
+   "model": "ET-D3LEW300",
+   "type": "Zoom",
+   "family": "pana",
+   "tr": {
+    "pana": [
+     0.924,
+     1.12
+    ]
+   },
+   "formula": {
+    "kind": "pana",
+    "LW": [
+     0.7919,
+     -0.0272
+    ],
+    "LT": [
+     0.9585,
+     -0.0231
+    ]
+   },
+   "shift": {
+    "v": [
+     -52,
+     52
+    ],
+    "h": [
+     -18,
+     18
+    ],
+    "verified": true
+   },
+   "src": [
+    "panaRQ25"
+   ]
+  },
+  {
+   "id": "ET-D75LE6",
+   "brand": "Panasonic",
+   "model": "ET-D75LE6",
+   "type": "Zoom",
+   "family": "pana",
+   "tr": {
+    "pana": [
+     1.12,
+     1.32
+    ]
+   },
+   "formula": {
+    "kind": "pana",
+    "LW": [
+     0.9574,
+     -0.0566
+    ],
+    "LT": [
+     1.1471,
+     -0.0736
+    ]
+   },
+   "shift": {
+    "v": [
+     -52,
+     52
+    ],
+    "h": [
+     -18,
+     18
+    ],
+    "verified": true
+   },
+   "src": [
+    "panaRQ25"
+   ]
+  },
+  {
+   "id": "ET-D3LEW600",
+   "brand": "Panasonic",
+   "model": "ET-D3LEW600",
+   "type": "Zoom",
+   "family": "pana",
+   "tr": {
+    "pana": [
+     1.12,
+     1.55
+    ]
+   },
+   "formula": {
+    "kind": "pana",
+    "LW": [
+     0.9677,
+     -0.0835
+    ],
+    "LT": [
+     1.3469,
+     -0.1185
+    ]
+   },
+   "shift": {
+    "v": [
+     -52,
+     52
+    ],
+    "h": [
+     -18,
+     18
+    ],
+    "verified": true
+   },
+   "src": [
+    "panaRQ25"
+   ]
+  },
+  {
+   "id": "ET-D3LEW10",
+   "brand": "Panasonic",
+   "model": "ET-D3LEW10",
+   "type": "Zoom",
+   "family": "pana",
+   "tr": {
+    "pana": [
+     1.52,
+     2.07
+    ]
+   },
+   "formula": {
+    "kind": "pana",
+    "LW": [
+     1.3063,
+     -0.0867
+    ],
+    "LT": [
+     1.7852,
+     -0.1025
+    ]
+   },
+   "shift": {
+    "v": [
+     -66,
+     66
+    ],
+    "h": [
+     -24,
+     24
+    ],
+    "verified": true
+   },
+   "src": [
+    "panaRQ25"
+   ]
+  },
+  {
+   "id": "ET-D75LE10",
+   "brand": "Panasonic",
+   "model": "ET-D75LE10",
+   "type": "Zoom",
+   "family": "pana",
+   "tr": {
+    "pana": [
+     1.56,
+     2.01
+    ]
+   },
+   "formula": {
+    "kind": "pana",
+    "LW": [
+     1.3423,
+     -0.0857
+    ],
+    "LT": [
+     1.7349,
+     -0.1085
+    ]
+   },
+   "shift": {
+    "v": [
+     -66,
+     66
+    ],
+    "h": [
+     -24,
+     24
+    ],
+    "verified": true
+   },
+   "src": [
+    "panaRQ25"
+   ]
+  },
+  {
+   "id": "ET-D75LE20",
+   "brand": "Panasonic",
+   "model": "ET-D75LE20",
+   "type": "Zoom",
+   "family": "pana",
+   "tr": {
+    "pana": [
+     2,
+     2.9
+    ]
+   },
+   "formula": {
+    "kind": "pana",
+    "LW": [
+     1.7174,
+     -0.0832
+    ],
+    "LT": [
+     2.4954,
+     -0.1162
+    ]
+   },
+   "shift": {
+    "v": [
+     -66,
+     66
+    ],
+    "h": [
+     -24,
+     24
+    ],
+    "verified": true
+   },
+   "src": [
+    "panaRQ25"
+   ]
+  },
+  {
+   "id": "ET-D75LE30",
+   "brand": "Panasonic",
+   "model": "ET-D75LE30",
+   "type": "Zoom",
+   "family": "pana",
+   "tr": {
+    "pana": [
+     2.89,
+     5.61
+    ]
+   },
+   "formula": {
+    "kind": "pana",
+    "LW": [
+     2.4776,
+     -0.1131
+    ],
+    "LT": [
+     4.805,
+     -0.1765
+    ]
+   },
+   "shift": {
+    "v": [
+     -66,
+     66
+    ],
+    "h": [
+     -24,
+     24
+    ],
+    "verified": true
+   },
+   "src": [
+    "panaRQ25"
+   ]
+  },
+  {
+   "id": "ET-D75LE40",
+   "brand": "Panasonic",
+   "model": "ET-D75LE40",
+   "type": "Zoom",
+   "family": "pana",
+   "tr": {
+    "pana": [
+     5.55,
+     8.86
+    ]
+   },
+   "formula": {
+    "kind": "pana",
+    "LW": [
+     4.7439,
+     -0.1577
+    ],
+    "LT": [
+     7.5632,
+     -0.1615
+    ]
+   },
+   "shift": {
+    "v": [
+     -66,
+     66
+    ],
+    "h": [
+     -24,
+     24
+    ],
+    "verified": true
+   },
+   "src": [
+    "panaRQ25"
+   ]
+  },
+  {
+   "id": "ET-D75LE8",
+   "brand": "Panasonic",
+   "model": "ET-D75LE8",
+   "type": "Zoom",
+   "family": "pana",
+   "tr": {
+    "pana": [
+     8.83,
+     16.6
+    ]
+   },
+   "formula": {
+    "kind": "pana",
+    "LW": [
+     7.5832,
+     -0.3862
+    ],
+    "LT": [
+     14.2081,
+     -0.3598
+    ]
+   },
+   "shift": {
+    "v": [
+     -66,
+     66
+    ],
+    "h": [
+     -24,
+     24
+    ],
+    "verified": true
+   },
+   "src": [
+    "panaRQ25"
+   ]
+  },
+  {
+   "id": "ET-D3LEU100",
+   "brand": "Panasonic",
+   "model": "ET-D3LEU100 / LEU101",
+   "type": "Fixa (UST)",
+   "family": "pana",
+   "tr": {
+    "pana": [
+     0.447,
+     0.447
+    ]
+   },
+   "formula": {
+    "kind": "pana",
+    "LW": [
+     0.3917,
+     -0.0664
+    ],
+    "LT": [
+     0.3917,
+     -0.0664
+    ]
+   },
+   "shift": {
+    "v": [
+     -66,
+     66
+    ],
+    "h": [
+     -25,
+     30
+    ],
+    "verified": true
+   },
+   "src": [
+    "panaRQ25"
+   ]
+  },
+  {
+   "id": "ET-D75LE95",
+   "brand": "Panasonic",
+   "model": "ET-D75LE95",
+   "type": "Fixa (UST espelho)",
+   "family": "pana",
+   "tr": {
+    "pana": [
+     0.436,
+     0.436
+    ]
+   },
+   "formula": {
+    "kind": "pana",
+    "LW": [
+     0.364,
+     0.02
+    ],
+    "LT": [
+     0.364,
+     0.02
+    ]
+   },
+   "shift": {
+    "v": [
+     71,
+     93
+    ],
+    "h": [
+     -14,
+     14
+    ],
+    "verified": false,
+    "note": "Spec file indica \"+93/+71%\" vertical; interpretado como imagem sempre acima do eixo (71–93%). Confirmar no spec file da lente."
+   },
+   "src": [
+    "panaRQ25",
+    "panaLensQR"
+   ]
+  },
+  {
+   "id": "ELPLX02S",
+   "brand": "Epson",
+   "model": "ELPLX02S",
+   "type": "Fixa (UST)",
+   "family": "epson",
+   "tr": {
+    "epson": [
+     0.35,
+     0.35
+    ],
+    "epq": [
+     0.34,
+     0.34
+    ]
+   },
+   "formula": {
+    "kind": "epson",
+    "min": [
+     0.77,
+     3.4
+    ],
+    "max": [
+     0.77,
+     3.4
+    ]
+   },
+   "lumens": {
+    "eb-pu2220b": 16900,
+    "eb-pu2120w": 16900,
+    "eb-pu2216b": 13500,
+    "eb-pu2116w": 13500,
+    "eb-pu2213b": 11000,
+    "eb-pu2113w": 11000,
+    "eb-pq2220b": 16900,
+    "eb-pq2216b": 13500,
+    "eb-pq2216w": 13500,
+    "eb-pq2213b": 11000
+   },
+   "shift": null,
+   "src": [
+    "epsonSpec",
+    "epsonPQ"
+   ],
+   "protrusion": 68,
+   "formulaBy": {
+    "epq": {
+     "kind": "epson",
+     "min": [
+      0.77,
+      3.41
+     ],
+     "max": [
+      0.77,
+      3.41
+     ]
+    }
+   },
+   "shiftBy": {
+    "epq": null
+   }
+  },
+  {
+   "id": "ELPLU03S",
+   "brand": "Epson",
+   "model": "ELPLU03S",
+   "type": "Zoom (curta)",
+   "family": "epson",
+   "tr": {
+    "epson": [
+     0.48,
+     0.57
+    ],
+    "epq": [
+     0.46,
+     0.56
+    ]
+   },
+   "formula": {
+    "kind": "epson",
+    "min": [
+     1.05,
+     3.49
+    ],
+    "max": [
+     1.26,
+     3.28
+    ]
+   },
+   "lumens": {
+    "eb-pu2220b": 17400,
+    "eb-pu2120w": 17400,
+    "eb-pu2216b": 13900,
+    "eb-pu2116w": 13900,
+    "eb-pu2213b": 11300,
+    "eb-pu2113w": 11300,
+    "eb-pq2220b": 17100,
+    "eb-pq2216b": 13700,
+    "eb-pq2216w": 13700,
+    "eb-pq2213b": 11100
+   },
+   "shift": {
+    "v": [
+     -24,
+     24
+    ],
+    "h": [
+     -18,
+     18
+    ],
+    "vAtHmax": 0,
+    "verified": true,
+    "note": "Com H no máximo, V tem de estar a 0%."
+   },
+   "src": [
+    "epsonSpec",
+    "epsonPQ"
+   ],
+   "protrusion": 60,
+   "formulaBy": {
+    "epq": {
+     "kind": "epson",
+     "min": [
+      1.04,
+      3.47
+     ],
+     "max": [
+      1.25,
+      3.28
+     ]
+    }
+   },
+   "shiftBy": {
+    "epq": {
+     "v": [
+      -18,
+      18
+     ],
+     "h": [
+      -16,
+      16
+     ],
+     "vAtHmax": 0,
+     "verified": true
+    }
+   }
+  },
+  {
+   "id": "ELPLU04",
+   "brand": "Epson",
+   "model": "ELPLU04",
+   "type": "Zoom (curta)",
+   "family": "epson",
+   "tr": {
+    "epson": [
+     0.64,
+     0.77
+    ],
+    "epq": [
+     0.62,
+     0.75
+    ]
+   },
+   "formula": {
+    "kind": "epson",
+    "min": [
+     1.42,
+     5.65
+    ],
+    "max": [
+     1.71,
+     5.52
+    ]
+   },
+   "lumens": {
+    "eb-pu2220b": 19000,
+    "eb-pu2120w": 19000,
+    "eb-pu2216b": 15200,
+    "eb-pu2116w": 15200,
+    "eb-pu2213b": 12300,
+    "eb-pu2113w": 12300,
+    "eb-pq2220b": 18900,
+    "eb-pq2216b": 15100,
+    "eb-pq2216w": 15100,
+    "eb-pq2213b": 12300
+   },
+   "shift": {
+    "v": [
+     -60,
+     60
+    ],
+    "h": [
+     -18,
+     18
+    ],
+    "vAtHmax": 32,
+    "verified": true,
+    "note": "V e H não atingem o máximo em simultâneo: com H no máximo, V fica limitado a ±32%."
+   },
+   "src": [
+    "epsonSpec",
+    "epsonPQ"
+   ],
+   "protrusion": 89,
+   "formulaBy": {
+    "epq": {
+     "kind": "epson",
+     "min": [
+      1.4,
+      5.23
+     ],
+     "max": [
+      1.69,
+      5.3
+     ]
+    }
+   },
+   "shiftBy": {
+    "epq": {
+     "v": [
+      -58,
+      58
+     ],
+     "h": [
+      -16,
+      16
+     ],
+     "vAtHmax": 33,
+     "verified": true
+    }
+   }
+  },
+  {
+   "id": "ELPLW08",
+   "brand": "Epson",
+   "model": "ELPLW08",
+   "type": "Zoom (grande-angular)",
+   "family": "epson",
+   "tr": {
+    "epson": [
+     0.86,
+     1.21
+    ],
+    "epq": [
+     0.83,
+     1.17
+    ]
+   },
+   "formula": {
+    "kind": "epson",
+    "min": [
+     1.88,
+     3.92
+    ],
+    "max": [
+     2.64,
+     5.1
+    ]
+   },
+   "lumens": {
+    "eb-pu2220b": 19100,
+    "eb-pu2120w": 19100,
+    "eb-pu2216b": 15300,
+    "eb-pu2116w": 15300,
+    "eb-pu2213b": 12400,
+    "eb-pu2113w": 12400,
+    "eb-pq2220b": 19000,
+    "eb-pq2216b": 15200,
+    "eb-pq2216w": 15200,
+    "eb-pq2213b": 12300
+   },
+   "shift": {
+    "v": [
+     -60,
+     60
+    ],
+    "h": [
+     -18,
+     18
+    ],
+    "vAtHmax": 32,
+    "verified": true,
+    "note": "V e H não atingem o máximo em simultâneo: com H no máximo, V fica limitado a ±32%."
+   },
+   "src": [
+    "epsonSpec",
+    "epsonPQ"
+   ],
+   "protrusion": 89,
+   "formulaBy": {
+    "epq": {
+     "kind": "epson",
+     "min": [
+      1.87,
+      3.98
+     ],
+     "max": [
+      2.63,
+      5.13
+     ]
+    }
+   },
+   "shiftBy": {
+    "epq": {
+     "v": [
+      -58,
+      58
+     ],
+     "h": [
+      -16,
+      16
+     ],
+     "vAtHmax": 33,
+     "verified": true
+    }
+   }
+  },
+  {
+   "id": "ELPLW06",
+   "brand": "Epson",
+   "model": "ELPLW06",
+   "type": "Zoom (grande-angular)",
+   "family": "epson",
+   "tr": {
+    "epson": [
+     1.19,
+     1.62
+    ],
+    "epq": [
+     1.15,
+     1.57
+    ]
+   },
+   "formula": {
+    "kind": "epson",
+    "min": [
+     2.61,
+     7.51
+    ],
+    "max": [
+     3.55,
+     6.99
+    ]
+   },
+   "lumens": {
+    "eb-pu2220b": 19200,
+    "eb-pu2120w": 19200,
+    "eb-pu2216b": 15300,
+    "eb-pu2116w": 15300,
+    "eb-pu2213b": 12400,
+    "eb-pu2113w": 12400,
+    "eb-pq2220b": 19100,
+    "eb-pq2216b": 15300,
+    "eb-pq2216w": 15300,
+    "eb-pq2213b": 12400
+   },
+   "shift": {
+    "v": [
+     -60,
+     60
+    ],
+    "h": [
+     -18,
+     18
+    ],
+    "vAtHmax": 32,
+    "verified": true,
+    "note": "V e H não atingem o máximo em simultâneo: com H no máximo, V fica limitado a ±32%."
+   },
+   "src": [
+    "epsonSpec",
+    "epsonPQ"
+   ],
+   "protrusion": 59,
+   "formulaBy": {
+    "epq": {
+     "kind": "epson",
+     "min": [
+      2.6,
+      7.47
+     ],
+     "max": [
+      3.53,
+      6.97
+     ]
+    }
+   },
+   "shiftBy": {
+    "epq": {
+     "v": [
+      -58,
+      58
+     ],
+     "h": [
+      -16,
+      16
+     ],
+     "vAtHmax": 33,
+     "verified": true
+    }
+   }
+  },
+  {
+   "id": "ELPLM15",
+   "brand": "Epson",
+   "model": "ELPLM15",
+   "type": "Zoom (média) — standard",
+   "family": "epson",
+   "tr": {
+    "epson": [
+     1.57,
+     2.56
+    ],
+    "epq": [
+     1.52,
+     2.47
+    ]
+   },
+   "formula": {
+    "kind": "epson",
+    "min": [
+     3.45,
+     8.18
+    ],
+    "max": [
+     5.57,
+     8.02
+    ]
+   },
+   "lumens": {
+    "eb-pu2220b": 20000,
+    "eb-pu2120w": 20000,
+    "eb-pu2216b": 16000,
+    "eb-pu2116w": 16000,
+    "eb-pu2213b": 13000,
+    "eb-pu2113w": 13000,
+    "eb-pq2220b": 20000,
+    "eb-pq2216b": 16000,
+    "eb-pq2216w": 16000,
+    "eb-pq2213b": 13000
+   },
+   "shift": {
+    "v": [
+     -60,
+     60
+    ],
+    "h": [
+     -18,
+     18
+    ],
+    "vAtHmax": 32,
+    "verified": true,
+    "note": "V e H não atingem o máximo em simultâneo: com H no máximo, V fica limitado a ±32%."
+   },
+   "src": [
+    "epsonSpec",
+    "epsonPQ"
+   ],
+   "protrusion": 26,
+   "formulaBy": {
+    "epq": {
+     "kind": "epson",
+     "min": [
+      3.43,
+      8.09
+     ],
+     "max": [
+      5.54,
+      8
+     ]
+    }
+   },
+   "shiftBy": {
+    "epq": {
+     "v": [
+      -58,
+      58
+     ],
+     "h": [
+      -16,
+      16
+     ],
+     "vAtHmax": 33,
+     "verified": true
+    }
+   }
+  },
+  {
+   "id": "ELPLM10",
+   "brand": "Epson",
+   "model": "ELPLM10",
+   "type": "Zoom (média)",
+   "family": "epson",
+   "tr": {
+    "epson": [
+     2.42,
+     3.71
+    ],
+    "epq": [
+     2.34,
+     3.59
+    ]
+   },
+   "formula": {
+    "kind": "epson",
+    "min": [
+     5.33,
+     13.21
+    ],
+    "max": [
+     8.1,
+     13.08
+    ]
+   },
+   "lumens": {
+    "eb-pu2220b": 19900,
+    "eb-pu2120w": 19900,
+    "eb-pu2216b": 15900,
+    "eb-pu2116w": 15900,
+    "eb-pu2213b": 12900,
+    "eb-pu2113w": 12900,
+    "eb-pq2220b": 19800,
+    "eb-pq2216b": 15800,
+    "eb-pq2216w": 15800,
+    "eb-pq2213b": 12800
+   },
+   "shift": {
+    "v": [
+     -60,
+     60
+    ],
+    "h": [
+     -18,
+     18
+    ],
+    "vAtHmax": 32,
+    "verified": true,
+    "note": "V e H não atingem o máximo em simultâneo: com H no máximo, V fica limitado a ±32%."
+   },
+   "src": [
+    "epsonSpec",
+    "epsonPQ"
+   ],
+   "protrusion": 69,
+   "formulaBy": {
+    "epq": {
+     "kind": "epson",
+     "min": [
+      5.29,
+      13.19
+     ],
+     "max": [
+      8.05,
+      13.07
+     ]
+    }
+   },
+   "shiftBy": {
+    "epq": {
+     "v": [
+      -58,
+      58
+     ],
+     "h": [
+      -16,
+      16
+     ],
+     "vAtHmax": 33,
+     "verified": true
+    }
+   }
+  },
+  {
+   "id": "ELPLM11",
+   "brand": "Epson",
+   "model": "ELPLM11",
+   "type": "Zoom (média)",
+   "family": "epson",
+   "tr": {
+    "epson": [
+     3.54,
+     5.41
+    ],
+    "epq": [
+     3.42,
+     5.23
+    ]
+   },
+   "formula": {
+    "kind": "epson",
+    "min": [
+     7.81,
+     23.86
+    ],
+    "max": [
+     11.83,
+     23.55
+    ]
+   },
+   "lumens": {
+    "eb-pu2220b": 19000,
+    "eb-pu2120w": 19000,
+    "eb-pu2216b": 15200,
+    "eb-pu2116w": 15200,
+    "eb-pu2213b": 12300,
+    "eb-pu2113w": 12300,
+    "eb-pq2220b": 19000,
+    "eb-pq2216b": 15200,
+    "eb-pq2216w": 15200,
+    "eb-pq2213b": 12300
+   },
+   "shift": {
+    "v": [
+     -60,
+     60
+    ],
+    "h": [
+     -18,
+     18
+    ],
+    "vAtHmax": 32,
+    "verified": true,
+    "note": "V e H não atingem o máximo em simultâneo: com H no máximo, V fica limitado a ±32%."
+   },
+   "src": [
+    "epsonSpec",
+    "epsonPQ"
+   ],
+   "protrusion": 76,
+   "formulaBy": {
+    "epq": {
+     "kind": "epson",
+     "min": [
+      7.76,
+      23.84
+     ],
+     "max": [
+      11.75,
+      23.54
+     ]
+    }
+   },
+   "shiftBy": {
+    "epq": {
+     "v": [
+      -58,
+      58
+     ],
+     "h": [
+      -16,
+      16
+     ],
+     "vAtHmax": 33,
+     "verified": true
+    }
+   }
+  },
+  {
+   "id": "ELPLL08",
+   "brand": "Epson",
+   "model": "ELPLL08",
+   "type": "Zoom (longa)",
+   "family": "epson",
+   "tr": {
+    "epson": [
+     5.27,
+     7.41
+    ],
+    "epq": [
+     5.09,
+     7.16
+    ]
+   },
+   "formula": {
+    "kind": "epson",
+    "min": [
+     11.59,
+     31.52
+    ],
+    "max": [
+     16.21,
+     31.81
+    ]
+   },
+   "lumens": {
+    "eb-pu2220b": 19000,
+    "eb-pu2120w": 19000,
+    "eb-pu2216b": 15200,
+    "eb-pu2116w": 15200,
+    "eb-pu2213b": 12300,
+    "eb-pu2113w": 12300,
+    "eb-pq2220b": 19000,
+    "eb-pq2216b": 15200,
+    "eb-pq2216w": 15200,
+    "eb-pq2213b": 12300
+   },
+   "shift": {
+    "v": [
+     -60,
+     60
+    ],
+    "h": [
+     -18,
+     18
+    ],
+    "vAtHmax": 32,
+    "verified": true,
+    "note": "V e H não atingem o máximo em simultâneo: com H no máximo, V fica limitado a ±32%."
+   },
+   "src": [
+    "epsonSpec",
+    "epsonPQ"
+   ],
+   "protrusion": 74,
+   "formulaBy": {
+    "epq": {
+     "kind": "epson",
+     "min": [
+      11.53,
+      32.22
+     ],
+     "max": [
+      16.1,
+      31.78
+     ]
+    }
+   },
+   "shiftBy": {
+    "epq": {
+     "v": [
+      -58,
+      58
+     ],
+     "h": [
+      -16,
+      16
+     ],
+     "vAtHmax": 33,
+     "verified": true
+    }
+   }
+  },
+  {
+   "id": "R9801661",
+   "brand": "Barco",
+   "model": "TLD+ 0.38 UST 90° (R9801661)",
+   "type": "Fixa (UST 90°)",
+   "family": "barco",
+   "tr": {
+    "b4k": [
+     0.42,
+     0.42
+    ],
+    "bw": [
+     0.39,
+     0.39
+    ]
+   },
+   "formula": {
+    "kind": "tr"
+   },
+   "shift": {
+    "v": [
+     -150,
+     150
+    ],
+    "h": [
+     -150,
+     150
+    ],
+    "verified": false,
+    "note": "Barco: \"±150% dependendo do projector\". Sem tabela oficial por lente; confirmar no Barco Lens Calculator."
+   },
+   "src": [
+    "barcoLens",
+    "barcoSpec"
+   ]
+  },
+  {
+   "id": "R9862001",
+   "brand": "Barco",
+   "model": "TLD+ 0.65–0.85 UST 90° (R9862001)",
+   "type": "Zoom (UST 90°)",
+   "family": "barco",
+   "tr": {
+    "b4k": [
+     0.71,
+     0.93
+    ],
+    "bw": [
+     0.67,
+     0.88
+    ]
+   },
+   "formula": {
+    "kind": "tr"
+   },
+   "shift": {
+    "v": [
+     -150,
+     150
+    ],
+    "h": [
+     -150,
+     150
+    ],
+    "verified": false,
+    "note": "Barco: \"±150% dependendo do projector\". Sem tabela oficial por lente; confirmar no Barco Lens Calculator."
+   },
+   "src": [
+    "barcoLens",
+    "barcoSpec"
+   ]
+  },
+  {
+   "id": "R9801414",
+   "brand": "Barco",
+   "model": "TLD+ 0.8–1.16 (R9801414)",
+   "type": "Zoom",
+   "family": "barco",
+   "tr": {
+    "b4k": [
+     0.93,
+     1.33
+    ],
+    "bw": [
+     0.85,
+     1.24
+    ]
+   },
+   "formula": {
+    "kind": "tr"
+   },
+   "shift": {
+    "v": [
+     -100,
+     130
+    ],
+    "h": [
+     -40,
+     40
+    ],
+    "verified": false,
+    "note": "Barco: \"vertical −100% a +130%, horizontal até ±40%, depende da lente\". Valores máximos do projector; confirmar no Barco Lens Calculator."
+   },
+   "src": [
+    "barcoLens",
+    "barcoSpec"
+   ]
+  },
+  {
+   "id": "R9862000",
+   "brand": "Barco",
+   "model": "TLD+ 0.73 fixa (0.67:1 WUXGA) (R9862000)",
+   "type": "Fixa",
+   "family": "barco",
+   "tr": {
+    "bhdx": [
+     0.67,
+     0.67
+    ]
+   },
+   "formula": {
+    "kind": "tr"
+   },
+   "shift": {
+    "v": [
+     -35,
+     35
+    ],
+    "h": [
+     -20,
+     20
+    ],
+    "verified": false,
+    "note": "Lens shift ±35% V / ±20% H indicado por revendedor (Audio General); confirmar no Barco Lens Calculator."
+   },
+   "src": [
+    "barcoTLD067",
+    "barcoHDX",
+    "agR9862000"
+   ]
+  },
+  {
+   "id": "R9862005",
+   "brand": "Barco",
+   "model": "TLD+ 1.25–1.6 (R9862005)",
+   "type": "Zoom",
+   "family": "barco",
+   "tr": {
+    "b4k": [
+     1.25,
+     1.6
+    ],
+    "bw": [
+     1.17,
+     1.5
+    ],
+    "bhdx": [
+     1.17,
+     1.5
+    ]
+   },
+   "formula": {
+    "kind": "tr"
+   },
+   "shift": {
+    "v": [
+     -100,
+     130
+    ],
+    "h": [
+     -40,
+     40
+    ],
+    "verified": false,
+    "note": "Barco: \"vertical −100% a +130%, horizontal até ±40%, depende da lente\". Valores máximos do projector; confirmar no Barco Lens Calculator."
+   },
+   "src": [
+    "barcoLens",
+    "barcoSpec",
+    "barcoHDX"
+   ],
+   "shiftBy": {
+    "bhdx": {
+     "v": [
+      -30,
+      120
+     ],
+     "h": [
+      -40,
+      40
+     ],
+     "verified": true,
+     "note": "Barco HDX-W20: vertical −30% a +120%, horizontal ±40% com lentes zoom."
+    }
+   }
+  },
+  {
+   "id": "R9862010",
+   "brand": "Barco",
+   "model": "TLD+ 1.5–2.0 (R9862010)",
+   "type": "Zoom",
+   "family": "barco",
+   "tr": {
+    "b4k": [
+     1.49,
+     2.03
+    ],
+    "bw": [
+     1.39,
+     1.89
+    ],
+    "bhdx": [
+     1.39,
+     1.89
+    ]
+   },
+   "formula": {
+    "kind": "tr"
+   },
+   "shift": {
+    "v": [
+     -100,
+     130
+    ],
+    "h": [
+     -40,
+     40
+    ],
+    "verified": false,
+    "note": "Barco: \"vertical −100% a +130%, horizontal até ±40%, depende da lente\". Valores máximos do projector; confirmar no Barco Lens Calculator."
+   },
+   "src": [
+    "barcoLens",
+    "barcoSpec",
+    "barcoHDX"
+   ],
+   "shiftBy": {
+    "bhdx": {
+     "v": [
+      -30,
+      120
+     ],
+     "h": [
+      -40,
+      40
+     ],
+     "verified": true,
+     "note": "Barco HDX-W20: vertical −30% a +120%, horizontal ±40% com lentes zoom."
+    }
+   }
+  },
+  {
+   "id": "R9862020",
+   "brand": "Barco",
+   "model": "TLD+ 2.0–2.8 (R9862020)",
+   "type": "Zoom",
+   "family": "barco",
+   "tr": {
+    "b4k": [
+     2.02,
+     2.73
+    ],
+    "bw": [
+     1.89,
+     2.55
+    ],
+    "bhdx": [
+     1.89,
+     2.55
+    ]
+   },
+   "formula": {
+    "kind": "tr"
+   },
+   "shift": {
+    "v": [
+     -100,
+     130
+    ],
+    "h": [
+     -40,
+     40
+    ],
+    "verified": false,
+    "note": "Barco: \"vertical −100% a +130%, horizontal até ±40%, depende da lente\". Valores máximos do projector; confirmar no Barco Lens Calculator."
+   },
+   "src": [
+    "barcoLens",
+    "barcoSpec",
+    "barcoHDX"
+   ],
+   "shiftBy": {
+    "bhdx": {
+     "v": [
+      -30,
+      120
+     ],
+     "h": [
+      -40,
+      40
+     ],
+     "verified": true,
+     "note": "Barco HDX-W20: vertical −30% a +120%, horizontal ±40% com lentes zoom."
+    }
+   }
+  },
+  {
+   "id": "R9862030",
+   "brand": "Barco",
+   "model": "TLD+ 2.8–4.5 (R9862030)",
+   "type": "Zoom",
+   "family": "barco",
+   "tr": {
+    "b4k": [
+     2.74,
+     4.43
+    ],
+    "bw": [
+     2.56,
+     4.13
+    ],
+    "bhdx": [
+     2.56,
+     4.13
+    ]
+   },
+   "formula": {
+    "kind": "tr"
+   },
+   "shift": {
+    "v": [
+     -100,
+     130
+    ],
+    "h": [
+     -40,
+     40
+    ],
+    "verified": false,
+    "note": "Barco: \"vertical −100% a +130%, horizontal até ±40%, depende da lente\". Valores máximos do projector; confirmar no Barco Lens Calculator."
+   },
+   "src": [
+    "barcoLens",
+    "barcoSpec",
+    "barcoHDX"
+   ],
+   "shiftBy": {
+    "bhdx": {
+     "v": [
+      -30,
+      120
+     ],
+     "h": [
+      -40,
+      40
+     ],
+     "verified": true,
+     "note": "Barco HDX-W20: vertical −30% a +120%, horizontal ±40% com lentes zoom."
+    }
+   }
+  },
+  {
+   "id": "R9862040",
+   "brand": "Barco",
+   "model": "TLD+ 4.5–7.5 (R9862040)",
+   "type": "Zoom",
+   "family": "barco",
+   "tr": {
+    "b4k": [
+     4.42,
+     7.46
+    ],
+    "bw": [
+     4.12,
+     6.97
+    ],
+    "bhdx": [
+     4.12,
+     6.97
+    ]
+   },
+   "formula": {
+    "kind": "tr"
+   },
+   "shift": {
+    "v": [
+     -100,
+     130
+    ],
+    "h": [
+     -40,
+     40
+    ],
+    "verified": false,
+    "note": "Barco: \"vertical −100% a +130%, horizontal até ±40%, depende da lente\". Valores máximos do projector; confirmar no Barco Lens Calculator."
+   },
+   "src": [
+    "barcoLens",
+    "barcoSpec",
+    "barcoHDX"
+   ],
+   "shiftBy": {
+    "bhdx": {
+     "v": [
+      -30,
+      120
+     ],
+     "h": [
+      -40,
+      40
+     ],
+     "verified": true,
+     "note": "Barco HDX-W20: vertical −30% a +120%, horizontal ±40% com lentes zoom."
+    }
+   }
+  },
+  {
+   "id": "R9829997",
+   "brand": "Barco",
+   "model": "TLD+ 7.5–11.2 (R9829997)",
+   "type": "Zoom",
+   "family": "barco",
+   "tr": {
+    "b4k": [
+     7.41,
+     11.03
+    ],
+    "bw": [
+     6.92,
+     10.21
+    ],
+    "bhdx": [
+     6.92,
+     10.21
+    ]
+   },
+   "formula": {
+    "kind": "tr"
+   },
+   "shift": {
+    "v": [
+     -100,
+     130
+    ],
+    "h": [
+     -40,
+     40
+    ],
+    "verified": false,
+    "note": "Barco: \"vertical −100% a +130%, horizontal até ±40%, depende da lente\". Valores máximos do projector; confirmar no Barco Lens Calculator."
+   },
+   "src": [
+    "barcoLens",
+    "barcoSpec",
+    "barcoHDX"
+   ],
+   "shiftBy": {
+    "bhdx": {
+     "v": [
+      -30,
+      120
+     ],
+     "h": [
+      -40,
+      40
+     ],
+     "verified": true,
+     "note": "Barco HDX-W20: vertical −30% a +120%, horizontal ±40% com lentes zoom."
+    }
+   }
+  },
+  {
+   "id": "CHR-144-136101",
+   "brand": "Christie",
+   "model": "ILS4 0.38:1 UST fixa HB (144-136101-XX)",
+   "type": "Fixa (UST)",
+   "family": "christie",
+   "tr": {
+    "chr4k": [
+     0.38,
+     0.38
+    ]
+   },
+   "formula": {
+    "kind": "lin",
+    "W": [
+     0.3864,
+     -0.144
+    ],
+    "T": [
+     0.3864,
+     -0.144
+    ]
+   },
+   "shift": {
+    "v": [
+     -60,
+     85
+    ],
+    "h": [
+     -35,
+     15
+    ],
+    "verified": true,
+    "note": "Offsets oficiais Christie (tolerância de centragem ±7%). Reduz o brilho até 30%; distância medida ao centro dos pés laterais."
+   },
+   "src": [
+    "chrLens"
+   ]
+  },
+  {
+   "id": "CHR-144-110103",
+   "brand": "Christie",
+   "model": "ILS4 0.72:1 fixa HB (144-110103-XX)",
+   "type": "Fixa",
+   "family": "christie",
+   "tr": {
+    "chr4k": [
+     0.72,
+     0.72
+    ]
+   },
+   "formula": {
+    "kind": "lin",
+    "W": [
+     0.7449,
+     0.24
+    ],
+    "T": [
+     0.7449,
+     0.24
+    ]
+   },
+   "shift": {
+    "v": [
+     0,
+     0
+    ],
+    "h": [
+     0,
+     0
+    ],
+    "verified": true,
+    "note": "Offsets oficiais Christie (tolerância de centragem ±7%). Sem lens shift."
+   },
+   "src": [
+    "chrLens"
+   ]
+  },
+  {
+   "id": "CHR-144-111014",
+   "brand": "Christie",
+   "model": "ILS4 0.9:1 fixa HB/UHC (144-111014-XX)",
+   "type": "Fixa",
+   "family": "christie",
+   "tr": {
+    "chr4k": [
+     0.9,
+     0.9
+    ]
+   },
+   "formula": {
+    "kind": "lin",
+    "W": [
+     0.9354,
+     0.242
+    ],
+    "T": [
+     0.9354,
+     0.242
+    ]
+   },
+   "shift": {
+    "v": [
+     -45,
+     45
+    ],
+    "h": [
+     -15,
+     15
+    ],
+    "verified": true,
+    "note": "Offsets oficiais Christie (tolerância de centragem ±7%)."
+   },
+   "src": [
+    "chrLens"
+   ]
+  },
+  {
+   "id": "CHR-144-129103",
+   "brand": "Christie",
+   "model": "ILS4 1.13–1.66:1 zoom HB/UHC (144-129103-XX)",
+   "type": "Zoom",
+   "family": "christie",
+   "tr": {
+    "chr4k": [
+     1.13,
+     1.66
+    ]
+   },
+   "formula": {
+    "kind": "lin",
+    "W": [
+     1.129,
+     0.236
+    ],
+    "T": [
+     1.67,
+     0.222
+    ]
+   },
+   "shift": {
+    "v": [
+     -45,
+     45
+    ],
+    "h": [
+     -20,
+     20
+    ],
+    "verified": true,
+    "note": "Offsets oficiais Christie (tolerância de centragem ±7%)."
+   },
+   "src": [
+    "chrLens"
+   ]
+  },
+  {
+   "id": "CHR-144-130105",
+   "brand": "Christie",
+   "model": "ILS4 1.45–2.17:1 zoom HB/UHC (144-130105-XX)",
+   "type": "Zoom",
+   "family": "christie",
+   "tr": {
+    "chr4k": [
+     1.45,
+     2.17
+    ]
+   },
+   "formula": {
+    "kind": "lin",
+    "W": [
+     1.449,
+     0.166
+    ],
+    "T": [
+     2.195,
+     0.075
+    ]
+   },
+   "shift": {
+    "v": [
+     -55,
+     55
+    ],
+    "h": [
+     -20,
+     20
+    ],
+    "verified": true,
+    "note": "Offsets oficiais Christie (tolerância de centragem ±7%)."
+   },
+   "src": [
+    "chrLens"
+   ]
+  },
+  {
+   "id": "CHR-144-131106",
+   "brand": "Christie",
+   "model": "ILS4 1.95–3.26:1 zoom HB/UHC (144-131106-XX)",
+   "type": "Zoom",
+   "family": "christie",
+   "tr": {
+    "chr4k": [
+     1.95,
+     3.26
+    ]
+   },
+   "formula": {
+    "kind": "lin",
+    "W": [
+     1.951,
+     0.053
+    ],
+    "T": [
+     3.318,
+     -0.041
+    ]
+   },
+   "shift": {
+    "v": [
+     -45,
+     45
+    ],
+    "h": [
+     -30,
+     30
+    ],
+    "verified": true,
+    "note": "Offsets oficiais Christie (tolerância de centragem ±7%). No 4K50-RGB precisa de extensão do lens hood de 30 mm (163-170109)."
+   },
+   "src": [
+    "chrLens"
+   ]
+  },
+  {
+   "id": "CHR-144-107109",
+   "brand": "Christie",
+   "model": "ILS4 2.71–3.89:1 zoom HB/UHC (144-107109-XX)",
+   "type": "Zoom",
+   "family": "christie",
+   "tr": {
+    "chr4k": [
+     2.71,
+     3.89
+    ]
+   },
+   "formula": {
+    "kind": "lin",
+    "W": [
+     2.734,
+     0.026
+    ],
+    "T": [
+     3.945,
+     -0.051
+    ]
+   },
+   "shift": {
+    "v": [
+     -45,
+     45
+    ],
+    "h": [
+     -15,
+     15
+    ],
+    "verified": true,
+    "note": "Offsets oficiais Christie (tolerância de centragem ±7%). No 4K50-RGB precisa de extensão de 185 mm (163-168106)."
+   },
+   "src": [
+    "chrLens"
+   ]
+  },
+  {
+   "id": "CHR-144-108100",
+   "brand": "Christie",
+   "model": "ILS4 3.89–5.43:1 zoom HB/UHC (144-108100-XX)",
+   "type": "Zoom",
+   "family": "christie",
+   "tr": {
+    "chr4k": [
+     3.89,
+     5.43
+    ]
+   },
+   "formula": {
+    "kind": "lin",
+    "W": [
+     3.942,
+     0.19
+    ],
+    "T": [
+     5.553,
+     0.098
+    ]
+   },
+   "shift": {
+    "v": [
+     -85,
+     85
+    ],
+    "h": [
+     -25,
+     25
+    ],
+    "verified": true,
+    "note": "Offsets oficiais Christie (tolerância de centragem ±7%). No 4K50-RGB precisa de extensão de 185 mm (163-168106)."
+   },
+   "src": [
+    "chrLens"
+   ]
+  },
+  {
+   "id": "CHR-144-109101",
+   "brand": "Christie",
+   "model": "ILS4 4.98–7.69:1 zoom HB (144-109101-XX)",
+   "type": "Zoom (longa)",
+   "family": "christie",
+   "tr": {
+    "chr4k": [
+     4.98,
+     7.69
+    ]
+   },
+   "formula": {
+    "kind": "lin",
+    "W": [
+     5.031,
+     0.039
+    ],
+    "T": [
+     7.86,
+     -0.068
+    ]
+   },
+   "shift": {
+    "v": [
+     -90,
+     90
+    ],
+    "h": [
+     -40,
+     40
+    ],
+    "verified": true,
+    "note": "Offsets oficiais Christie (tolerância de centragem ±7%). Extensão do lens hood: 185 mm no 4K35-RGB, 410 mm no 4K50-RGB."
+   },
+   "src": [
+    "chrLens"
+   ]
+  }
+ ],
+ "led": [
+  {
+   "id": "unilumin-upad4-26",
+   "brand": "Unilumin",
+   "model": "UpadIV 2.6",
+   "series": "UpadIV",
+   "env": "indoor",
+   "pitch": 2.6,
+   "panel": {
+    "w": 500,
+    "h": 500,
+    "d": 70
+   },
+   "res": [
+    192,
+    192
+   ],
+   "kg": 6.3,
+   "nits": 1000,
+   "power": {
+    "max": 120,
+    "avg": 40
+   },
+   "refresh": 3840,
+   "ip": "IP30",
+   "curve": {
+    "min": -5,
+    "max": 10
+   },
+   "verified": "secundario",
+   "note": "Valores da ficha de aluguer da 4Wall. Outras fontes indicam 1200 nits e 150 W máx. / 50 W méd. (versão XR) — confirmar com o lote.",
+   "src": [
+    "4wallUpad26",
+    "uniUpad4"
+   ]
+  },
+  {
+   "id": "unilumin-upad4-19",
+   "brand": "Unilumin",
+   "model": "UpadIV 1.9",
+   "series": "UpadIV",
+   "env": "indoor",
+   "pitch": 1.9,
+   "panel": {
+    "w": 500,
+    "h": 500,
+    "d": 70.1
+   },
+   "res": [
+    256,
+    256
+   ],
+   "kg": 6.3,
+   "nits": 1200,
+   "power": {
+    "max": 120,
+    "avg": 40
+   },
+   "refresh": 7680,
+   "curve": {
+    "min": -5,
+    "max": 10
+   },
+   "verified": "secundario",
+   "note": "Valores da ficha de aluguer da 4Wall.",
+   "src": [
+    "4wallUpad19",
+    "uniUpad4"
+   ]
+  },
+  {
+   "id": "unilumin-upad4s-26",
+   "brand": "Unilumin",
+   "model": "UpadIV-S 2.6",
+   "series": "UpadIV",
+   "env": "indoor",
+   "pitch": 2.6,
+   "panel": {
+    "w": 500,
+    "h": 500,
+    "d": 80
+   },
+   "res": [
+    192,
+    192
+   ],
+   "kg": 7.7,
+   "nits": 1200,
+   "power": {
+    "max": 150,
+    "avg": 45
+   },
+   "refresh": 3840,
+   "ip": "IP30",
+   "curve": {
+    "min": -20,
+    "max": 20
+   },
+   "verified": "secundario",
+   "note": "Brilho 800–1200 nits. Curvatura ±20° na ficha da 4Wall; o comunicado da 4Wall refere ±40° — confirmar.",
+   "src": [
+    "4wallUpadS"
+   ]
+  },
+  {
+   "id": "prolights-omegapix-26be",
+   "brand": "Prolights",
+   "model": "OmegaPix 26BE",
+   "series": "OmegaPix",
+   "env": "indoor",
+   "pitch": 2.6,
+   "panel": {
+    "w": 500,
+    "h": 500,
+    "d": 90.6
+   },
+   "res": [
+    192,
+    192
+   ],
+   "kg": 9,
+   "nits": 1000,
+   "power": {
+    "max": 160,
+    "avg": 53
+   },
+   "refresh": 2760,
+   "ip": "IP30",
+   "curve": {
+    "min": -5,
+    "max": 10
+   },
+   "maxHang": 20,
+   "verified": "fabricante",
+   "note": "Curvatura por placas: côncavo 2°/5°/10°, convexo 2°/5°.",
+   "src": [
+    "mlOmega26be"
+   ]
+  },
+  {
+   "id": "prolights-omegapix-39t",
+   "brand": "Prolights",
+   "model": "OmegaPix 39T",
+   "series": "OmegaPix",
+   "env": "outdoor",
+   "pitch": 3.9,
+   "panel": {
+    "w": 500,
+    "h": 500,
+    "d": 90.6
+   },
+   "res": [
+    128,
+    128
+   ],
+   "kg": 9,
+   "nits": 5000,
+   "power": {
+    "max": 210,
+    "avg": 70
+   },
+   "refresh": 3840,
+   "ip": "IP65",
+   "curve": {
+    "min": -5,
+    "max": 10
+   },
+   "maxHang": 20,
+   "verified": "fabricante",
+   "note": "Curvatura por placas: côncavo 2°/5°/10°, convexo 2°/5°.",
+   "src": [
+    "mlOmega39t"
+   ]
+  },
+  {
+   "id": "traulux-trent-39-o",
+   "brand": "Traulux",
+   "model": "T-Rent 3.9 Outdoor (T-RENT-3.9-O-AL-50)",
+   "series": "T-Rent",
+   "env": "outdoor",
+   "pitch": 3.9,
+   "panel": {
+    "w": 500,
+    "h": 500,
+    "d": 80
+   },
+   "res": [
+    128,
+    128
+   ],
+   "kg": 9,
+   "nits": 5000,
+   "power": {
+    "max": 160,
+    "avg": 53
+   },
+   "curve": null,
+   "verified": "parcial",
+   "note": "Do fabricante: cabinet 50×50 cm, 9 kg, 5000 nits, consumo máx. 640 W/m². Resolução deduzida do pitch; profundidade (80 mm) e consumo médio (1/3 do máximo) são estimativas — pedir a ficha técnica à Charmex.",
+   "src": [
+    "trauluxTRent39"
+   ]
+  },
+  {
+   "id": "fabulux-galaxy-39-78",
+   "brand": "Fabulux",
+   "model": "FAB-P3.9-7.8 (Galaxy, transparente)",
+   "series": "Galaxy",
+   "env": "outdoor",
+   "pitch": 3.9,
+   "panel": {
+    "w": 1000,
+    "h": 500,
+    "d": 82
+   },
+   "res": [
+    256,
+    64
+   ],
+   "kg": 7.8,
+   "nits": 4500,
+   "power": {
+    "max": 128,
+    "avg": 43
+   },
+   "refresh": 7680,
+   "ip": "IP65",
+   "curve": null,
+   "transparency": 51,
+   "verified": "secundario",
+   "note": "Pitch 3.9 mm horizontal / 7.8 mm vertical. Dados do diretório LED Wall Central, não da ficha do fabricante.",
+   "src": [
+    "lwcFabGalaxy"
+   ]
+  },
+  {
+   "id": "fabulux-pts-39",
+   "brand": "Fabulux",
+   "model": "FAB-PTS3.9 (Platinum S)",
+   "series": "Platinum S",
+   "env": "outdoor",
+   "pitch": 3.9,
+   "panel": {
+    "w": 500,
+    "h": 1000,
+    "d": 103.1
+   },
+   "res": [
+    128,
+    256
+   ],
+   "kg": 17,
+   "nits": 7000,
+   "power": {
+    "max": 325,
+    "avg": 98
+   },
+   "refresh": 3840,
+   "ip": "IP66",
+   "curve": null,
+   "verified": "secundario",
+   "note": "Painel de instalação fixa exterior. Dados do diretório LED Wall Central, não da ficha do fabricante.",
+   "src": [
+    "lwcFabPTS"
+   ]
+  },
+  {
+   "id": "traulux-trent-26-reto",
+   "brand": "Traulux",
+   "model": "T-Rent 2.6 MiniLED Reto (T-RENT-2.6-MINILED)",
+   "series": "T-Rent MiniLED",
+   "env": "indoor",
+   "pitch": 2.6,
+   "panel": {
+    "w": 500,
+    "h": 500,
+    "d": 75
+   },
+   "res": [
+    192,
+    192
+   ],
+   "kg": 8,
+   "nits": 1500,
+   "power": {
+    "max": 180,
+    "avg": 80
+   },
+   "refresh": 3840,
+   "curve": {
+    "min": -6,
+    "max": 6
+   },
+   "verified": "fabricante",
+   "note": "Ficha Charmex: >1500 nits, 180 W máx. / 80 W méd., 8 kg. Fecho de curva em ±3° e ±6°. Refresh 3840 Hz (7680 Hz na versão 7K).",
+   "src": [
+    "trauluxMiniled"
+   ]
+  },
+  {
+   "id": "traulux-trent-26-flex",
+   "brand": "Traulux",
+   "model": "T-Rent 2.6 MiniLED Flex (T-RENT-2.6-ML-FLEX)",
+   "series": "T-Rent MiniLED",
+   "env": "indoor",
+   "pitch": 2.6,
+   "panel": {
+    "w": 500,
+    "h": 500,
+    "d": 75
+   },
+   "res": [
+    192,
+    192
+   ],
+   "kg": 8,
+   "nits": 1500,
+   "power": {
+    "max": 180,
+    "avg": 80
+   },
+   "refresh": 7680,
+   "curve": {
+    "min": -45,
+    "max": 45
+   },
+   "verified": "parcial",
+   "note": "Do fabricante: 500×500 mm, 192×192 px, 7680 Hz, curva até 45° por cabinet. Peso, consumo, brilho e profundidade copiados do T-Rent 2.6 reto — confirmar na ficha do Flex.",
+   "src": [
+    "trauluxFlex"
+   ]
+  },
+  {
+   "id": "traulux-trent-26-canto",
+   "brand": "Traulux",
+   "model": "T-Rent 2.6 MiniLED Canto VR (T-RENT-2.6-ML-VR)",
+   "series": "T-Rent MiniLED",
+   "env": "indoor",
+   "pitch": 2.6,
+   "panel": {
+    "w": 250,
+    "h": 500,
+    "d": 75
+   },
+   "res": [
+    96,
+    192
+   ],
+   "kg": 6,
+   "nits": 1500,
+   "power": {
+    "max": 180,
+    "avg": 80
+   },
+   "refresh": 7680,
+   "curve": {
+    "min": -90,
+    "max": 90
+   },
+   "verified": "fabricante",
+   "note": "Cabinet de canto curvo de 250×500 mm para fazer 90° sem moldura. A app desenha-o plano com 250 mm de largura; a geometria exata do arco não está na ficha. Para um canto, usa uma parede de 1 coluna entre duas paredes retas.",
+   "src": [
+    "trauluxVr",
+    "trauluxVrPage"
+   ]
+  }
+ ],
+ "devices": [
+  {
+   "id": "novastar-mctrl4k",
+   "brand": "NovaStar",
+   "model": "MCTRL4K",
+   "category": "Controladora LED",
+   "powerW": 30,
+   "ports": [
+    {
+     "id": "in-dp",
+     "label": "DP 1.2",
+     "dir": "in",
+     "type": "dp",
+     "count": 1
+    },
+    {
+     "id": "in-hdmi",
+     "label": "HDMI 2.0",
+     "dir": "in",
+     "type": "hdmi",
+     "count": 1
+    },
+    {
+     "id": "in-dvi",
+     "label": "DVI dual-link",
+     "dir": "in",
+     "type": "dvi",
+     "count": 2
+    },
+    {
+     "id": "out-led",
+     "label": "Ethernet",
+     "dir": "out",
+     "type": "led",
+     "count": 16
+    },
+    {
+     "id": "out-opt",
+     "label": "OPT 10G",
+     "dir": "out",
+     "type": "fiber",
+     "count": 4
+    }
+   ],
+   "led": {
+    "ethPorts": 16,
+    "optPorts": 4,
+    "maxPixels": 8800000,
+    "pxPerPort8": 650000,
+    "pxPerPort10": 320000,
+    "maxWidth": 7680,
+    "maxHeight": 7680
+   },
+   "verified": "fabricante",
+   "note": "8,8 MP por DP/HDMI (8,3 MP por DVI). OPT1 leva as portas 1–8 e OPT2 as 9–16; OPT3/4 são cópias.",
+   "src": [
+    "novaMctrl4k",
+    "novaMctrl4kPorts"
+   ]
+  },
+  {
+   "id": "novastar-mctrl-r5",
+   "brand": "NovaStar",
+   "model": "MCTRL R5",
+   "category": "Controladora LED",
+   "powerW": 25,
+   "ports": [
+    {
+     "id": "in-sdi",
+     "label": "6G-SDI",
+     "dir": "in",
+     "type": "sdi",
+     "count": 1
+    },
+    {
+     "id": "in-hdmi",
+     "label": "HDMI 1.4",
+     "dir": "in",
+     "type": "hdmi",
+     "count": 1
+    },
+    {
+     "id": "in-dvi",
+     "label": "DVI dual-link",
+     "dir": "in",
+     "type": "dvi",
+     "count": 1
+    },
+    {
+     "id": "out-led",
+     "label": "Ethernet",
+     "dir": "out",
+     "type": "led",
+     "count": 8
+    },
+    {
+     "id": "out-opt",
+     "label": "OPT 10G",
+     "dir": "out",
+     "type": "fiber",
+     "count": 2
+    }
+   ],
+   "led": {
+    "ethPorts": 8,
+    "optPorts": 2,
+    "maxPixels": 4140000,
+    "pxPerPort8": 650000,
+    "pxPerPort10": 325000,
+    "maxWidth": 3840,
+    "maxHeight": null
+   },
+   "verified": "fabricante",
+   "note": "Até 3840×1080 a 60 Hz. Rotação de imagem. OPT1 leva as portas 1–8; OPT2 é cópia.",
+   "src": [
+    "novaR5",
+    "novaR5Ports"
+   ]
+  },
+  {
+   "id": "novastar-mx40-pro",
+   "brand": "NovaStar",
+   "model": "MX40 Pro",
+   "category": "Controladora LED",
+   "powerW": 70,
+   "ports": [
+    {
+     "id": "in-hdmi",
+     "label": "HDMI 2.0",
+     "dir": "in",
+     "type": "hdmi",
+     "count": 3
+    },
+    {
+     "id": "in-dp",
+     "label": "DP 1.2",
+     "dir": "in",
+     "type": "dp",
+     "count": 1
+    },
+    {
+     "id": "in-sdi",
+     "label": "12G-SDI",
+     "dir": "in",
+     "type": "sdi",
+     "count": 1
+    },
+    {
+     "id": "in-ref",
+     "label": "Genlock",
+     "dir": "in",
+     "type": "ref",
+     "count": 1
+    },
+    {
+     "id": "out-led",
+     "label": "Ethernet",
+     "dir": "out",
+     "type": "led",
+     "count": 20
+    },
+    {
+     "id": "out-opt",
+     "label": "OPT 10G",
+     "dir": "out",
+     "type": "fiber",
+     "count": 4
+    },
+    {
+     "id": "out-hdmi",
+     "label": "HDMI loop",
+     "dir": "out",
+     "type": "hdmi",
+     "count": 3
+    },
+    {
+     "id": "out-sdi",
+     "label": "SDI loop",
+     "dir": "out",
+     "type": "sdi",
+     "count": 1
+    }
+   ],
+   "led": {
+    "ethPorts": 20,
+    "optPorts": 4,
+    "maxPixels": 8800000,
+    "pxPerPort8": 650000,
+    "pxPerPort10": 325000,
+    "maxWidth": 10240,
+    "maxHeight": 10240
+   },
+   "verified": "fabricante",
+   "note": "A ficha NovaStar V1.1.0 indica até 9 MP; usa-se 8,8 MP. Com receiving cards A10s Pro, 10 bit carrega 480 000 px por porta em vez de 325 000.",
+   "src": [
+    "novaMx40",
+    "novaMx40Ports",
+    "mlMx40"
+   ]
+  },
+  {
+   "id": "barco-e2-gen2",
+   "brand": "Barco",
+   "model": "E2 Gen 2",
+   "category": "Processador de imagem",
+   "ports": [
+    {
+     "id": "in-sdi",
+     "label": "12G-SDI",
+     "dir": "in",
+     "type": "sdi",
+     "count": 16
+    },
+    {
+     "id": "in-hdmi",
+     "label": "HDMI 2.0",
+     "dir": "in",
+     "type": "hdmi",
+     "count": 12
+    },
+    {
+     "id": "in-dp",
+     "label": "DP 1.2",
+     "dir": "in",
+     "type": "dp",
+     "count": 12
+    },
+    {
+     "id": "in-ref",
+     "label": "Genlock",
+     "dir": "in",
+     "type": "ref",
+     "count": 1
+    },
+    {
+     "id": "out-hdmi",
+     "label": "HDMI 2.0",
+     "dir": "out",
+     "type": "hdmi",
+     "count": 13
+    },
+    {
+     "id": "out-sdi",
+     "label": "12G-SDI",
+     "dir": "out",
+     "type": "sdi",
+     "count": 4
+    },
+    {
+     "id": "out-dp",
+     "label": "DP 1.2",
+     "dir": "out",
+     "type": "dp",
+     "count": 1
+    }
+   ],
+   "verified": "fabricante",
+   "note": "Configuração máxima: 40 entradas em 8 cartas e 18 conectores de saída em 4 cartas. O sistema é modular — a configuração real depende das cartas instaladas.",
+   "src": [
+    "barcoE2g2",
+    "barcoE2g2Out"
+   ]
+  },
+  {
+   "id": "barco-encore3",
+   "brand": "Barco",
+   "model": "Encore3",
+   "category": "Processador de imagem",
+   "ports": [
+    {
+     "id": "in-hdmi",
+     "label": "HDMI 2.0",
+     "dir": "in",
+     "type": "hdmi",
+     "count": 9
+    },
+    {
+     "id": "in-dp",
+     "label": "DP 1.2",
+     "dir": "in",
+     "type": "dp",
+     "count": 5
+    },
+    {
+     "id": "in-sdi",
+     "label": "12G-SDI",
+     "dir": "in",
+     "type": "sdi",
+     "count": 4
+    },
+    {
+     "id": "in-ref",
+     "label": "Genlock",
+     "dir": "in",
+     "type": "ref",
+     "count": 1
+    },
+    {
+     "id": "out-hdmi",
+     "label": "HDMI 2.0",
+     "dir": "out",
+     "type": "hdmi",
+     "count": 5
+    },
+    {
+     "id": "out-sdi",
+     "label": "12G-SDI",
+     "dir": "out",
+     "type": "sdi",
+     "count": 4
+    },
+    {
+     "id": "out-dp",
+     "label": "DP",
+     "dir": "out",
+     "type": "dp",
+     "count": 1
+    }
+   ],
+   "verified": "secundario",
+   "note": "Configuração standard (16 entradas e 8 saídas 4K60). A Barco marca estas especificações como preliminares; sistema modular.",
+   "src": [
+    "barcoEncore3"
+   ]
+  },
+  {
+   "id": "bmd-studio-4k-pro-g2",
+   "brand": "Blackmagic Design",
+   "model": "Studio Camera 4K Pro G2",
+   "category": "Câmara",
+   "ports": [
+    {
+     "id": "out-sdi",
+     "label": "12G-SDI",
+     "dir": "out",
+     "type": "sdi",
+     "count": 1
+    },
+    {
+     "id": "out-hdmi",
+     "label": "HDMI",
+     "dir": "out",
+     "type": "hdmi",
+     "count": 1
+    },
+    {
+     "id": "in-sdi",
+     "label": "12G-SDI retorno",
+     "dir": "in",
+     "type": "sdi",
+     "count": 1
+    },
+    {
+     "id": "io-eth",
+     "label": "10G Ethernet",
+     "dir": "out",
+     "type": "eth",
+     "count": 1
+    }
+   ],
+   "verified": "fabricante",
+   "note": "O retorno SDI leva programa, tally, talkback e controlo de câmara.",
+   "src": [
+    "bmdStudio"
+   ]
+  },
+  {
+   "id": "bmd-studio-6k-pro",
+   "brand": "Blackmagic Design",
+   "model": "Studio Camera 6K Pro",
+   "category": "Câmara",
+   "ports": [
+    {
+     "id": "out-sdi",
+     "label": "12G-SDI",
+     "dir": "out",
+     "type": "sdi",
+     "count": 1
+    },
+    {
+     "id": "out-hdmi",
+     "label": "HDMI",
+     "dir": "out",
+     "type": "hdmi",
+     "count": 1
+    },
+    {
+     "id": "in-sdi",
+     "label": "12G-SDI retorno",
+     "dir": "in",
+     "type": "sdi",
+     "count": 1
+    },
+    {
+     "id": "io-eth",
+     "label": "10G Ethernet",
+     "dir": "out",
+     "type": "eth",
+     "count": 1
+    }
+   ],
+   "verified": "fabricante",
+   "note": "Sensor 6K Super 35, montagem EF.",
+   "src": [
+    "bmdStudio"
+   ]
+  },
+  {
+   "id": "bmd-atem-1me-constellation-hd",
+   "brand": "Blackmagic Design",
+   "model": "ATEM 1 M/E Constellation HD",
+   "category": "Mesa de mistura",
+   "ports": [
+    {
+     "id": "in-sdi",
+     "label": "3G-SDI",
+     "dir": "in",
+     "type": "sdi",
+     "count": 10
+    },
+    {
+     "id": "out-sdi",
+     "label": "3G-SDI aux",
+     "dir": "out",
+     "type": "sdi",
+     "count": 6
+    }
+   ],
+   "verified": "secundario",
+   "note": "Entradas e saídas aux segundo a ficha de um revendedor; confirmar restantes conectores.",
+   "src": [
+    "bmdAtem"
+   ]
+  },
+  {
+   "id": "generic-media-server",
+   "brand": "Genérico",
+   "model": "Media server",
+   "category": "Fonte",
+   "ports": [
+    {
+     "id": "out-dp",
+     "label": "DisplayPort",
+     "dir": "out",
+     "type": "dp",
+     "count": 4
+    },
+    {
+     "id": "out-hdmi",
+     "label": "HDMI",
+     "dir": "out",
+     "type": "hdmi",
+     "count": 2
+    },
+    {
+     "id": "out-sdi",
+     "label": "SDI",
+     "dir": "out",
+     "type": "sdi",
+     "count": 2
+    },
+    {
+     "id": "in-ref",
+     "label": "Genlock",
+     "dir": "in",
+     "type": "ref",
+     "count": 1
+    }
+   ],
+   "verified": "generico"
+  },
+  {
+   "id": "generic-laptop",
+   "brand": "Genérico",
+   "model": "Portátil",
+   "category": "Fonte",
+   "ports": [
+    {
+     "id": "out-hdmi",
+     "label": "HDMI",
+     "dir": "out",
+     "type": "hdmi",
+     "count": 1
+    },
+    {
+     "id": "out-dp",
+     "label": "USB-C / DP",
+     "dir": "out",
+     "type": "dp",
+     "count": 1
+    }
+   ],
+   "verified": "generico"
+  },
+  {
+   "id": "generic-camera",
+   "brand": "Genérico",
+   "model": "Câmara SDI",
+   "category": "Câmara",
+   "ports": [
+    {
+     "id": "out-sdi",
+     "label": "SDI",
+     "dir": "out",
+     "type": "sdi",
+     "count": 2
+    },
+    {
+     "id": "in-ref",
+     "label": "Genlock",
+     "dir": "in",
+     "type": "ref",
+     "count": 1
+    }
+   ],
+   "verified": "generico"
+  },
+  {
+   "id": "generic-monitor",
+   "brand": "Genérico",
+   "model": "Monitor",
+   "category": "Monitorização",
+   "ports": [
+    {
+     "id": "in-hdmi",
+     "label": "HDMI",
+     "dir": "in",
+     "type": "hdmi",
+     "count": 1
+    },
+    {
+     "id": "in-sdi",
+     "label": "SDI",
+     "dir": "in",
+     "type": "sdi",
+     "count": 1
+    }
+   ],
+   "verified": "generico"
+  },
+  {
+   "id": "generic-sync",
+   "brand": "Genérico",
+   "model": "Gerador de sincronismo",
+   "category": "Fonte",
+   "ports": [
+    {
+     "id": "out-ref",
+     "label": "Black burst / tri-level",
+     "dir": "out",
+     "type": "ref",
+     "count": 6
+    }
+   ],
+   "verified": "generico"
+  }
+ ]
+}

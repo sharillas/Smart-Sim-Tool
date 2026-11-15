@@ -1,0 +1,200 @@
+// Modelo de dados do projeto (.ssim.json). Tudo em metros e graus.
+import type { Vec3 } from './math';
+
+export interface Meta {
+  name: string;
+  client: string;
+  venue: string;
+  author: string;
+  date: string; // AAAA-MM-DD
+  revision: string;
+  notes: string;
+}
+
+export interface Settings {
+  /** Tensão da rede usada nos cálculos de corrente (V). */
+  mainsVoltage: number;
+  /** Luz ambiente estimada na superfície (lux), para o contraste. */
+  ambientLux: number;
+}
+
+interface Base {
+  id: string;
+  name: string;
+  pos: Vec3;
+  /** [yaw, pitch, roll] em graus, ordem YXZ. */
+  rot: Vec3;
+}
+
+export type SurfaceShape = 'plane' | 'cylinder' | 'dome';
+
+export interface SurfaceItem extends Base {
+  type: 'surface';
+  shape: SurfaceShape;
+  /** Plano: largura. */
+  width: number;
+  /** Plano e cilindro: altura. */
+  height: number;
+  /** Cilindro e cúpula: raio. */
+  radius: number;
+  /** Cilindro: ângulo do arco. Cúpula: abertura (180 = hemisfério). */
+  arcDeg: number;
+  /** Projeção pelo lado de fora (coluna, esfera). */
+  convex: boolean;
+  /** Aceita luz pelos dois lados (tela de retroprojeção). */
+  twoSided: boolean;
+  /** Ganho da tela (1.0 = lambertiana). */
+  gain: number;
+}
+
+export interface ProjectorItem extends Base {
+  type: 'projector';
+  model: string;
+  lens: string;
+  /** 0 = wide, 1 = tele. */
+  zoom: number;
+  /** Lens shift em % na convenção do fabricante. */
+  shiftV: number;
+  shiftH: number;
+  color: string;
+  on: boolean;
+}
+
+export interface LedWallItem extends Base {
+  type: 'ledwall';
+  panel: string;
+  cols: number;
+  rows: number;
+  /** Ângulo entre colunas (graus); positivo = côncavo para o público. */
+  curveDeg: number;
+  /** Brilho de operação em % do máximo. */
+  brightnessPct: number;
+  wiring?: LedWiring;
+}
+
+export type Corner = 'bl' | 'br' | 'tl' | 'tr';
+
+/** Cablagem de uma parede LED. Tiles numerados por linha×colunas + coluna, linha 0 em baixo, vista de frente. */
+export interface LedWiring {
+  /** Id da controladora na base de dados ('' = por escolher). */
+  processor: string;
+  fps: number;
+  bitDepth: 8 | 10;
+  dataMode: 'auto' | 'manual';
+  dataStart: Corner;
+  /** 'v' = sobe/desce por colunas; 'h' = corre por linhas. */
+  dataDir: 'v' | 'h';
+  /** Cadeias de sinal em modo manual: cada uma é uma porta. */
+  data: number[][];
+  /** Disjuntor de cada circuito de corrente (A). */
+  circuitA: number;
+  powerMode: 'auto' | 'manual';
+  powerStart: Corner;
+  powerDir: 'v' | 'h';
+  power: number[][];
+}
+
+export const defaultWiring = (): LedWiring => ({
+  processor: '', fps: 60, bitDepth: 8,
+  dataMode: 'auto', dataStart: 'bl', dataDir: 'v', data: [],
+  circuitA: 16, powerMode: 'auto', powerStart: 'bl', powerDir: 'v', power: [],
+});
+
+export const wiringOf = (w: LedWallItem): LedWiring => ({ ...defaultWiring(), ...w.wiring });
+
+/** Diagrama de sinal: nós (equipamento) e ligações entre portas. */
+export interface DiagPort { node: string; port: string; index: number }
+export interface DiagNode {
+  id: string;
+  /** 'device' = da base de dados; 'ledwall'/'projector' = elemento da cena; 'custom' = portas definidas à mão. */
+  kind: 'device' | 'ledwall' | 'projector' | 'custom';
+  device?: string;
+  ref?: string;
+  label: string;
+  x: number;
+  y: number;
+  ports?: { id: string; label: string; dir: 'in' | 'out'; type: string; count: number }[];
+}
+export interface DiagLink { id: string; from: DiagPort; to: DiagPort; label?: string }
+export interface Diagram { nodes: DiagNode[]; links: DiagLink[] }
+
+export type Item = SurfaceItem | ProjectorItem | LedWallItem;
+
+export interface Project {
+  format: 'smartsim';
+  version: 1;
+  meta: Meta;
+  settings: Settings;
+  items: Item[];
+  diagram: Diagram;
+}
+
+export const PROJECTOR_COLORS = ['#ff8a3d', '#3db8ff', '#7ddc5a', '#e85ad6', '#ffd23d', '#5af0d0', '#ff5a6e', '#a78bfa'];
+
+let seq = 0;
+export const newId = (prefix: string): string =>
+  `${prefix}-${Date.now().toString(36)}${(seq++).toString(36)}`;
+
+export function newSurface(shape: SurfaceShape, n: number): SurfaceItem {
+  const base = {
+    id: newId('s'), type: 'surface' as const, convex: false, twoSided: false, gain: 1,
+    rot: [0, 0, 0] as Vec3,
+  };
+  if (shape === 'cylinder')
+    return { ...base, name: `Curva ${n}`, shape, width: 0, height: 4, radius: 6, arcDeg: 120, pos: [0, 2.5, 0] };
+  if (shape === 'dome')
+    return { ...base, name: `Cúpula ${n}`, shape, width: 0, height: 0, radius: 5, arcDeg: 180, pos: [0, 0, 0] };
+  return { ...base, name: `Tela ${n}`, shape, width: 8, height: 4.5, radius: 0, arcDeg: 0, pos: [0, 3, 0] };
+}
+
+export function newProjector(n: number, model: string, lens: string): ProjectorItem {
+  return {
+    id: newId('p'), type: 'projector', name: `P${n}`, model, lens, zoom: 0.5, shiftV: 0, shiftH: 0,
+    color: PROJECTOR_COLORS[(n - 1) % PROJECTOR_COLORS.length], on: true,
+    pos: [0, 3, 12], rot: [0, 0, 0],
+  };
+}
+
+export function newLedWall(n: number, panel: string): LedWallItem {
+  return {
+    id: newId('l'), type: 'ledwall', name: `LED ${n}`, panel, cols: 8, rows: 5, curveDeg: 0, brightnessPct: 100,
+    pos: [0, 1.75, 0], rot: [0, 0, 0],
+  };
+}
+
+export function emptyProject(): Project {
+  return {
+    format: 'smartsim', version: 1,
+    meta: { name: 'Novo projeto', client: '', venue: '', author: '', date: new Date().toISOString().slice(0, 10), revision: 'A', notes: '' },
+    settings: { mainsVoltage: 230, ambientLux: 5 },
+    items: [],
+    diagram: { nodes: [], links: [] },
+  };
+}
+
+/** Projeto de demonstração: tela 10×3,5 m com blend de 2 projetores e um ledwall lateral. */
+export function demoProject(): Project {
+  const p = emptyProject();
+  p.meta = { ...p.meta, name: 'Demo — Auditório', client: 'Cliente exemplo', venue: 'Sala principal', author: 'Smart Sim Tool' };
+  p.items = [
+    { id: 's-tela', type: 'surface', name: 'Tela principal', shape: 'plane', width: 10, height: 3.5, radius: 0, arcDeg: 0,
+      convex: false, twoSided: false, gain: 1, pos: [0, 3.25, 0], rot: [0, 0, 0] },
+    { id: 'p-1', type: 'projector', name: 'P1', model: 'pt-rq25k', lens: 'ET-D75LE20', zoom: 0.5556, shiftV: -50, shiftH: 0,
+      color: PROJECTOR_COLORS[0], on: true, pos: [-2.2, 5, 14], rot: [0, 0, 0] },
+    { id: 'p-2', type: 'projector', name: 'P2', model: 'pt-rq25k', lens: 'ET-D75LE20', zoom: 0.5556, shiftV: -50, shiftH: 0,
+      color: PROJECTOR_COLORS[1], on: true, pos: [2.2, 5, 14], rot: [0, 0, 0] },
+    { id: 'l-1', type: 'ledwall', name: 'LED lateral', panel: 'unilumin-upad4-26', cols: 8, rows: 6, curveDeg: 0, brightnessPct: 100,
+      pos: [8.2, 1.5, 1.2], rot: [-25, 0, 0], wiring: { ...defaultWiring(), processor: 'novastar-mctrl-r5' } },
+  ];
+  return p;
+}
+
+export function parseProject(json: string): Project {
+  const p = JSON.parse(json) as Project;
+  if (p?.format !== 'smartsim' || !Array.isArray(p.items)) throw new Error('Ficheiro não é um projeto Smart Sim.');
+  const d = emptyProject();
+  p.meta = { ...d.meta, ...p.meta };
+  p.settings = { ...d.settings, ...p.settings };
+  p.diagram = { nodes: p.diagram?.nodes ?? [], links: p.diagram?.links ?? [] };
+  return p;
+}

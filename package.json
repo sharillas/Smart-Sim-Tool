@@ -1,0 +1,59 @@
+{
+  "name": "smart-sim-tool",
+  "productName": "Smart Sim Tool",
+  "version": "0.2.0",
+  "description": "Simulação 3D de projeção mapping, paredes LED e projeção imersiva, com desenho técnico em PDF.",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/build.mjs --watch",
+    "test": "tsx --test tests/*.test.ts",
+    "typecheck": "tsc -p .",
+    "typecheck:app": "tsc -p tsconfig.app.json",
+    "pdf": "tsx scripts/demo-pdf.ts",
+    "db": "node scripts/import-mapsim-db.mjs",
+    "start": "npm run build && electron .",
+    "dist": "npm run build && electron-builder --win nsis",
+    "dist:mac": "npm run build && electron-builder --mac dmg"
+  },
+  "dependencies": {
+    "pdf-lib": "^1.17.1",
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/three": "0.170.0",
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8",
+    "esbuild": "^0.25.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  },
+  "build": {
+    "appId": "pt.smartsim.tool",
+    "productName": "Smart Sim Tool",
+    "files": [
+      "electron/**",
+      "dist/**",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": "nsis",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.graphics-design"
+    }
+  },
+  "author": "Smart Sim Tool"
+}

@@ -1,0 +1,104 @@
+// Ótica do projetor: throw ratio, lens shift, raios do raster e iluminância.
+import { Vec3, add, clamp, lerp, mulMTV, mulMV, norm, rotYXZ, sub } from './math';
+import type { Catalog, DbLens, DbProjector } from './db';
+import type { ProjectorItem } from './model';
+import type { Ray } from './surface';
+
+export interface Optics {
+  projector: DbProjector;
+  lens: DbLens | null;
+  /** Throw ratio efetivo (distância / largura da imagem). */
+  tr: number;
+  trRange: [number, number];
+  aspect: number;
+  lumens: number;
+  /** Largura e altura da imagem a 1 m de distância axial. */
+  w1: number;
+  h1: number;
+  /** Lens shift como fração da largura/altura total da imagem. */
+  shiftH: number;
+  shiftV: number;
+  warnings: string[];
+}
+
+/** Resolve projetor + lente + zoom + shift num conjunto de parâmetros óticos. */
+export function resolveOptics(item: ProjectorItem, cat: Catalog): Optics | null {
+  const projector = cat.projector(item.model);
+  if (!projector) return null;
+  const warnings: string[] = [];
+  const lens = cat.lens(item.lens) ?? null;
+  let trRange: [number, number] = [1.5, 1.5];
+  if (!lens) warnings.push('Sem lente selecionada — a usar throw ratio 1.5:1.');
+  else if (lens.family !== projector.family || !lens.tr[projector.trCol])
+    warnings.push(`A lente ${lens.model} não tem throw ratio publicado para o ${projector.model}.`);
+  else trRange = lens.tr[projector.trCol];
+
+  const tr = lerp(trRange[0], trRange[1], clamp(item.zoom, 0, 1));
+  const aspect = projector.res[0] / projector.res[1];
+  const unit = cat.shiftUnit(projector) === 'half' ? 0.5 : 1;
+
+  if (lens) {
+    const range = cat.shiftRange(lens, projector);
+    if (!range) {
+      if (item.shiftV !== 0 || item.shiftH !== 0) warnings.push('Esta lente não tem lens shift.');
+    } else {
+      if (item.shiftV < range.v[0] || item.shiftV > range.v[1])
+        warnings.push(`Shift vertical ${item.shiftV}% fora da gama da lente (${range.v[0]}% a ${range.v[1]}%).`);
+      if (item.shiftH < range.h[0] || item.shiftH > range.h[1])
+        warnings.push(`Shift horizontal ${item.shiftH}% fora da gama da lente (${range.h[0]}% a ${range.h[1]}%).`);
+    }
+  }
+
+  const lumens = lens?.lumens?.[projector.id] ?? projector.lumens;
+  const w1 = 1 / tr;
+  return {
+    projector, lens, tr, trRange, aspect, lumens, w1, h1: w1 / aspect,
+    shiftH: (item.shiftH / 100) * unit, shiftV: (item.shiftV / 100) * unit, warnings,
+  };
+}
+
+/** Direção local (não normalizada, profundidade axial = 1) do ponto (u,v) do raster, u,v ∈ [−1,1]. */
+export function rasterDirLocal(o: Optics, u: number, v: number): Vec3 {
+  return [(u / 2 + o.shiftH) * o.w1, (v / 2 + o.shiftV) * o.h1, -1];
+}
+
+export function worldRay(item: ProjectorItem, o: Optics, u: number, v: number): Ray {
+  const R = rotYXZ(item.rot[0], item.rot[1], item.rot[2]);
+  return { o: item.pos, d: norm(mulMV(R, rasterDirLocal(o, u, v))) };
+}
+
+/** Coordenadas de raster de um ponto do mundo e a sua profundidade axial; null se estiver atrás da lente. */
+export function pointToRaster(item: ProjectorItem, o: Optics, p: Vec3): { u: number; v: number; depth: number } | null {
+  const R = rotYXZ(item.rot[0], item.rot[1], item.rot[2]);
+  const l = mulMTV(R, sub(p, item.pos));
+  const depth = -l[2];
+  if (depth <= 1e-6) return null;
+  return {
+    u: (l[0] / depth / o.w1 - o.shiftH) * 2,
+    v: (l[1] / depth / o.h1 - o.shiftV) * 2,
+    depth,
+  };
+}
+
+/**
+ * Iluminância (lux) num ponto da superfície.
+ * Fluxo uniforme no plano-imagem: E = Φ / (A₁·z²) · cos(incidência) / cos(ângulo ao eixo),
+ * com z = profundidade axial e A₁ = área da imagem a 1 m.
+ */
+export function illuminance(o: Optics, depth: number, cosIncidence: number, cosAxis: number): number {
+  if (depth <= 0 || cosAxis <= 0) return 0;
+  return (o.lumens / (o.w1 * o.h1 * depth * depth)) * (Math.max(0, cosIncidence) / cosAxis);
+}
+
+export const imageSizeAt = (distance: number, tr: number, aspect: number): { w: number; h: number } => ({
+  w: distance / tr,
+  h: distance / tr / aspect,
+});
+
+/** Luminância (cd/m², nits) de uma tela difusa com ganho. */
+export const luminance = (lux: number, gain: number): number => (lux * gain) / Math.PI;
+
+export const lensPoint = (item: ProjectorItem, axial: number): Vec3 => {
+  const R = rotYXZ(item.rot[0], item.rot[1], item.rot[2]);
+  return add(item.pos, mulMV(R, [0, 0, -axial]));
+};

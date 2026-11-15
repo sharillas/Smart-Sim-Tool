@@ -1,0 +1,251 @@
+# Smart Sim Tool — Especificação e arquitetura
+
+Versão 0.2 · 2026-11-15
+
+## 1. O que é
+
+Ferramenta de desktop para planear instalações de vídeo em 3D antes de ir para obra:
+
+- **Projection mapping** — fachadas, objetos e superfícies com vários projetores, blend e stacking.
+- **Paredes LED** — planas ou curvas, com resolução, peso, consumos, dados e distâncias de visão.
+- **Projeção imersiva** — salas 360°, paredes curvas e cúpulas.
+- **Ecrãs clássicos** — telas frontais e de retroprojeção.
+
+O resultado de um projeto é um **desenho técnico em PDF com características CAD** (planta, alçado, corte, cotas, legenda e mapas de equipamento) gerado a partir da mesma cena 3D, com base numa **base de dados de equipamento** com fontes identificadas.
+
+Parte da experiência do MapSim (v0.19.1, Daniel Nunes), mas é código novo, com uma arquitetura pensada para os quatro módulos desde o início.
+
+## 2. Plataforma
+
+| Decisão | Escolha | Porquê |
+|---|---|---|
+| Linguagem | TypeScript | Um só código para cálculo, 3D e PDF |
+| 3D | Three.js (WebGL) | Maduro, corre igual em Windows e Mac |
+| PDF | pdf-lib (vetorial) | Linhas e texto vetoriais, sem rasterizar; corre sem servidor |
+| Shell | Electron + electron-builder | Instalador NSIS para Windows agora, DMG para Mac depois, sem mudar código |
+| Empacotamento | esbuild → um único `dist/SmartSim.html` | Abre com duplo clique num browser, e é o que o Electron carrega |
+
+Windows é o alvo de agora. Nada no código depende do sistema operativo; o Mac fica a um `npm run dist:mac` de distância (precisa de ser compilado num Mac).
+
+## 3. Arquitetura
+
+```
+src/
+  core/          Núcleo de cálculo. TypeScript puro, sem dependências, testado.
+    math.ts        Vetores, rotações (ordem YXZ), apontar
+    model.ts       Modelo do projeto (.ssim.json) e projeto de demonstração
+    db.ts          Tipos da base de dados e catálogo de consulta
+    surface.ts     Superfícies: plano, cilindro, cúpula — parametrização e interseção de raios
+    optics.ts      Throw ratio, lens shift, raios do raster, iluminância
+    coverage.ts    Análise por projetor, mapa de luz por superfície, auto-lente, apontar
+    led.ts         Paredes LED: geometria curva, resolução, peso, consumos, dados
+    wiring.ts      Cablagem LED: cadeias de sinal por porta, circuitos de corrente, validação da controladora
+    diagram.ts     Diagrama de sinal: portas, ligações, geometria, geração a partir da cena
+    report.ts      Análise do projeto inteiro, totais elétricos, lista de material
+    drawing.ts     Vistas ortográficas como primitivas 2D (linhas, cotas, texto)
+  pdf/
+    sheet.ts       Folhas A3: esquadria, legenda/carimbo, vistas, cotas, mapas
+    extra.ts       Folhas de cablagem LED e de diagrama de sinal
+  app/
+    main.ts        Estado, painéis, ficheiros, anular/refazer
+    viewport.ts    Cena Three.js, seleção, gizmo, mapas de cobertura/lux
+    wiringTab.ts   Aba "Cablagem LED"
+    diagramTab.ts  Aba "Diagrama"
+electron/main.cjs  Janela nativa
+data/
+  equipment.json   Base de dados (gerada)
+  led.json         Painéis LED (editado à mão, com fontes)
+  av.json          Controladoras LED e equipamento AV com portas (editado à mão, com fontes)
+tests/             Testes do núcleo (node:test)
+```
+
+Regra de dependências: `app → pdf → core`. O `core` não conhece o ecrã, o Three.js nem o PDF, por isso os mesmos números aparecem no 3D, no painel de resultados e no desenho, e podem ser testados sem abrir a app.
+
+### Sistema de eixos
+
+Metros, mão direita, **Y para cima**, origem no pavimento. As superfícies olham para **+Z** (o público e os projetores ficam em +Z). Rotações em graus: yaw (Y), pitch (X), roll (Z), aplicadas na ordem YXZ — a mesma do Three.js. O eixo ótico do projetor é o −Z local.
+
+## 4. Modelo de dados do projeto
+
+Ficheiro `.ssim.json`:
+
+```jsonc
+{
+  "format": "smartsim", "version": 1,
+  "meta": { "name", "client", "venue", "author", "date", "revision", "notes" },
+  "settings": { "mainsVoltage": 230, "ambientLux": 5 },
+  "items": [
+    { "type": "surface", "shape": "plane|cylinder|dome", "width", "height", "radius", "arcDeg",
+      "convex", "twoSided", "gain", "pos": [x,y,z], "rot": [yaw,pitch,roll] },
+    { "type": "projector", "model", "lens", "zoom": 0..1, "shiftV": %, "shiftH": %, "color", "on", "pos", "rot" },
+    { "type": "ledwall", "panel", "cols", "rows", "curveDeg", "brightnessPct", "pos", "rot",
+      "wiring": { "processor", "fps", "bitDepth",
+                  "dataMode": "auto|manual", "dataStart": "bl|br|tl|tr", "dataDir": "v|h", "data": [[tile, …], …],
+                  "circuitA", "powerMode", "powerStart", "powerDir", "power": [[tile, …], …] } }
+  ],
+  "diagram": {
+    "nodes": [ { "id", "kind": "device|ledwall|projector|custom", "device", "ref", "label", "x", "y", "ports" } ],
+    "links": [ { "id", "from": { "node", "port", "index" }, "to": { "node", "port", "index" }, "label" } ]
+  }
+}
+```
+
+O ficheiro guarda só as decisões do utilizador. Tudo o que é calculado (lux, cobertura, consumos) é recalculado ao abrir, para nunca ficar desatualizado em relação à base de dados.
+
+## 5. Base de dados de equipamento
+
+`data/equipment.json`, esquema 2:
+
+- **projectors** — id, marca, modelo, série, resolução, lúmenes, corpo (m), peso, consumo (máx./típico/standby), família de lentes, coluna de throw ratio, fontes.
+- **lenses** — id, marca, modelo, tipo, família, throw ratio `[wide, tele]` por coluna (o mesmo vidro dá TR diferente em chips diferentes), gama de lens shift, lúmenes efetivos por projetor quando a lente reduz o fluxo, fontes.
+- **led** — id, marca, modelo, série, interior/exterior, pitch, painel (mm), resolução, peso, nits, consumo máx./médio, refresh, IP, curvatura por junta, máximo suspenso, transparência, **estado dos dados**, nota, fontes.
+- **devices** — id, marca, modelo, categoria, **grupos de portas** (etiqueta, entrada/saída, tipo de sinal, quantidade), consumo, estado dos dados, nota, fontes. As controladoras LED têm ainda `led`: portas Ethernet e óticas, píxeis máximos, píxeis por porta a 8 e a 10 bit, largura e altura máximas.
+- **sources** — título e URL de cada fonte.
+- **conventions.shiftUnit** — como cada fabricante exprime o lens shift.
+
+### Conteúdo atual
+
+| Tipo | Quantidade | Origem |
+|---|---|---|
+| Projetores | 26 — Barco (8), Epson (10), Panasonic (5), Christie (3) | db.json do MapSim v2026.11.14.4, specs oficiais |
+| Lentes | 40 — Panasonic (12), Barco (10), Epson (9), Christie (9) | idem |
+| Painéis LED | 11 — Traulux (4), Unilumin (3), Prolights (2), Fabulux (2) | pesquisa própria, `data/led.json` |
+| Controladoras LED | 3 — NovaStar MCTRL4K, MCTRL R5, MX40 Pro | fichas NovaStar, `data/av.json` |
+| Equipamento AV | 10 — Barco E2 Gen 2 e Encore3, Blackmagic Studio Camera 4K Pro G2 e 6K Pro, ATEM 1 M/E Constellation HD, e 5 genéricos | `data/av.json` |
+
+### Estado dos dados LED
+
+Cada painel traz um campo `verified`, e a app avisa quando não é `fabricante`:
+
+- `fabricante` — ficha do fabricante (Prolights OmegaPix 26BE e 39T; Traulux T-Rent 2.6 Reto e Canto VR).
+- `secundario` — ficha de rental ou diretório (Unilumin UpadIV via 4Wall; Fabulux via LED Wall Central).
+- `parcial` — alguns valores estimados (Traulux T-Rent 3.9: profundidade e consumo médio; Traulux T-Rent 2.6 Flex: peso, consumo, brilho e profundidade copiados do Reto).
+
+O **T-Rent 2.6 Canto (VR)** é um cabinet curvo de 250×500 mm. A app trata-o como um painel plano de 250 mm; a geometria exata do arco não está publicada. Para um canto, usa-se uma parede de 1 coluna entre duas paredes retas.
+
+### Capacidade das controladoras
+
+| Controladora | Portas Ethernet | Óticas | Píxeis máx. | Por porta, 8 bit | Por porta, 10 bit |
+|---|---|---|---|---|---|
+| NovaStar MCTRL4K | 16 | 4 | 8,8 MP | 650 000 | 320 000 |
+| NovaStar MCTRL R5 | 8 | 2 | 4,14 MP | 650 000 | 325 000 |
+| NovaStar MX40 Pro | 20 | 4 | 8,8 MP | 650 000 | 325 000 |
+
+A ficha V1.1.0 da MX40 Pro refere até 9 MP; usa-se 8,8 MP. Com receiving cards A10s Pro, a MX40 Pro carrega 480 000 px por porta a 10 bit.
+
+O E2 Gen 2 e o Encore3 são modulares: a base de dados traz a configuração máxima (E2 Gen 2) e a standard (Encore3, que a Barco ainda marca como preliminar). A configuração real depende das cartas instaladas.
+
+### Convenção de lens shift (a validar)
+
+| Fabricante | Unidade assumida |
+|---|---|
+| Barco, Christie | 100 % = **meia** imagem |
+| Panasonic, Epson | 100 % = imagem **inteira** |
+
+Esta convenção vem da prática dos fabricantes mas não foi confrontada lente a lente com as calculadoras oficiais. É o primeiro ponto a validar antes de usar valores de shift em obra.
+
+### Atualizar a base de dados
+
+`npm run db -- caminho/para/db.json` junta a db.json do MapSim com `data/led.json` e `data/av.json`. Para acrescentar painéis ou equipamento, edita-se o ficheiro respetivo (com fonte) e volta-se a correr.
+
+## 6. Cálculo
+
+**Throw.** Largura da imagem = distância axial ÷ TR. O TR interpola entre wide e tele com o zoom.
+
+**Lens shift.** Desloca a imagem no plano-imagem sem inclinar o projetor (sem keystone).
+
+**Iluminância.** Fluxo uniforme no plano-imagem:
+
+`E = Φ / (A₁ · z²) · cos(incidência) / cos(ângulo ao eixo)`
+
+com `Φ` em lúmenes, `A₁` a área da imagem a 1 m e `z` a profundidade axial. Numa tela perpendicular dá `Φ / área`; em superfícies inclinadas ou curvas dá a queda real ponto a ponto. Os testes confirmam que a soma do mapa devolve os lúmenes do projetor (conservação do fluxo, erro < 1 %).
+
+**Luminância.** `L = E · ganho / π` (tela difusa).
+
+**Pixel na superfície.** Distância entre raios vizinhos do raster ÷ píxeis entre eles — dá mínimo, máximo e média em mm.
+
+**Mapa de luz.** Para cada célula da superfície somam-se os projetores ligados que a veem de frente e dentro do raster. Daí saem cobertura, sobreposição (zona de blend/stack), lux médio e máximo.
+
+**LED.** Largura, corda (se curva), resolução, píxeis, peso, consumo máximo e médio (escalado com o brilho), corrente, circuitos de 16 A a 80 %, portas de 1 Gb a 650 000 px, distância mínima (1 m por mm de pitch) e distância a que o pixel deixa de se ver (1 minuto de arco).
+
+**Elétrica.** Potência total, corrente à tensão definida, corrente por fase em trifásico equilibrado, BTU/h.
+
+**Cablagem LED — sinal.** Os tiles numeram-se por linha × colunas + coluna, com a linha 0 em baixo, vistos de frente. Cada cadeia é uma porta da controladora. Em automático, a cadeia arranca num canto e leva colunas (ou linhas) inteiras em serpentina enquanto couberem na capacidade da porta; uma linha maior que a capacidade é partida. A capacidade por porta vem da controladora, passa a metade com fonte de 10 bit e reduz na proporção de 60 ÷ fps acima de 60 Hz. Em manual, cada cadeia é a lista de tiles pela ordem do cabo. Validações: píxeis por porta, portas usadas contra as disponíveis, píxeis totais, largura e altura máximas, tiles sem sinal e saltos entre tiles não vizinhos. O número de controladoras é o maior entre portas ÷ portas por unidade e píxeis ÷ píxeis por unidade.
+
+**Cablagem LED — corrente.** Mesma lógica, com a capacidade do circuito = tensão × disjuntor × 80 % e o consumo máximo de catálogo por tile.
+
+**Diagrama de sinal.** Cada nó tem grupos de portas; o ecrã mostra as portas em uso mais a próxima livre de cada grupo, para um E2 com 40 entradas não ocupar o ecrã inteiro. Uma ligação vai de uma saída a uma entrada; tipos de sinal diferentes ficam a tracejado (precisa de conversor). As paredes LED aparecem com uma entrada por porta da cablagem e os projetores com entradas genéricas. "Gerar a partir da cena" cria fonte → controladoras → paredes e fonte → projetores.
+
+### Limites conhecidos
+
+- Sem oclusão entre objetos: um projetor "atravessa" um ledwall à frente da tela.
+- Lux e nits teóricos: sem perdas de blend, warp, envelhecimento da fonte de luz ou uniformidade da lente.
+- Distância medida a partir do ponto nodal ideal; as fórmulas de offset por lente do MapSim (campo `formula`) estão na base de dados mas ainda não são usadas.
+- Consumo LED em função do brilho é uma aproximação linear.
+- Paredes LED com um só tipo de painel: ainda não se misturam Reto, Flex e Canto na mesma parede.
+- Cablagem: sem redundância (backup), sem portas óticas e sem comprimentos de cabo.
+- Diagrama: os projetores têm entradas genéricas (HDMI, SDI, DisplayPort), porque a base de dados de projetores ainda não tem conectores.
+
+## 7. PDF técnico
+
+A3 paisagem, vetorial, escala normalizada escolhida automaticamente (1:10 … 1:2000) e igual nas três vistas.
+
+**Folha 1 — Implantação**
+- Esquadria com margem de encadernação, grelha de referência alfanumérica e marcas de centragem.
+- Três vistas alinhadas: planta, alçado frontal, corte lateral — cada uma com número, título, escala e barra de escala.
+- Camadas com espessuras distintas: superfície, parede LED (com grelha de painéis), projetor, feixe, contorno da imagem, eixo ótico (traço-ponto), pavimento.
+- Cotas com linhas de chamada e traços a 45°: distância de projeção, altura da lente, dimensões de telas e paredes.
+- Legenda de traços, cor de cada projetor, resumo elétrico e notas.
+- Carimbo: projeto, cliente, local, título, n.º do desenho, escala, formato, data, autor, revisão, folha.
+
+**Folha por parede LED — Cablagem**
+- Duas vistas de frente da grelha de tiles: sinal (uma cor por porta) e corrente (uma cor por circuito), com início, fim e numeração de colunas e linhas.
+- Tabela de portas (controladora, tiles, píxeis, carga) e de circuitos (tiles, W, A, carga); resumo e avisos.
+
+**Folha de diagrama de sinal** (se o diagrama tiver equipamento)
+- Nós, portas e ligações com cor por tipo de sinal, e legenda.
+
+**Folhas seguintes — Mapas** (paginação automática)
+- Mapa de projetores, mapa de paredes LED, superfícies, lista de material, quadro elétrico, avisos.
+
+## 8. Roadmap
+
+### Fase 1 — Fundação (entregue na v0.1)
+Núcleo de cálculo testado · base de dados · protótipo 3D · PDF A3 · shell Electron.
+
+### Fase 2 — Projeção a sério
+- Importar modelos 3D (glTF/OBJ/FBX) como superfície de mapping, com oclusão e sombras.
+- Truss e estruturas; arrays de projetores com ajuste automático (como no MapSim).
+- Warp/keystone com perda de raster; curvas de blend; stacking.
+- Fórmulas de distância por lente (offset do ponto nodal).
+- Projeção real da imagem na cena (textura/vídeo) e timeline.
+
+### Fase 3 — LED a sério
+- **Entregue na v0.2:** cablagem de sinal e de corrente por tile (automática e manual), controladoras NovaStar com validação de capacidade, folha de cablagem no PDF.
+- Editor de painéis: formas livres, e Reto + Flex + Canto na mesma parede.
+- Redundância, portas óticas, comprimentos de cabo, vista de trás no PDF.
+- Mais controladoras (Brompton, Colorlight, restantes NovaStar).
+- Estrutura: fly bars, ground stack, cargas por ponto de suspensão.
+
+### Fase 3b — Diagrama de sinal
+- **Entregue na v0.2:** aba de diagrama com equipamento da base de dados, elementos da cena, ligações por tipo de sinal, geração a partir da cena e folha no PDF.
+- Mais equipamento: matrizes, conversores, fibra, mesas de mistura, media servers, com conectores reais dos projetores.
+- Cablagem em ângulo reto, grupos/racks, lista de cabos com comprimentos, vários diagramas por projeto (vídeo, rede, sincronismo).
+
+### Fase 4 — Imersivo
+- Salas com chão + paredes; cúpulas inclinadas e fulldome com fisheye.
+- Sombras do público e zonas mortas; ponto de vista do espectador.
+- Exportar para servidores de média (PIXERA, Disguise, Resolume): posições, lentes e malhas.
+
+### Fase 5 — Produto
+- PDF: A1/A0, folhas por zona, vistas de pormenor, camadas PDF, DXF/DWG.
+- Linhas de visão da plateia; ecrãs clássicos com formatos normalizados.
+- Atualização automática da app e da base de dados; licenças.
+- Inglês e outras línguas; versão Mac assinada.
+
+## 9. Questões em aberto
+
+1. **Dados do MapSim.** Os projetores e lentes vêm da db.json do Daniel Nunes. Convém acordar com ele o uso e a manutenção partilhada.
+2. **Convenção de lens shift** por fabricante — validar com as calculadoras oficiais.
+3. **Fabulux e Traulux** — pedir fichas técnicas oficiais; os dados atuais não são do fabricante.
+4. **Licenciamento** — a app vai ser comercial como o MapSim, ou de uso interno?

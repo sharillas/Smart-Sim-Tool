@@ -1,0 +1,394 @@
+// PDF técnico vetorial em A3: implantação (planta, alçado, corte) + mapas de equipamento.
+import { PDFDocument, PDFFont, PDFPage, RGB, StandardFonts, degrees, rgb } from 'pdf-lib';
+import type { Catalog } from '../core/db';
+import type { Project } from '../core/model';
+import { Analysis, analyzeProject } from '../core/report';
+import { Layer, P2, Prim, ViewDrawing, buildView } from '../core/drawing';
+import { drawDiagramSheet, drawWiringSheet } from './extra';
+
+export const MM = 72 / 25.4;
+const PAGE = { w: 420, h: 297 };
+export const FRAME = { x0: 20, y0: 10, x1: 410, y1: 287 };
+export const TB = { x: 230, y: 10, w: 180, h: 48 };
+const SCALES = [10, 20, 25, 50, 75, 100, 125, 150, 200, 250, 300, 400, 500, 750, 1000, 2000];
+
+export const hex = (h: string, k = 1): RGB => {
+  const n = parseInt(h.replace('#', ''), 16);
+  return rgb((((n >> 16) & 255) / 255) * k, (((n >> 8) & 255) / 255) * k, ((n & 255) / 255) * k);
+};
+export const BLACK = rgb(0, 0, 0), GREY = rgb(0.38, 0.4, 0.44), LIGHT = rgb(0.93, 0.94, 0.95), BLUE = hex('#1e40af');
+export const num = (x: number, d = 2): string => x.toFixed(d).replace('.', ',');
+export const int = (x: number): string => Math.round(x).toLocaleString('pt-PT').replace(/ | /g, ' ');
+
+const STYLE: Record<Layer, { w: number; color: RGB; dash?: number[] }> = {
+  surface: { w: 0.5, color: BLACK },
+  led: { w: 0.3, color: BLUE },
+  ledgrid: { w: 0.09, color: hex('#6b8fd6') },
+  projector: { w: 0.3, color: BLACK },
+  beam: { w: 0.13, color: GREY },
+  image: { w: 0.45, color: GREY },
+  axis: { w: 0.13, color: GREY, dash: [5, 1.5, 0.8, 1.5] },
+  ground: { w: 0.5, color: BLACK },
+};
+
+export type Anchor = 'l' | 'c' | 'r';
+interface TextOpt { bold?: boolean; anchor?: Anchor; color?: RGB; rot?: number }
+
+/** Uma folha: desenha em milímetros com origem no canto inferior esquerdo. */
+export class Sheet {
+  private charset: Set<number>;
+  constructor(public page: PDFPage, private font: PDFFont, private boldFont: PDFFont, public drawingTitle: string, public scale: string) {
+    this.charset = new Set(font.getCharacterSet());
+  }
+  clean(s: string): string {
+    return [...s].map((c) => (this.charset.has(c.codePointAt(0)!) ? c : c === '″' ? '"' : '?')).join('');
+  }
+  width(s: string, size: number, bold = false): number {
+    return (bold ? this.boldFont : this.font).widthOfTextAtSize(this.clean(s), size) / MM;
+  }
+  fit(s: string, size: number, max: number, bold = false): string {
+    if (this.width(s, size, bold) <= max) return s;
+    let t = s;
+    while (t.length > 1 && this.width(t + '…', size, bold) > max) t = t.slice(0, -1);
+    return t + '…';
+  }
+  line(x1: number, y1: number, x2: number, y2: number, w = 0.18, color: RGB = BLACK, dash?: number[]): void {
+    this.page.drawLine({
+      start: { x: x1 * MM, y: y1 * MM }, end: { x: x2 * MM, y: y2 * MM }, thickness: w * MM, color,
+      dashArray: dash?.map((d) => d * MM),
+    });
+  }
+  rect(x: number, y: number, w: number, h: number, stroke = 0.18, fill?: RGB): void {
+    this.page.drawRectangle({
+      x: x * MM, y: y * MM, width: w * MM, height: h * MM,
+      borderWidth: stroke * MM, borderColor: stroke > 0 ? BLACK : undefined, color: fill,
+    });
+  }
+  text(s: string, x: number, y: number, size: number, o: TextOpt = {}): void {
+    const str = this.clean(s);
+    const f = o.bold ? this.boldFont : this.font;
+    const w = f.widthOfTextAtSize(str, size) / MM;
+    const shift = o.anchor === 'c' ? w / 2 : o.anchor === 'r' ? w : 0;
+    const a = ((o.rot ?? 0) * Math.PI) / 180;
+    this.page.drawText(str, {
+      x: (x - shift * Math.cos(a)) * MM, y: (y - shift * Math.sin(a)) * MM, size, font: f,
+      color: o.color ?? BLACK, rotate: degrees(o.rot ?? 0),
+    });
+  }
+  polygon(pts: P2[], color: RGB, opacity: number): void {
+    const d = pts.map((p, i) => `${i ? 'L' : 'M'} ${(p[0] * MM).toFixed(2)} ${(-p[1] * MM).toFixed(2)}`).join(' ') + ' Z';
+    this.page.drawSvgPath(d, { x: 0, y: 0, color, opacity, borderWidth: 0 });
+  }
+  disc(x: number, y: number, r: number, color: RGB, stroke?: RGB): void {
+    this.page.drawCircle({ x: x * MM, y: y * MM, size: r * MM, color, borderWidth: stroke ? 0.25 * MM : 0, borderColor: stroke });
+  }
+  circle(x: number, y: number, r: number, w = 0.25): void {
+    this.page.drawCircle({ x: x * MM, y: y * MM, size: r * MM, borderWidth: w * MM, borderColor: BLACK });
+  }
+}
+
+function drawFrame(s: Sheet): void {
+  const { x0, y0, x1, y1 } = FRAME;
+  s.rect(x0, y0, x1 - x0, y1 - y0, 0.7);
+  // Campos de referência (grelha alfanumérica) e marcas de centragem.
+  const cols = Math.round((x1 - x0) / 48.75), rows = Math.round((y1 - y0) / 46.2);
+  for (let i = 0; i < cols; i++) {
+    const xa = x0 + ((x1 - x0) / cols) * i, xm = xa + (x1 - x0) / cols / 2;
+    if (i) { s.line(xa, y1, xa, y1 + 4, 0.25); s.line(xa, y0, xa, y0 - 4, 0.25); }
+    s.text(String(i + 1), xm, y1 + 1.2, 6, { anchor: 'c' });
+    s.text(String(i + 1), xm, y0 - 3.4, 6, { anchor: 'c' });
+  }
+  for (let j = 0; j < rows; j++) {
+    const ya = y1 - ((y1 - y0) / rows) * j, ym = ya - (y1 - y0) / rows / 2;
+    if (j) { s.line(x0, ya, x0 - 4, ya, 0.25); s.line(x1, ya, x1 + 4, ya, 0.25); }
+    const letter = String.fromCharCode(65 + j);
+    s.text(letter, x0 - 3, ym - 1, 6, { anchor: 'c' });
+    s.text(letter, x1 + 2.6, ym - 1, 6, { anchor: 'c' });
+  }
+  const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+  s.line(mx, y1 - 4, mx, y1 + 5, 0.7); s.line(mx, y0 + 4, mx, y0 - 5, 0.7);
+  s.line(x0 + 4, my, x0 - 5, my, 0.7); s.line(x1 - 4, my, x1 + 5, my, 0.7);
+}
+
+function drawTitleBlock(s: Sheet, project: Project, sheetNo: number, sheetCount: number): void {
+  const { x, y, w, h } = TB;
+  const m = project.meta;
+  s.rect(x, y, w, h, 0.7, rgb(1, 1, 1));
+  const cell = (cx: number, cy: number, cw: number, ch: number, label: string, value: string, size = 8, bold = false) => {
+    s.rect(cx, cy, cw, ch, 0.18);
+    s.text(label, cx + 1.2, cy + ch - 3, 4.5, { color: GREY });
+    s.text(s.fit(value || '—', size, cw - 2.4, bold), cx + 1.2, cy + 1.6, size, { bold });
+  };
+  const top = y + h;
+  s.rect(x, top - 16, 62, 16, 0.18);
+  s.text('SMART SIM TOOL', x + 3, top - 8, 12, { bold: true });
+  s.text('Simulação de projeção, LED e imersivo', x + 3, top - 12.5, 5.5, { color: GREY });
+  cell(x + 62, top - 16, w - 62, 16, 'PROJETO', m.name, 13, true);
+  cell(x, top - 26, w / 2, 10, 'CLIENTE', m.client, 8.5);
+  cell(x + w / 2, top - 26, w / 2, 10, 'LOCAL', m.venue, 8.5);
+  cell(x, top - 38, w - 46, 12, 'TÍTULO DO DESENHO', s.drawingTitle, 10, true);
+  cell(x + w - 46, top - 38, 46, 12, 'N.º DO DESENHO', `SST-${String(sheetNo).padStart(3, '0')}`, 10, true);
+  const cw = w / 6;
+  const row: [string, string][] = [
+    ['ESCALA', s.scale], ['FORMATO', 'A3'], ['DATA', m.date.split('-').reverse().join('/')],
+    ['DESENHOU', m.author], ['REVISÃO', m.revision], ['FOLHA', `${sheetNo} / ${sheetCount}`],
+  ];
+  row.forEach(([l, v], i) => cell(x + cw * i, y, cw, 10, l, v, 8.5, i === 0 || i === 5));
+}
+
+function drawDim(s: Sheet, a: P2, b: P2, off: number, label: string): void {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
+  if (L < 0.5) return;
+  const d: P2 = [dx / L, dy / L], n: P2 = [-d[1], d[0]], sg = Math.sign(off) || 1;
+  const A: P2 = [a[0] + n[0] * off, a[1] + n[1] * off], B: P2 = [b[0] + n[0] * off, b[1] + n[1] * off];
+  for (const [p, P] of [[a, A], [b, B]] as const) {
+    s.line(p[0] + n[0] * sg, p[1] + n[1] * sg, P[0] + n[0] * sg * 1.5, P[1] + n[1] * sg * 1.5, 0.13, GREY);
+    const t = 0.9; // traço oblíquo a 45°
+    s.line(P[0] - (d[0] + n[0]) * t, P[1] - (d[1] + n[1]) * t, P[0] + (d[0] + n[0]) * t, P[1] + (d[1] + n[1]) * t, 0.35);
+  }
+  s.line(A[0] - d[0] * 1.2, A[1] - d[1] * 1.2, B[0] + d[0] * 1.2, B[1] + d[1] * 1.2, 0.13, GREY);
+  let ang = (Math.atan2(d[1], d[0]) * 180) / Math.PI;
+  if (ang > 90.01 || ang <= -89.99) ang += ang > 0 ? -180 : 180;
+  const r = (ang * Math.PI) / 180, up: P2 = [-Math.sin(r), Math.cos(r)];
+  s.text(label.replace('.', ','), (A[0] + B[0]) / 2 + up[0] * 0.7, (A[1] + B[1]) / 2 + up[1] * 0.7, 6.5, { anchor: 'c', rot: ang });
+}
+
+function drawScaleBar(s: Sheet, x: number, y: number, den: number): void {
+  const total = [0.5, 1, 2, 5, 10, 20, 50, 100].find((m) => (m * 1000) / den >= 18) ?? 100;
+  const len = (total * 1000) / den, seg = len / 4;
+  for (let i = 0; i < 4; i++) s.rect(x - len + seg * i, y, seg, 1.2, 0.13, i % 2 ? undefined : BLACK);
+  s.text('0', x - len, y + 2, 5.5, { anchor: 'c' });
+  s.text(`${total} m`, x, y + 2, 5.5, { anchor: 'c' });
+}
+
+interface Viewport { x: number; y: number; w: number; h: number }
+const PAD = 15;
+
+function drawView(s: Sheet, vp: Viewport, view: ViewDrawing, den: number, index: number): void {
+  s.rect(vp.x, vp.y, vp.w, vp.h, 0.18);
+  const k = 1000 / den;
+  const cx = vp.x + vp.w / 2, cy = vp.y + vp.h / 2 + 3;
+  const bx = (view.min[0] + view.max[0]) / 2, by = (view.min[1] + view.max[1]) / 2;
+  const T = (p: P2): P2 => [cx + (p[0] - bx) * k, cy + (p[1] - by) * k];
+
+  const order: Record<string, number> = { poly: 0, dim: 1, text: 2 };
+  const prims = [...view.prims].sort((a, b) => order[a.k] - order[b.k]);
+  for (const q of prims as Prim[]) {
+    if (q.k === 'poly') {
+      const st = STYLE[q.layer];
+      const color = q.color ? hex(q.color, 0.72) : st.color;
+      const pts = q.pts.map(T);
+      if (q.fill && pts.length > 2) s.polygon(pts, BLUE, 0.1);
+      const n = pts.length;
+      for (let i = 0; i < (q.closed ? n : n - 1); i++) {
+        const a = pts[i], b = pts[(i + 1) % n];
+        s.line(a[0], a[1], b[0], b[1], st.w, color, st.dash);
+      }
+      if (q.layer === 'ground') {
+        const [a, b] = pts;
+        for (let x = a[0]; x < b[0]; x += 3) s.line(x, a[1], x - 1.6, a[1] - 1.6, 0.1, GREY);
+      }
+    } else if (q.k === 'dim') {
+      drawDim(s, T(q.a), T(q.b), q.offsetMm, q.s);
+    } else {
+      const p = T(q.at);
+      s.text(q.s, p[0], p[1] + q.dyMm, 7, { anchor: 'c', bold: true, color: q.color ? hex(q.color, 0.6) : BLACK });
+    }
+  }
+  // Marca da vista, título, escala e barra de escala.
+  s.circle(vp.x + 7, vp.y + 7, 3.6);
+  s.text(String(index), vp.x + 7, vp.y + 5.7, 9, { anchor: 'c', bold: true });
+  s.text(view.title, vp.x + 12.5, vp.y + 7.4, 9, { bold: true });
+  s.line(vp.x + 12.5, vp.y + 6.2, vp.x + 12.5 + Math.max(34, s.width(view.title, 9, true)), vp.y + 6.2, 0.35);
+  s.text(`ESC. 1:${den}`, vp.x + 12.5, vp.y + 3, 6.5, { color: GREY });
+  drawScaleBar(s, vp.x + vp.w - 6, vp.y + 4, den);
+}
+
+function drawLegend(s: Sheet, project: Project, a: Analysis): void {
+  const x = FRAME.x0, y = FRAME.y0, w = TB.x - FRAME.x0, h = TB.h;
+  s.rect(x, y, w, h, 0.35);
+  const c1 = x + 3, c2 = x + 62, c3 = x + 128, top = y + h - 5;
+  s.line(c2 - 3, y, c2 - 3, y + h); s.line(c3 - 3, y, c3 - 3, y + h);
+  const head = (t: string, cx: number) => s.text(t, cx, top, 7, { bold: true });
+
+  head('LEGENDA', c1);
+  const items: [Layer, string][] = [['surface', 'Superfície de projeção'], ['led', 'Parede LED'], ['projector', 'Projetor'], ['image', 'Contorno da imagem'], ['beam', 'Feixe'], ['axis', 'Eixo ótico']];
+  items.forEach(([layer, label], i) => {
+    const ly = top - 5.2 - i * 4.4, st = STYLE[layer];
+    s.line(c1, ly + 1, c1 + 12, ly + 1, st.w, st.color, st.dash);
+    s.text(label, c1 + 15, ly, 6.5);
+  });
+  let px = c1;
+  for (const p of project.items) {
+    if (p.type !== 'projector' || px > c2 - 16) continue;
+    s.rect(px, y + 3.2, 3, 3, 0.13, hex(p.color, 0.72));
+    s.text(s.fit(p.name, 6, 8), px + 4, y + 3.8, 6);
+    px += 6 + s.width(s.fit(p.name, 6, 8), 6) + 2;
+  }
+
+  head('RESUMO', c2);
+  const t = a.totals;
+  const sum: [string, string][] = [
+    ['Projetores', String(t.projectors)],
+    ['Painéis LED', `${t.ledPanels}  (${num(t.ledAreaM2, 1)} m2)`],
+    ['Potência máxima', `${num(t.powerMaxW / 1000, 2)} kW`],
+    [`Corrente a ${project.settings.mainsVoltage} V`, `${num(t.currentA, 1)} A`],
+    ['Por fase (trifásico)', `${num(t.perPhaseA, 1)} A`],
+    ['Peso do equipamento', `${int(t.weightKg)} kg`],
+    ['Dissipação térmica', `${int(t.btuH)} BTU/h`],
+  ];
+  sum.forEach(([l, v], i) => {
+    const ly = top - 5.2 - i * 4.4;
+    s.text(l, c2, ly, 6.5, { color: GREY });
+    s.text(v, c3 - 6, ly, 6.5, { anchor: 'r', bold: true });
+  });
+
+  head('NOTAS', c3);
+  const notes = [
+    '1. Cotas em metros, medidas no plano da vista.',
+    '2. Origem (0,0,0) no pavimento; Y vertical.',
+    '3. Valores óticos teóricos: tolerância de lentes e',
+    '    de montagem não incluída. Confirmar em obra.',
+    '4. Lux e nits sem perdas por blend, warp ou',
+    '    envelhecimento da fonte de luz.',
+    '5. Consumos máximos de catálogo.',
+    ...(project.meta.notes ? [`6. ${project.meta.notes}`] : []),
+  ];
+  notes.slice(0, 9).forEach((n, i) => s.text(s.fit(n, 6, x + w - c3 - 3), c3, top - 5.2 - i * 4.2, 6));
+}
+
+interface Col { h: string; w: number; a?: Anchor }
+
+export async function buildPdf(project: Project, cat: Catalog, analysis?: Analysis): Promise<Uint8Array> {
+  const a = analysis ?? analyzeProject(project, cat);
+  const doc = await PDFDocument.create();
+  doc.setTitle(`${project.meta.name} — Desenho técnico`);
+  doc.setAuthor(project.meta.author || 'Smart Sim Tool');
+  doc.setCreator('Smart Sim Tool');
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const sheets: Sheet[] = [];
+  const newSheet = (title: string, scale: string): Sheet => {
+    const s = new Sheet(doc.addPage([PAGE.w * MM, PAGE.h * MM]), font, bold, title, scale);
+    drawFrame(s);
+    sheets.push(s);
+    return s;
+  };
+
+  // ── Folha 1: implantação ────────────────────────────────────────────────
+  const views = (['plan', 'front', 'side'] as const).map((v) => buildView(project, a, cat, v));
+  const top = FRAME.y0 + TB.h, H = FRAME.y1 - top, split = 222;
+  const vps: Viewport[] = [
+    { x: FRAME.x0, y: top, w: split - FRAME.x0, h: H },
+    { x: split, y: top + H / 2, w: FRAME.x1 - split, h: H / 2 },
+    { x: split, y: top, w: FRAME.x1 - split, h: H / 2 },
+  ];
+  const den = SCALES.find((d) => views.every((v, i) =>
+    ((v.max[0] - v.min[0]) * 1000) / d <= vps[i].w - 2 * PAD && ((v.max[1] - v.min[1]) * 1000) / d <= vps[i].h - 2 * PAD - 6,
+  )) ?? SCALES[SCALES.length - 1];
+  const s1 = newSheet('Implantação — Planta, alçado e corte', `1:${den}`);
+  views.forEach((v, i) => drawView(s1, vps[i], v, den, i + 1));
+  drawLegend(s1, project, a);
+
+  // ── Cablagem de cada parede LED e diagrama de sinal ─────────────────────
+  for (const w of a.wiring) drawWiringSheet(newSheet(`Cablagem LED — ${w.name}`, '—'), project, cat, w);
+  if (project.diagram.nodes.length) drawDiagramSheet(newSheet('Diagrama de sinal', '—'), project, cat);
+
+  // ── Folhas seguintes: mapas ─────────────────────────────────────────────
+  const ROW = 5.6, X = FRAME.x0 + 5, LIMIT = FRAME.y0 + TB.h + 6;
+  let s = newSheet('Mapas de equipamento e quadro elétrico', '—');
+  let y = FRAME.y1 - 10;
+  const ensure = (need: number) => {
+    if (y - need >= LIMIT) return;
+    s = newSheet('Mapas de equipamento (continuação)', '—');
+    y = FRAME.y1 - 10;
+  };
+  const header = (cols: Col[]) => {
+    const W = cols.reduce((t, c) => t + c.w, 0);
+    s.rect(X, y - ROW, W, ROW, 0.35, LIGHT);
+    let cx = X;
+    for (const c of cols) {
+      s.text(s.fit(c.h, 6, c.w - 2, true), c.a === 'r' ? cx + c.w - 1.2 : cx + 1.2, y - ROW + 1.7, 6, { bold: true, anchor: c.a === 'r' ? 'r' : 'l' });
+      cx += c.w;
+    }
+    y -= ROW;
+  };
+  const table = (title: string, cols: Col[], rows: string[][]) => {
+    if (!rows.length) return;
+    ensure(ROW * 3 + 8);
+    s.text(title, X, y - 3.5, 9, { bold: true });
+    y -= 6;
+    header(cols);
+    const W = cols.reduce((t, c) => t + c.w, 0);
+    for (const r of rows) {
+      if (y - ROW < LIMIT) { ensure(Infinity); header(cols); }
+      let cx = X;
+      s.line(X, y - ROW, X + W, y - ROW, 0.1, GREY);
+      cols.forEach((c, i) => {
+        s.text(s.fit(r[i] ?? '', 6.5, c.w - 2), c.a === 'r' ? cx + c.w - 1.2 : cx + 1.2, y - ROW + 1.7, 6.5, { anchor: c.a === 'r' ? 'r' : 'l', bold: i === 0 });
+        cx += c.w;
+      });
+      y -= ROW;
+    }
+    y -= 7;
+  };
+  const opt = (v: number | null | undefined, d = 2) => (v === null || v === undefined ? '—' : num(v, d));
+  const ledSource = (id: string): string => {
+    const it = project.items.find((i) => i.id === id);
+    return it?.type === 'ledwall' ? cat.led(it.panel)?.verified ?? '' : '';
+  };
+  const R = 'r' as const;
+
+  table('MAPA DE PROJETORES', [
+    { h: 'Ref.', w: 14 }, { h: 'Projetor', w: 50 }, { h: 'Lente', w: 68 }, { h: 'TR', w: 12, a: R }, { h: 'Zoom %', w: 14, a: R },
+    { h: 'Dist. (m)', w: 16, a: R }, { h: 'Imagem L×A (m)', w: 28, a: R }, { h: 'Área (m2)', w: 16, a: R }, { h: 'Lux méd.', w: 16, a: R },
+    { h: 'Nits', w: 13, a: R }, { h: 'Pixel (mm)', w: 17, a: R }, { h: 'Shift V/H (%)', w: 22, a: R }, { h: 'Posição X/Y/Z (m)', w: 38, a: R },
+    { h: 'Rot. Y/P/R (°)', w: 32, a: R }, { h: 'P (W)', w: 14, a: R }, { h: 'I (A)', w: 12, a: R },
+  ], a.projectors.map((p) => {
+    const it = project.items.find((i) => i.id === p.id);
+    if (!it || it.type !== 'projector') return [];
+    return [
+      p.name + (p.on ? '' : ' (off)'), p.model, p.lensModel, num(p.tr, 2), int(it.zoom * 100), opt(p.throwDistance),
+      p.imageWidth && p.imageHeight ? `${num(p.imageWidth)} × ${num(p.imageHeight)}` : '—', num(p.area, 1), int(p.luxAvg), int(p.nitsAvg),
+      p.pixelMm ? num(p.pixelMm.avg, 2) : '—', `${num(it.shiftV, 0)} / ${num(it.shiftH, 0)}`,
+      it.pos.map((v) => num(v)).join(' / '), it.rot.map((v) => num(v, 1)).join(' / '), int(p.powerW), num(p.currentA, 1),
+    ];
+  }).filter((r) => r.length > 0));
+
+  table('MAPA DE PAREDES LED', [
+    { h: 'Ref.', w: 24 }, { h: 'Painel', w: 68 }, { h: 'Matriz', w: 18, a: R }, { h: 'L × A (m)', w: 28, a: R }, { h: 'Resolução (px)', w: 30, a: R },
+    { h: 'Pitch', w: 13, a: R }, { h: 'Nits', w: 14, a: R }, { h: 'Área (m2)', w: 17, a: R }, { h: 'Peso (kg)', w: 18, a: R }, { h: 'P máx. (W)', w: 20, a: R },
+    { h: 'P méd. (W)', w: 20, a: R }, { h: 'I máx. (A)', w: 18, a: R }, { h: 'Circ. 16 A', w: 17, a: R }, { h: 'Portas 1G', w: 17, a: R },
+    { h: 'Visão mín. (m)', w: 24, a: R }, { h: 'Dados', w: 22 },
+  ], a.ledWalls.filter((l) => l.ok).map((l) => [
+    l.name, l.model, `${l.cols} × ${l.rows}`, `${num(l.chordM)} × ${num(l.heightM)}`, `${l.resX} × ${l.resY}`, num(l.pitch, 1), int(l.nits),
+    num(l.areaM2, 1), int(l.weightKg), int(l.powerMaxW), int(l.powerAvgW), num(l.currentMaxA, 1), String(l.circuits16A), String(l.ports),
+    num(l.minViewM, 1), ledSource(l.id),
+  ]));
+
+  table('SUPERFÍCIES DE PROJEÇÃO', [
+    { h: 'Ref.', w: 44 }, { h: 'Forma', w: 26 }, { h: 'Desenvolvida L×A (m)', w: 40, a: R }, { h: 'Área (m2)', w: 22, a: R }, { h: 'Cobertura (%)', w: 26, a: R },
+    { h: 'Sobreposição (%)', w: 30, a: R }, { h: 'Lux méd.', w: 22, a: R }, { h: 'Lux máx.', w: 22, a: R }, { h: 'Nits méd.', w: 22, a: R },
+  ], a.surfaces.map((f) => [
+    f.name, { plane: 'Plana', cylinder: 'Cilíndrica', dome: 'Cúpula' }[f.shape] ?? f.shape, `${num(f.w)} × ${num(f.h)}`, num(f.area, 1),
+    num(f.map.coverage * 100, 0), num(f.map.overlap * 100, 0), int(f.map.luxAvg), int(f.map.maxLux), int(f.map.nitsAvg),
+  ]));
+
+  table('LISTA DE MATERIAL', [{ h: 'Qt.', w: 16, a: R }, { h: 'Tipo', w: 36 }, { h: 'Marca', w: 44 }, { h: 'Modelo', w: 120 }],
+    a.bom.map((b) => [String(b.qty), b.kind, b.brand, b.model]));
+
+  const t = a.totals;
+  table('QUADRO ELÉTRICO — RESUMO', [{ h: 'Grandeza', w: 80 }, { h: 'Valor', w: 50, a: R }], [
+    ['Tensão de cálculo', `${project.settings.mainsVoltage} V`],
+    ['Potência máxima total', `${num(t.powerMaxW / 1000, 2)} kW`],
+    ['Corrente total (monofásico)', `${num(t.currentA, 1)} A`],
+    ['Corrente por fase (trifásico equilibrado)', `${num(t.perPhaseA, 1)} A`],
+    ['Dissipação térmica', `${int(t.btuH)} BTU/h`],
+    ['Peso total do equipamento', `${int(t.weightKg)} kg`],
+  ]);
+
+  table('AVISOS', [{ h: 'Elemento', w: 40 }, { h: 'Aviso', w: 300 }], a.warnings.map((w) => [w.item, w.text]));
+
+  sheets.forEach((sh, i) => drawTitleBlock(sh, project, i + 1, sheets.length));
+  return doc.save();
+}
