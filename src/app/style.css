@@ -243,3 +243,13 @@ small.note { display: block; color: var(--dim); margin: -4px 0 8px; }
 .modal .aname { font-size: 22px; letter-spacing: 0.3em; font-weight: 300; color: var(--accent); }
 .modal .mono { font: 12px var(--mono); }
 .modal .inline { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+
+/* Pixel map LED */
+.modal .lpbody { grid-template-columns: 300px 1fr; align-items: start; gap: 14px; }
+.modal .lpopts { display: grid; gap: 4px; }
+.modal .lpopts .check { margin-top: 2px; margin-bottom: 0; }
+.modal .lpview { display: grid; gap: 6px; position: sticky; top: 0; }
+.lpcolors { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.lpcolors input[type=color] { width: 34px; height: 24px; padding: 0; border: 1px solid var(--line); background: none; }
+.lpcolors .swatch { width: 22px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 3px; }
+@media (max-width: 760px) { .modal .lpbody { grid-template-columns: 1fr; } }

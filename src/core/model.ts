@@ -4,6 +4,7 @@ import type { DbDevice } from './db';
 import type { MeshData } from './mesh';
 import type { Warp } from './warp';
 import type { Orient } from './orient';
+import type { LedPattern } from './ledpattern';
 
 export interface Meta {
   name: string;
@@ -82,6 +83,8 @@ export interface LedWallItem extends Base {
   /** Brilho de operação em % do máximo. */
   brightnessPct: number;
   wiring?: LedWiring;
+  /** Pixel map / test pattern da parede (também o que se vê na vista 3D). */
+  pattern?: Partial<LedPattern>;
 }
 
 export type Corner = 'bl' | 'br' | 'tl' | 'tr';

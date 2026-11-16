@@ -13,6 +13,8 @@ import { defaultWarp, warpOf } from '../core/warp';
 import { meshBounds, parseObj } from '../core/mesh';
 import { zip } from '../core/zip';
 import { canvasPng, patternFileName, renderAlignGrid, renderPattern } from './pattern';
+import { ledPatternFileName, renderLedPattern } from './ledPattern';
+import { LED_PATTERN_MODES, LedPattern, SOLID_PRESETS, defaultLedPattern, fitScale, ledPatternOf } from '../core/ledpattern';
 import { ORIENT_LABELS, Orient, contentRes, contentTurn, swapIf } from '../core/orient';
 import { surfaceWorld } from '../core/surface';
 import { buildPdf } from '../pdf/sheet';
@@ -487,7 +489,9 @@ function ledForm(box: HTMLElement, w: LedWallItem): void {
     field('Brilho (%)', numInput(() => w.brightnessPct, (v) => { w.brightnessPct = Math.max(0, Math.min(100, v)); }, 5))));
   box.append(h('div', { class: 'actions' }, h('button', { onclick: () => { if (!panel) return; commit(); w.pos[1] = (Math.round(w.rows) * panel.panel.h) / 2000; update(true); } }, 'Pousar no chão')));
   if (panel?.note) box.append(h('p', { class: 'note' }, panel.note));
-  box.append(h('div', { class: 'actions' }, h('button', { onclick: () => ($('tabs').querySelector('[data-v=wiring]') as HTMLElement).click() }, 'Cablagem e controladora…')));
+  box.append(h('div', { class: 'actions wrap' },
+    h('button', { class: 'primary', onclick: () => openLedPatterns(w.id) }, 'Pixel map / test pattern…'),
+    h('button', { onclick: () => ($('tabs').querySelector('[data-v=wiring]') as HTMLElement).click() }, 'Cablagem e controladora…')));
 }
 
 function renderProjectForm(box: HTMLElement): void {
@@ -501,6 +505,8 @@ function renderProjectForm(box: HTMLElement): void {
       field('Luz ambiente (lux)', numInput(() => project.settings.ambientLux, (v) => { project.settings.ambientLux = Math.max(0, v); }, 1))));
   if (project.items.some((i) => i.type === 'projector'))
     box.append(h('div', { class: 'actions' }, h('button', { onclick: () => openPatterns(null) }, 'Test patterns de todos os projetores…')));
+  if (project.items.some((i) => i.type === 'ledwall'))
+    box.append(h('div', { class: 'actions' }, h('button', { onclick: () => openLedPatterns(null) }, 'Pixel maps das paredes LED…')));
   const ms = project.measures ?? [];
   box.append(h('h3', { class: 'sub' }, `Medidas da régua (${ms.length})`));
   if (!ms.length) box.append(h('p', { class: 'note' }, 'Usa a Régua (R) na barra de cima para medir entre dois pontos.'));
@@ -599,6 +605,138 @@ function openPatterns(id: string | null): void {
       h('span', { class: 'spacer' }),
       h('button', { onclick: close }, 'Fechar'))));
   document.body.append(back);
+  draw();
+}
+
+// ── Pixel map / test patterns LED ─────────────────────────────────────────
+function openLedPatterns(id: string | null): void {
+  const list = project.items.filter((i): i is LedWallItem => i.type === 'ledwall');
+  if (!list.length) return toast('Não há paredes LED.', true);
+  let cur = list.find((w) => w.id === id) ?? list[0];
+  let P = ledPatternOf(cur);
+  let committed = false;
+  const back = h('div', { class: 'modal-back' });
+  const close = () => { back.remove(); window.removeEventListener('keydown', onKey, true); };
+  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  window.addEventListener('keydown', onKey, true);
+  back.addEventListener('pointerdown', (e) => { if (e.target === back) close(); });
+
+  const img = h('img', { class: 'pattern', alt: 'Pixel map' });
+  const info = h('small', { class: 'note' });
+  const opts = h('div', { class: 'lpopts' });
+  const draw = () => {
+    const r = renderLedPattern(cur, cat, project.settings, { maxSide: 1400, pattern: P });
+    if (!r) { info.textContent = 'Painel desconhecido.'; return; }
+    img.src = r.canvas.toDataURL('image/png');
+    const full = fitScale(r.resX, r.resY);
+    info.textContent = full >= 1
+      ? `Exporta ${r.resX} × ${r.resY} px, píxel a píxel (um painel = ${cat.led(cur.panel)!.res.join(' × ')} px).`
+      : `A parede tem ${r.resX} × ${r.resY} px, mais do que um PNG aceita: exporta reduzido a ${Math.round(r.resX * full)} × ${Math.round(r.resY * full)} px.`;
+  };
+  // Cada alteração fica na parede (vê-se na vista 3D) e pode ser anulada.
+  const change = (f: () => void, rebuild = false) => {
+    if (!committed) { commit(); committed = true; }
+    f();
+    cur.pattern = structuredClone(P);
+    update(false);
+    if (rebuild) buildOpts();
+    draw();
+  };
+  const sel = (options: [string, string][], get: () => string, set: (v: string) => void, rebuild = false) => {
+    const el = h('select', {}, ...options.map(([v, t]) => h('option', { value: v }, t)));
+    el.value = get();
+    el.addEventListener('change', () => change(() => set(el.value), rebuild));
+    return el;
+  };
+  const chk = (label: string, get: () => boolean, set: (v: boolean) => void) => {
+    const el = h('input', { type: 'checkbox' });
+    el.checked = get();
+    el.addEventListener('change', () => change(() => set(el.checked)));
+    return h('label', { class: 'check' }, el, label);
+  };
+  const color = (get: () => string, set: (v: string) => void) => {
+    const el = h('input', { type: 'color', value: get() });
+    el.addEventListener('input', () => change(() => set(el.value)));
+    return el;
+  };
+  const num = (get: () => number, set: (v: number) => void, min: number, max: number) => {
+    const el = h('input', { type: 'number', min: String(min), max: String(max), step: '1', value: String(get()) });
+    el.addEventListener('change', () => change(() => set(Math.max(min, Math.min(max, Math.round(+el.value || min))))));
+    return el;
+  };
+
+  function buildOpts(): void {
+    const G = P.guides;
+    const mode: HTMLElement[] = [];
+    if (P.mode === 'checker' && P.colorBy === 'pattern') {
+      mode.push(labelled('Cores do xadrez', h('div', { class: 'lpcolors' },
+        ...P.colors.map((_, i) => color(() => P.colors[i], (v) => { P.colors[i] = v; })),
+        P.colors.length < 4 ? h('button', { class: 'mini', title: 'Mais uma cor', onclick: () => change(() => { P.colors.push(['#e8590c', '#2f9e44'][P.colors.length - 2]); }, true) }, '+') : null,
+        P.colors.length > 2 ? h('button', { class: 'mini', title: 'Menos uma cor', onclick: () => change(() => { P.colors.pop(); }, true) }, '−') : null)));
+      mode.push(labelled('Quadrados por painel', sel([['1', '1 × 1'], ['2', '2 × 2'], ['4', '4 × 4']], () => String(P.div), (v) => { P.div = +v as 1 | 2 | 4; })));
+    }
+    if (P.mode === 'bars' || P.mode === 'gray' || P.mode === 'gradient')
+      mode.push(labelled('Orientação', sel([['v', 'Barras verticais (varia na largura)'], ['h', 'Barras horizontais (varia na altura)']], () => P.orient, (v) => { P.orient = v as 'h' | 'v'; })));
+    if (P.mode === 'gray') mode.push(labelled('Degraus', num(() => P.steps, (v) => { P.steps = v; }, 2, 64)));
+    if (P.mode === 'solid') {
+      mode.push(labelled('Cor', h('div', { class: 'lpcolors' }, color(() => P.solid, (v) => { P.solid = v; }),
+        ...SOLID_PRESETS.map(([c, t]) => h('button', { class: 'swatch', title: t, style: `background:${c}`, onclick: () => change(() => { P.solid = c; }, true) })))));
+      mode.push(h('p', { class: 'note' }, 'Cor pura em toda a parede, sem guias nem texto: percorre branco, vermelho, verde e azul para encontrar píxeis mortos e ver a uniformidade.'));
+    }
+    const rest: HTMLElement[] = P.mode === 'solid' ? [] : [
+      h('div', { class: 'grid2' },
+        P.mode !== 'checker' ? h('span') : labelled('Pintar painéis por', sel([['pattern', 'Padrão escolhido'], ['port', 'Porta de dados (cablagem)'], ['circuit', 'Circuito de corrente']], () => P.colorBy, (v) => { P.colorBy = v as LedPattern['colorBy']; }, true)),
+        labelled('Etiqueta de cada painel', sel([['colrow', 'Coluna, linha'], ['port', 'Porta · n.º na cadeia'], ['none', 'Nenhuma']], () => P.labels, (v) => { P.labels = v as LedPattern['labels']; }))),
+      chk('Percurso do cabo de dados, com o número da porta', () => P.path, (v) => { P.path = v; }),
+      h('h3', {}, 'Guias'),
+      h('div', { class: 'grid2' },
+        chk('Grelha de painéis', () => G.panelGrid, (v) => { G.panelGrid = v; }),
+        chk('Contorno', () => G.border, (v) => { G.border = v; }),
+        chk('Linhas centrais', () => G.center, (v) => { G.center = v; }),
+        chk('Diagonais', () => G.diagonals, (v) => { G.diagonals = v; }),
+        chk('Círculo central', () => G.circle, (v) => { G.circle = v; }),
+        chk('Círculos nos cantos', () => G.corners, (v) => { G.corners = v; })),
+      h('div', { class: 'grid2' },
+        labelled('Cor das guias', color(() => P.guideColor, (v) => { P.guideColor = v; })),
+        labelled('Espessura (px do LED)', num(() => P.guideWidth, (v) => { P.guideWidth = v; }, 1, 32))),
+      h('h3', {}, 'Texto'),
+      chk('Nome e resolução ao centro', () => P.info, (v) => { P.info = v; }),
+      chk('Ficha da parede no fundo (painel, pitch, medidas, portas)', () => P.footer, (v) => { P.footer = v; }),
+    ];
+    opts.replaceChildren(
+      labelled('Padrão', sel(LED_PATTERN_MODES, () => P.mode, (v) => { P.mode = v as LedPattern['mode']; }, true)),
+      ...mode, ...rest);
+  }
+
+  const wallSel = h('select', {}, ...list.map((w) => h('option', { value: w.id }, w.name)));
+  wallSel.value = cur.id;
+  wallSel.addEventListener('change', () => { cur = list.find((w) => w.id === wallSel.value)!; P = ledPatternOf(cur); committed = false; buildOpts(); draw(); });
+
+  const render = (w: LedWallItem) => renderLedPattern(w, cat, project.settings);
+  const saveOne = async () => {
+    const r = render(cur);
+    if (r) download(ledPatternFileName(cur, r), await canvasPng(r.canvas) as unknown as BlobPart, 'image/png');
+  };
+  const saveAll = async () => {
+    const files = [];
+    for (const w of list) { const r = render(w); if (r) files.push({ name: ledPatternFileName(w, r), data: await canvasPng(r.canvas) }); }
+    download(`${fileName()}_pixelmaps.zip`, zip(files) as unknown as BlobPart, 'application/zip');
+    if (!inFrame) toast(`${files.length} pixel maps exportados.`);
+  };
+  back.append(h('div', { class: 'modal wide' },
+    h('h2', {}, 'Pixel map / test pattern LED'),
+    h('div', { class: 'body lpbody' },
+      h('div', {}, labelled('Parede', wallSel), opts),
+      h('div', { class: 'lpview' }, img, info,
+        h('small', { class: 'note' }, 'O padrão fica guardado com a parede e aparece na vista 3D. A etiqueta «coluna, linha» conta a partir do canto superior esquerdo, como no media server.'))),
+    h('div', { class: 'foot' },
+      h('button', { class: 'primary', onclick: () => void saveOne() }, 'Guardar PNG'),
+      h('button', { onclick: () => void saveAll() }, `Guardar todas (${list.length}) em ZIP`),
+      h('button', { title: 'Volta às opções por omissão', onclick: () => change(() => { P = defaultLedPattern(); }, true) }, 'Repor'),
+      h('span', { class: 'spacer' }),
+      h('button', { onclick: close }, 'Fechar'))));
+  document.body.append(back);
+  buildOpts();
   draw();
 }
 

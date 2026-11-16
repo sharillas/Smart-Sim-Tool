@@ -1,0 +1,120 @@
+// Pixel map / test pattern de paredes LED: opções guardadas com a parede e geometria dos painéis em píxeis.
+// O desenho (canvas) está em app/ledPattern.ts; aqui fica o que se pode testar sem browser.
+import type { WiringResult } from './wiring';
+
+export type LedPatternMode = 'checker' | 'bars' | 'gray' | 'gradient' | 'solid';
+
+export interface LedPattern {
+  mode: LedPatternMode;
+  /** Cores do xadrez (2 a 4). */
+  colors: string[];
+  /** Subdivisões de cada painel no xadrez (1 = um quadrado por painel). */
+  div: 1 | 2 | 4;
+  /** Barras e degraus: 'v' = barras verticais (variam ao longo da largura). */
+  orient: 'h' | 'v';
+  /** N.º de degraus de cinzento. */
+  steps: number;
+  solid: string;
+  /** No xadrez: pinta os painéis pela porta de dados ou pelo circuito de corrente em vez das cores escolhidas. */
+  colorBy: 'pattern' | 'port' | 'circuit';
+  /** Etiqueta de cada painel. */
+  labels: 'none' | 'colrow' | 'port';
+  /** Desenha o percurso do cabo de dados por cima. */
+  path: boolean;
+  guides: {
+    panelGrid: boolean;
+    border: boolean;
+    center: boolean;
+    diagonals: boolean;
+    circle: boolean;
+    corners: boolean;
+  };
+  guideColor: string;
+  /** Espessura das guias em píxeis do LED. */
+  guideWidth: number;
+  /** Nome e resolução ao centro. */
+  info: boolean;
+  /** Ficha técnica (painel, pitch, medidas) no fundo. */
+  footer: boolean;
+}
+
+export const LED_PATTERN_MODES: [LedPatternMode, string][] = [
+  ['checker', 'Xadrez por painel'],
+  ['bars', 'Barras de cor'],
+  ['gray', 'Degraus de cinzento'],
+  ['gradient', 'Rampa contínua (preto → branco)'],
+  ['solid', 'Cor sólida (píxeis mortos, uniformidade)'],
+];
+
+export const SOLID_PRESETS: [string, string][] = [
+  ['#ffffff', 'Branco'], ['#ff0000', 'Vermelho'], ['#00ff00', 'Verde'], ['#0000ff', 'Azul'],
+  ['#00ffff', 'Ciano'], ['#ff00ff', 'Magenta'], ['#ffff00', 'Amarelo'], ['#000000', 'Preto'],
+];
+
+/** Barras a 100 %: branco, amarelo, ciano, verde, magenta, vermelho, azul, preto. */
+export const COLOR_BARS = ['#ffffff', '#ffff00', '#00ffff', '#00ff00', '#ff00ff', '#ff0000', '#0000ff', '#000000'];
+
+export const defaultLedPattern = (): LedPattern => ({
+  mode: 'checker',
+  colors: ['#1f6fff', '#0a1a4a'],
+  div: 1,
+  orient: 'v',
+  steps: 11,
+  solid: '#ffffff',
+  colorBy: 'pattern',
+  labels: 'colrow',
+  path: false,
+  guides: { panelGrid: true, border: true, center: true, diagonals: true, circle: true, corners: true },
+  guideColor: '#ffffff',
+  guideWidth: 2,
+  info: true,
+  footer: true,
+});
+
+/** Opções da parede, com valores por omissão para o que faltar (projetos antigos). */
+export function ledPatternOf(item: { pattern?: Partial<LedPattern> }): LedPattern {
+  const d = defaultLedPattern(), p = item.pattern ?? {};
+  const colors = Array.isArray(p.colors) && p.colors.length >= 2 ? p.colors.slice(0, 4) : d.colors;
+  return { ...d, ...p, colors, guides: { ...d.guides, ...p.guides } };
+}
+
+/** Retângulo de um painel em píxeis, origem no canto superior esquerdo (a linha 0 da parede é a de baixo). */
+export function tileRect(t: number, cols: number, rows: number, res: [number, number]): { x: number; y: number; w: number; h: number; col: number; row: number } {
+  const col = t % cols, row = Math.floor(t / cols);
+  return { x: col * res[0], y: (rows - 1 - row) * res[1], w: res[0], h: res[1], col, row };
+}
+
+/** Índice de cor do xadrez: vizinhos na horizontal e na vertical têm sempre cores diferentes. */
+export const checkerIndex = (col: number, row: number, n: number): number => (n <= 2 ? (col + row) % 2 : (col + 2 * row) % n);
+
+export interface TileChain {
+  /** Cadeia (porta ou circuito, a contar de 0) e posição nela (a contar de 0), ou -1 sem ligação. */
+  chain: number;
+  index: number;
+}
+
+/** Porta/circuito de cada painel a partir da análise da cablagem. */
+export function tileChains(w: WiringResult, kind: 'data' | 'power'): TileChain[] {
+  const out: TileChain[] = Array.from({ length: w.cols * w.rows }, () => ({ chain: -1, index: -1 }));
+  (kind === 'data' ? w.data : w.power).forEach((c, ci) => c.tiles.forEach((t, i) => { if (out[t]) out[t] = { chain: ci, index: i }; }));
+  return out;
+}
+
+/** Etiqueta do painel: «coluna,linha» a contar de 1 (linha 1 em cima, como num media server) ou «P porta·n.º». */
+export function tileLabel(t: number, cols: number, rows: number, kind: LedPattern['labels'], chains?: TileChain[]): string {
+  if (kind === 'none') return '';
+  const col = t % cols, row = Math.floor(t / cols);
+  if (kind === 'port') {
+    const c = chains?.[t];
+    return c && c.chain >= 0 ? `P${c.chain + 1}·${c.index + 1}` : '—';
+  }
+  return `${col + 1},${rows - row}`;
+}
+
+/** Maior lado de canvas que os browsers aceitam com folga. */
+export const MAX_CANVAS = 16384;
+
+/** Escala para caber no canvas: 1 quando a resolução nativa cabe. */
+export function fitScale(resX: number, resY: number, maxSide = MAX_CANVAS, maxArea = 16384 * 16384 / 2): number {
+  return Math.min(1, maxSide / resX, maxSide / resY, Math.sqrt(maxArea / (resX * resY)));
+}

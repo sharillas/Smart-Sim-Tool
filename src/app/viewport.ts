@@ -5,7 +5,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import type { Catalog } from '../core/db';
 import { DEG, Vec3 } from '../core/math';
-import type { Item, LedWallItem, Project, ProjectorItem, SurfaceItem } from '../core/model';
+import type { Item, LedWallItem, Project, ProjectorItem, Settings, SurfaceItem } from '../core/model';
 import type { Analysis } from '../core/report';
 import { LuxMap, castRay, imageToRaster, surfacesOf } from '../core/coverage';
 import { ledColumns } from '../core/led';
@@ -16,6 +16,7 @@ import { warpMaps } from '../core/warp';
 import type { MeshData } from '../core/mesh';
 import { buildProjectorModel, ProjectorMesh } from './projectorModel';
 import { renderAlignGrid, renderPattern } from './pattern';
+import { renderLedPattern } from './ledPattern';
 
 export type ViewMode = 'persp' | 'plan' | 'front' | 'side';
 export type MapMode = 'cor' | 'lux' | 'luz';
@@ -667,12 +668,14 @@ export class Viewport {
       h.position.set(item.pos[0], item.pos[1], item.pos[2]);
       h.rotation.set(item.rot[1] * DEG, item.rot[0] * DEG, item.rot[2] * DEG);
       const { pos: _p, rot: _r, name: _n, wiring: _w, mesh: _m, color: _c, on: _o, warp: _wp, orient: _or, ...shape } = item as Item & Record<string, unknown>;
-      const sig = JSON.stringify({ ...shape, mesh: item.type === 'surface' ? meshId(item.mesh) : 0 });
+      // O pixel map da parede LED mostra o nome e pode mostrar as portas da cablagem.
+      const led = item.type === 'ledwall' ? [item.name, item.wiring, project.settings.mainsVoltage] : 0;
+      const sig = JSON.stringify({ ...shape, mesh: item.type === 'surface' ? meshId(item.mesh) : 0, led });
       if (h.userData.sig !== sig) {
         for (const c of [...h.children]) { h.remove(c); disposeTree(c); }
         if (item.type === 'surface') this.buildSurface(h, item);
         else if (item.type === 'projector') this.buildProjector(h, item);
-        else this.buildLedWall(h, item);
+        else this.buildLedWall(h, item, project.settings);
         h.userData.sig = sig;
         h.userData.mode = undefined;
       }
@@ -831,28 +834,22 @@ export class Viewport {
     h.userData.model = model;
   }
 
-  private buildLedWall(h: THREE.Group, w: LedWallItem): void {
+  private buildLedWall(h: THREE.Group, w: LedWallItem, settings: Settings): void {
     const panel = this.cat.led(w.panel);
     if (!panel) return;
     const cols = Math.max(1, Math.round(w.cols)), rows = Math.max(1, Math.round(w.rows));
     const pw = panel.panel.w / 1000, ph = panel.panel.h / 1000, pd = panel.panel.d / 1000, H = rows * ph;
-    // Imagem de teste para a parede inteira, com a grelha de painéis.
-    const canvas = document.createElement('canvas');
-    const pxPerPanel = Math.max(8, Math.min(48, Math.floor(1536 / Math.max(cols, rows))));
-    canvas.width = cols * pxPerPanel; canvas.height = Math.round(rows * pxPerPanel * (ph / pw));
-    const ctx = canvas.getContext('2d')!;
-    const g = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+    // O pixel map da parede (o mesmo que se exporta), reduzido; o brilho escurece a imagem.
+    const canvas = renderLedPattern(w, this.cat, settings, { maxSide: 2048 })!.canvas;
     const k = Math.max(0.25, Math.min(1, w.brightnessPct / 100));
-    g.addColorStop(0, `rgb(${20 * k},${70 * k},${190 * k})`);
-    g.addColorStop(0.55, `rgb(${20 * k},${170 * k},${190 * k})`);
-    g.addColorStop(1, `rgb(${150 * k},${220 * k},${170 * k})`);
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.strokeStyle = 'rgba(0,0,0,0.45)';
-    ctx.lineWidth = 1;
-    for (let i = 0; i <= cols; i++) { ctx.beginPath(); ctx.moveTo(i * pxPerPanel + 0.5, 0); ctx.lineTo(i * pxPerPanel + 0.5, canvas.height); ctx.stroke(); }
-    for (let j = 0; j <= rows; j++) { const y = (j * canvas.height) / rows + 0.5; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
+    if (k < 1) {
+      const ctx = canvas.getContext('2d')!;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = `rgba(0,0,0,${1 - k})`;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
     const tex = new THREE.CanvasTexture(canvas);
+    tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
     tex.colorSpace = THREE.SRGBColorSpace;
     const front = new THREE.MeshBasicMaterial({ map: tex });
     const side = new THREE.MeshLambertMaterial({ color: 0x23272e });

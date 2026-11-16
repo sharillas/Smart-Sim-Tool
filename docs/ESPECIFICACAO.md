@@ -225,6 +225,8 @@ Núcleo de cálculo testado · base de dados · protótipo 3D · PDF A3 · shell
 ### Fase 3 — LED a sério
 - **Entregue na v0.2:** cablagem de sinal e de corrente por tile (automática e manual), controladoras NovaStar com validação de capacidade, folha de cablagem no PDF.
 - **Entregue na v0.3:** cablagem desenhada com o rato (porta a porta, como no SmartLCT); controladoras necessárias contadas até à última porta usada.
+- **Pixel map / test pattern LED (fase 1):** imagem à resolução real da parede (`core/ledpattern.ts` + `app/ledPattern.ts`), guardada com a parede (`LedWallItem.pattern`) e mostrada na vista 3D. Padrões: xadrez por painel (2 a 4 cores, 1/2/4 quadrados por painel), barras de cor, degraus de cinzento, rampa contínua e cor sólida (píxeis mortos). Pintura por porta de dados ou circuito, etiquetas «coluna, linha» (a contar de cima, como no media server) ou «P porta·n.º», percurso do cabo, guias (grelha de painéis, contorno, centro, diagonais, círculo central e dos cantos), nome e resolução ao centro e ficha no fundo. Exporta PNG por parede ou ZIP; acima de 16 384 px por lado é reduzido.
+- **A seguir (fase 2):** sinais dinâmicos para testar sync — sweeps horizontal, vertical, radar (rotação a partir do centro) e círculo, por parede ou no canvas inteiro; rotação de hue; relógio e contador de frames; saída em ecrã inteiro num segundo monitor; MP4. Depois: canvas com várias paredes, XML para o Resolume e saída NDI.
 - Editor de painéis: formas livres, e Reto + Flex + Canto na mesma parede.
 - Redundância, portas óticas, comprimentos de cabo, vista de trás no PDF.
 - Mais controladoras (Brompton, Colorlight, restantes NovaStar).
