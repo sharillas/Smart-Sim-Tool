@@ -220,6 +220,7 @@ Núcleo de cálculo testado · base de dados · protótipo 3D · PDF A3 · shell
 - Fórmulas de distância por lente (offset do ponto nodal).
 - Projeção real da imagem na cena (textura/vídeo) e timeline.
 - **Entregue na v0.4:** modo Luz (test pattern de cada projetor projetado na cena, com sombras, warp e blend geométrico), cone e feixe de luz, warp/keystone com keystone automático e resolução útil, test patterns exportáveis com overlap e rampa de blend, importação OBJ (BVH, oclusão, cobertura por amostras), projetor desenhado em 3D e Sony VPL-F / VPL-P com lentes VPLL.
+- **Seguinte:** orientação do conteúdo (retrato ±90° e invertido, automática pelo roll) em test patterns, grelhas, overlaps, blend e medidas; grelha de alinhamento no modo Luz, cotas de overlap (px e m) por par de projetores, régua com snap e medir ponto (píxel de cada projetor), monitor GPU/CPU/RAM/FPS, janela de Definições, recuperação da perda de contexto WebGL e registo de falhas em smartsim.log.
 
 ### Fase 3 — LED a sério
 - **Entregue na v0.2:** cablagem de sinal e de corrente por tile (automática e manual), controladoras NovaStar com validação de capacidade, folha de cablagem no PDF.

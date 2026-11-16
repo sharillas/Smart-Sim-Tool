@@ -9,16 +9,35 @@ import type { Item, LedWallItem, Project, ProjectorItem, SurfaceItem } from '../
 import type { Analysis } from '../core/report';
 import { LuxMap, castRay, imageToRaster, surfacesOf } from '../core/coverage';
 import { ledColumns } from '../core/led';
-import { surfaceLocal } from '../core/surface';
+import { surfaceLocal, surfaceWorld } from '../core/surface';
+import { Measure, Overlap, fmtLen } from '../core/measure';
 import { resolveOptics, worldRay } from '../core/optics';
 import { warpMaps } from '../core/warp';
 import type { MeshData } from '../core/mesh';
 import { buildProjectorModel, ProjectorMesh } from './projectorModel';
-import { renderPattern } from './pattern';
+import { renderAlignGrid, renderPattern } from './pattern';
 
 export type ViewMode = 'persp' | 'plan' | 'front' | 'side';
 export type MapMode = 'cor' | 'lux' | 'luz';
-export type LightContent = 'pattern' | 'white' | 'color';
+export type LightContent = 'pattern' | 'grid' | 'white' | 'color';
+export type MeasureMode = 'off' | 'ruler' | 'point';
+export type Units = 'm' | 'cm' | 'mm';
+export type Quality = 'low' | 'med' | 'high';
+
+export interface MeasureState {
+  list: Measure[];
+  overlaps: Overlap[];
+  /** Mostrar/esconder todas as medidas. */
+  visible: boolean;
+  /** Cotas de overlap (no modo Luz ou com um projetor selecionado). */
+  showOverlaps: boolean;
+  units: Units;
+  /** Só os overlaps deste projetor (null = todos). */
+  focus: string | null;
+}
+
+/** Ponto escolhido na cena (régua e medir ponto). */
+export interface PickPoint { p: Vec3; n: Vec3 | null; itemId: string | null }
 
 export interface LightOptions {
   content: LightContent;
@@ -32,6 +51,13 @@ export interface ViewportEvents {
   onSelect(id: string | null): void;
   /** O gizmo moveu/rodou um elemento. `done` = largou o rato. */
   onTransform(id: string, pos: Vec3, rot: Vec3, done: boolean): void;
+  /** Régua: segundo ponto escolhido. */
+  onMeasure?(a: Vec3, b: Vec3): void;
+  /** Medir ponto: ponto clicado. */
+  onPoint?(pt: PickPoint): void;
+  onDeleteMeasure?(id: string): void;
+  /** A placa gráfica perdeu (true) ou recuperou (false) o contexto WebGL. */
+  onContextLost?(lost: boolean): void;
 }
 
 const BASE: [number, number, number] = [44, 49, 58];
@@ -198,6 +224,25 @@ export class Viewport {
   private projRT = new Map<string, ProjRT>();
   private lightDirty = true;
   private last: { project: Project; analysis: Analysis } | null = null;
+  private patTime = 0;
+  private patTimer = 0;
+  private depthW = DEPTH_W;
+  private depthH = DEPTH_H;
+  private beamGain = 1;
+  private fpsLimit = 0;
+  private lastFrame = 0;
+  private frames: number[] = [];
+  private lost = false;
+
+  // Medidas
+  private measureMode: MeasureMode = 'off';
+  private measureA: THREE.Vector3 | null = null;
+  private measureGroup = new THREE.Group();
+  private preview = new THREE.Group();
+  private mLabels: { el: HTMLDivElement; p: THREE.Vector3 }[] = [];
+  private pvLabel: HTMLDivElement;
+  private pointMark = new THREE.Group();
+  private measures: MeasureState = { list: [], overlaps: [], visible: true, showOverlaps: false, units: 'm', focus: null };
 
   constructor(private host: HTMLElement, private cat: Catalog, private events: ViewportEvents) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -207,9 +252,26 @@ export class Viewport {
     this.labels = document.createElement('div');
     this.labels.className = 'labels';
     host.appendChild(this.labels);
+    this.pvLabel = document.createElement('div');
+    this.pvLabel.className = 'mlabel preview';
+    this.pvLabel.style.display = 'none';
+    this.labels.appendChild(this.pvLabel);
+    // A placa gráfica pode reiniciar (driver, outra aplicação a mudar de GPU…): recupera em vez de ficar preto.
+    const cv = this.renderer.domElement;
+    cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; this.events.onContextLost?.(true); });
+    cv.addEventListener('webglcontextrestored', () => {
+      this.lost = false;
+      this.depthRT = null;
+      this.patTex = null;
+      this.patSig = [];
+      for (const h of this.handles.values()) h.userData.sig = undefined;
+      if (this.last) this.sync(this.last.project, this.last.analysis, this.selected, this.mapMode);
+      this.lightDirty = true;
+      this.events.onContextLost?.(false);
+    });
 
     this.grid = new THREE.GridHelper(80, 80, 0x3a4250, 0x232830);
-    this.scene.add(this.grid, new THREE.AxesHelper(1.5), this.overlay, this.beams);
+    this.scene.add(this.grid, new THREE.AxesHelper(1.5), this.overlay, this.beams, this.measureGroup, this.preview, this.pointMark);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x30343c, 1.6);
     this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xffffff, 1.4);
@@ -248,14 +310,19 @@ export class Viewport {
     this.bindPicking();
     new ResizeObserver(() => this.resize()).observe(host);
     this.resize();
-    const loop = () => {
+    const loop = (t: number) => {
+      requestAnimationFrame(loop);
+      if (this.lost) return;
+      if (this.fpsLimit && t - this.lastFrame < 1000 / this.fpsLimit - 2) return;
+      this.lastFrame = t;
+      this.frames.push(t);
+      while (this.frames.length && this.frames[0] < t - 1000) this.frames.shift();
       this.orbit.update();
       if (this.lightDirty && (this.mapMode === 'luz' || this.hasMesh())) this.updateLight();
       this.renderer.render(this.scene, this.camera);
       this.updateLabels();
-      requestAnimationFrame(loop);
     };
-    loop();
+    requestAnimationFrame(loop);
   }
 
   private hasMesh(): boolean {
@@ -277,8 +344,10 @@ export class Viewport {
       down = { x: e.clientX, y: e.clientY };
       this.gizmoBusy = this.gizmo.dragging || this.gizmo.axis !== null;
     });
+    dom.addEventListener('pointermove', (e) => { if (this.measureMode === 'ruler' && this.measureA) this.rulerPreview(e); });
     dom.addEventListener('pointerup', (e) => {
       if (!down || this.gizmoBusy || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return;
+      if (this.measureMode !== 'off') return this.measureClick(e);
       const rect = dom.getBoundingClientRect();
       const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
       const ray = new THREE.Raycaster();
@@ -316,6 +385,206 @@ export class Viewport {
   setLight(opt: Partial<LightOptions>): void {
     this.light = { ...this.light, ...opt };
     this.lightDirty = true;
+  }
+
+  // ── Definições de desempenho ────────────────────────────────────────────
+  setQuality(q: Quality): void {
+    const dpr = window.devicePixelRatio || 1;
+    this.renderer.setPixelRatio(q === 'low' ? Math.min(1, dpr) * 0.75 : q === 'med' ? Math.min(1.5, dpr) : Math.min(2, dpr));
+    this.resize();
+  }
+  setFpsLimit(fps: number): void { this.fpsLimit = fps > 0 ? fps : 0; }
+  setBeamGain(k: number): void {
+    this.beamGain = Math.max(0, k);
+    if (this.last) this.rebuildOverlay(this.last.project, this.last.analysis);
+  }
+  /** Resolução de cada bloco do mapa de sombras (largura; a altura é 5/8). */
+  setShadowRes(w: number): void {
+    this.depthW = Math.max(256, Math.min(4096, Math.round(w)));
+    this.depthH = Math.round((this.depthW * 5) / 8);
+    this.depthRT?.dispose();
+    this.depthRT = null;
+    this.lightDirty = true;
+  }
+  fps(): number { return this.frames.length; }
+  gpuName(): string {
+    const gl = this.renderer.getContext();
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    return String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+  }
+  maxProjectors(): number { return MAXP; }
+
+  // ── Régua e medir ponto ─────────────────────────────────────────────────
+  setMeasureMode(m: MeasureMode): void {
+    this.measureMode = m;
+    this.measureA = null;
+    this.clearPreview();
+    this.renderer.domElement.style.cursor = m === 'off' ? '' : 'crosshair';
+    if (m !== 'point') this.setPointMark(null);
+  }
+  /** Cancela o primeiro ponto da régua. Devolve true se havia um. */
+  cancelRuler(): boolean {
+    const had = !!this.measureA;
+    this.measureA = null;
+    this.clearPreview();
+    return had;
+  }
+
+  private clearPreview(): void {
+    for (const c of [...this.preview.children]) { this.preview.remove(c); disposeTree(c); }
+    this.pvLabel.style.display = 'none';
+  }
+
+  private ndc(e: PointerEvent): THREE.Vector2 {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    return new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+  }
+
+  /** Pontos a que a régua «cola»: lentes, cantos das telas e pontas das medidas. */
+  private snapPoints(): THREE.Vector3[] {
+    const out: THREE.Vector3[] = [];
+    for (const it of this.last?.project.items ?? []) {
+      if (it.type === 'projector') out.push(new THREE.Vector3(...it.pos));
+      else if (it.type === 'surface' && it.shape === 'plane')
+        for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1], [0.5, 0.5]]) out.push(new THREE.Vector3(...surfaceWorld(it, u, v).p));
+    }
+    for (const m of this.measures.list) out.push(new THREE.Vector3(...m.a), new THREE.Vector3(...m.b));
+    return out;
+  }
+
+  private pick(e: PointerEvent): PickPoint | null {
+    const ndc = this.ndc(e);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.camera);
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const A = this.measureA;
+    if (A && (e.shiftKey || e.ctrlKey)) {
+      // Shift = na horizontal (mesma altura); Ctrl = na vertical (mesmo X e Z).
+      if (e.shiftKey) {
+        const p = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -A.y), new THREE.Vector3());
+        return p ? { p: [p.x, p.y, p.z], n: null, itemId: null } : null;
+      }
+      const P = new THREE.Vector3();
+      ray.ray.distanceSqToSegment(new THREE.Vector3(A.x, -1000, A.z), new THREE.Vector3(A.x, 1000, A.z), undefined, P);
+      return { p: [P.x, P.y, P.z], n: null, itemId: null };
+    }
+    let best: THREE.Vector3 | null = null, bd = 14;
+    for (const s of this.snapPoints()) {
+      const q = s.clone().project(this.camera);
+      if (q.z < -1 || q.z > 1) continue;
+      const d = Math.hypot(((q.x - ndc.x) / 2) * rect.width, ((q.y - ndc.y) / 2) * rect.height);
+      if (d < bd) { bd = d; best = s; }
+    }
+    if (best && this.measureMode === 'ruler') return { p: [best.x, best.y, best.z], n: null, itemId: null };
+    const hit = ray.intersectObjects([...this.handles.values()], true).find((h) => (h.object as THREE.Mesh).isMesh);
+    if (hit) {
+      let o: THREE.Object3D | null = hit.object;
+      while (o && !o.userData.id) o = o.parent;
+      const n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : null;
+      if (n && n.dot(ray.ray.direction) > 0) n.negate();
+      return { p: [hit.point.x, hit.point.y, hit.point.z], n: n ? [n.x, n.y, n.z] : null, itemId: o?.userData.id ?? null };
+    }
+    const floor = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+    return floor ? { p: [floor.x, 0, floor.z], n: [0, 1, 0], itemId: null } : null;
+  }
+
+  private measureClick(e: PointerEvent): void {
+    const pt = this.pick(e);
+    if (!pt) return;
+    if (this.measureMode === 'point') { this.setPointMark(pt.p); this.events.onPoint?.(pt); return; }
+    const p = new THREE.Vector3(...pt.p);
+    if (!this.measureA) { this.measureA = p; this.rulerPreview(e); return; }
+    const a = this.measureA;
+    this.measureA = null;
+    this.clearPreview();
+    if (a.distanceTo(p) > 1e-4) this.events.onMeasure?.([a.x, a.y, a.z], pt.p);
+  }
+
+  private rulerPreview(e: PointerEvent): void {
+    const a = this.measureA;
+    const pt = a && this.pick(e);
+    for (const c of [...this.preview.children]) { this.preview.remove(c); disposeTree(c); }
+    if (!a || !pt) return;
+    const b = new THREE.Vector3(...pt.p);
+    this.preview.add(this.segment(a, b, 0xffffff, 0.9), this.dot(a, 0xffffff), this.dot(b, 0xffffff));
+    this.pvLabel.textContent = this.lenText(a, b);
+    this.pvLabel.style.display = '';
+    this.pvLabel.dataset.x = String((a.x + b.x) / 2);
+    this.pvLabel.dataset.y = String((a.y + b.y) / 2);
+    this.pvLabel.dataset.z = String((a.z + b.z) / 2);
+  }
+
+  private lenText(a: THREE.Vector3, b: THREE.Vector3): string {
+    const u = this.measures.units, d = a.distanceTo(b);
+    const dx = Math.abs(b.x - a.x), dy = Math.abs(b.y - a.y), dz = Math.abs(b.z - a.z);
+    const parts = [dx, dy, dz].map((x, i) => (x > 0.005 ? `${'XYZ'[i]} ${fmtLen(x, u)}` : '')).filter(Boolean);
+    return parts.length > 1 ? `${fmtLen(d, u)}  (${parts.join(' · ')})` : fmtLen(d, u);
+  }
+
+  private segment(a: THREE.Vector3, b: THREE.Vector3, color: number, opacity = 1): THREE.Line {
+    const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, b]), new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthTest: false }));
+    l.renderOrder = 20;
+    return l;
+  }
+  private dot(p: THREE.Vector3, color: number): THREE.Mesh {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), new THREE.MeshBasicMaterial({ color, depthTest: false }));
+    m.position.copy(p);
+    m.renderOrder = 21;
+    return m;
+  }
+
+  setPointMark(p: Vec3 | null): void {
+    for (const c of [...this.pointMark.children]) { this.pointMark.remove(c); disposeTree(c); }
+    if (!p) return;
+    const c = new THREE.Vector3(...p), k = 0.35;
+    for (const d of [new THREE.Vector3(k, 0, 0), new THREE.Vector3(0, k, 0), new THREE.Vector3(0, 0, k)])
+      this.pointMark.add(this.segment(c.clone().sub(d), c.clone().add(d), 0x5af0d0));
+    this.pointMark.add(this.dot(c, 0x5af0d0));
+  }
+
+  /** Medidas da régua e cotas de overlap. `focus` = só os overlaps deste projetor. */
+  setMeasures(opt: Partial<MeasureState>): void {
+    this.measures = { ...this.measures, ...opt };
+    for (const c of [...this.measureGroup.children]) { this.measureGroup.remove(c); disposeTree(c); }
+    for (const l of this.mLabels) l.el.remove();
+    this.mLabels = [];
+    const { list, overlaps, visible, focus, showOverlaps } = this.measures;
+    this.measureGroup.visible = visible;
+    if (!visible) return;
+    const label = (p: THREE.Vector3, cls: string) => {
+      const el = document.createElement('div');
+      el.className = `mlabel ${cls}`;
+      this.labels.appendChild(el);
+      this.mLabels.push({ el, p });
+      return el;
+    };
+    for (const m of list) {
+      const a = new THREE.Vector3(...m.a), b = new THREE.Vector3(...m.b);
+      this.measureGroup.add(this.segment(a, b, 0xffd23d), this.dot(a, 0xffd23d), this.dot(b, 0xffd23d));
+      const el = label(a.clone().add(b).multiplyScalar(0.5), 'ruler');
+      el.append(document.createTextNode(this.lenText(a, b)));
+      const x = document.createElement('button');
+      x.textContent = '×';
+      x.title = 'Apagar medida';
+      x.onclick = () => this.events.onDeleteMeasure?.(m.id);
+      el.append(x);
+    }
+    if (!showOverlaps) return;
+    for (const o of overlaps) {
+      if (focus && o.a !== focus && o.b !== focus) continue;
+      const k = o.dir === 'H' ? 0 : 1, span = o.dir === 'H' ? o.spanH : o.spanV;
+      const pxa = o.pxA[k], pxb = o.pxB[k];
+      let mid = new THREE.Vector3(...o.center);
+      if (span) {
+        const a = new THREE.Vector3(...span[0]), b = new THREE.Vector3(...span[1]);
+        this.measureGroup.add(this.segment(a, b, 0xff8a3d), this.dot(a, 0xff8a3d), this.dot(b, 0xff8a3d));
+        mid = a.clone().add(b).multiplyScalar(0.5);
+      }
+      const el = label(mid, 'overlap');
+      const t = document.createElement('b');
+      t.textContent = `${o.aName} ↔ ${o.bName}`;
+      el.append(t, document.createElement('br'), document.createTextNode(`${pxa === pxb ? pxa : `${pxa} / ${pxb}`} px · ${fmtLen(o.m[k], this.measures.units)}`));
+    }
   }
 
   private bounds(): THREE.Box3 {
@@ -397,7 +666,7 @@ export class Viewport {
       }
       h.position.set(item.pos[0], item.pos[1], item.pos[2]);
       h.rotation.set(item.rot[1] * DEG, item.rot[0] * DEG, item.rot[2] * DEG);
-      const { pos: _p, rot: _r, name: _n, wiring: _w, mesh: _m, color: _c, on: _o, warp: _wp, ...shape } = item as Item & Record<string, unknown>;
+      const { pos: _p, rot: _r, name: _n, wiring: _w, mesh: _m, color: _c, on: _o, warp: _wp, orient: _or, ...shape } = item as Item & Record<string, unknown>;
       const sig = JSON.stringify({ ...shape, mesh: item.type === 'surface' ? meshId(item.mesh) : 0 });
       if (h.userData.sig !== sig) {
         for (const c of [...h.children]) { h.remove(c); disposeTree(c); }
@@ -638,7 +907,7 @@ export class Viewport {
       for (let k = 0; k < ring.length; k++) outline.push(ring[k], ring[(k + 1) % ring.length]);
       this.overlay.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(outline), new THREE.LineBasicMaterial({ color: item.color, transparent: real, opacity: real ? 0.5 : 1 })));
 
-      if (this.showBeam) {
+      if (this.showBeam && this.beamGain > 0) {
         const pos: number[] = [], t: number[] = [];
         for (let k = 0; k < ring.length; k++) {
           const a = ring[k], b = ring[(k + 1) % ring.length];
@@ -648,7 +917,7 @@ export class Viewport {
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
         geo.setAttribute('t', new THREE.Float32BufferAttribute(t, 1));
-        const k = Math.min(3, Math.max(0.3, o.lumens / 20000)) * (real ? 1 : 0.6);
+        const k = Math.min(3, Math.max(0.3, o.lumens / 20000)) * (real ? 1 : 0.6) * this.beamGain;
         const mat = new THREE.ShaderMaterial({
           transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
           uniforms: { uC: { value: new THREE.Color(real ? '#fff6ea' : item.color) }, uK: { value: k }, uO: { value: lens.clone() } },
@@ -677,9 +946,10 @@ export class Viewport {
     const U = this.lightMat.uniforms;
     const n = Math.max(1, projs.length);
     const cols = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / cols);
+    const DW = this.depthW, DH = this.depthH;
     if (!this.depthRT || this.atlas[0] !== cols || this.atlas[1] !== rows) {
       this.depthRT?.dispose();
-      this.depthRT = new THREE.WebGLRenderTarget(cols * DEPTH_W, rows * DEPTH_H, { type: THREE.HalfFloatType, depthBuffer: true });
+      this.depthRT = new THREE.WebGLRenderTarget(cols * DW, rows * DH, { type: THREE.HalfFloatType, depthBuffer: true });
       this.depthRT.texture.minFilter = this.depthRT.texture.magFilter = THREE.NearestFilter;
       this.depthRT.texture.generateMipmaps = false;
       this.atlas = [cols, rows];
@@ -709,7 +979,7 @@ export class Viewport {
       }
       DEPTH_MAT.uniforms.uEye.value.copy(cam.position);
       const rt = this.depthRT!;
-      rt.viewport.set((i % cols) * DEPTH_W, Math.floor(i / cols) * DEPTH_H, DEPTH_W, DEPTH_H);
+      rt.viewport.set((i % cols) * DW, Math.floor(i / cols) * DH, DW, DH);
       rt.scissor.copy(rt.viewport);
       rt.scissorTest = true;
       this.renderer.setRenderTarget(rt);
@@ -733,7 +1003,7 @@ export class Viewport {
     U.uDepth.value = this.depthRT.texture;
     (U.uAtlas.value as THREE.Vector2).set(cols, rows);
     U.uPat.value = this.patTex;
-    U.uContent.value = { pattern: 0, white: 1, color: 2 }[this.light.content];
+    U.uContent.value = { pattern: 0, grid: 0, white: 1, color: 2 }[this.light.content];
     U.uBlend.value = this.light.blend ? 1 : 0;
     // Exposição automática: o branco corresponde à iluminância média das superfícies iluminadas.
     const avg = this.last.analysis.surfaces.map((s) => s.map.luxAvg).filter((x) => x > 0);
@@ -743,8 +1013,22 @@ export class Viewport {
 
   private updatePatterns(project: Project, projs: ProjectorItem[]): void {
     const n = Math.max(1, projs.length);
-    const sigs = projs.map((p) => JSON.stringify([p.name, p.color, p.model, p.lens, p.zoom, p.shiftH, p.shiftV, p.warp, project.meta.name]));
+    const content = this.light.content;
+    if (this.patTex && this.patTex.image.depth === n && (content === 'white' || content === 'color')) return;
+    // A zona de overlap desenhada no conteúdo depende de toda a cena: muda quando qualquer projetor ou superfície muda.
+    const scene = JSON.stringify(project.items.map((i) => i.type === 'projector'
+      ? [i.pos, i.rot, i.model, i.lens, i.zoom, i.shiftH, i.shiftV, i.warp, i.on, i.orient]
+      : i.type === 'surface' ? [i.pos, i.rot, i.shape, i.width, i.height, i.radius, i.arcDeg, i.scale, i.twoSided, meshId(i.mesh)] : 0));
+    const sigs = projs.map((p) => JSON.stringify([content, p.name, p.color, project.meta.name, scene]));
     if (this.patTex && this.patTex.image.depth === n && sigs.every((s, i) => s === this.patSig[i])) return;
+    // Enquanto se arrasta, o overlap do conteúdo só é redesenhado de 0,4 em 0,4 s.
+    const now = performance.now();
+    if (this.patTex && this.patTex.image.depth === n && now - this.patTime < 400) {
+      clearTimeout(this.patTimer);
+      this.patTimer = window.setTimeout(() => { this.lightDirty = true; }, 420 - (now - this.patTime));
+      return;
+    }
+    this.patTime = now;
     const layer = PAT_W * PAT_H * 4;
     let data: Uint8Array<ArrayBuffer>;
     if (!this.patTex || this.patTex.image.depth !== n) {
@@ -762,7 +1046,8 @@ export class Viewport {
     const g = c.getContext('2d', { willReadFrequently: true })!;
     projs.forEach((p, i) => {
       if (this.patSig[i] === sigs[i]) return;
-      const pat = renderPattern(p, project, this.cat, { width: 1600 });
+      const po = { width: 1600, overlap: true, gridRes: [64, 40] as [number, number] };
+      const pat = content === 'grid' ? renderAlignGrid(p, project, this.cat, po) : renderPattern(p, project, this.cat, po);
       g.drawImage(pat, 0, 0, PAT_W, PAT_H);
       const img = g.getImageData(0, 0, PAT_W, PAT_H).data;
       // As texturas de dados não viram na vertical: a linha 0 tem de ser a de baixo.
@@ -774,6 +1059,17 @@ export class Viewport {
 
   private updateLabels(): void {
     const w = this.host.clientWidth, h = this.host.clientHeight, v = new THREE.Vector3();
+    const place = (el: HTMLDivElement, p: THREE.Vector3) => {
+      v.copy(p).project(this.camera);
+      const visible = v.z > -1 && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
+      el.style.display = visible ? '' : 'none';
+      if (visible) el.style.transform = `translate(-50%, -50%) translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px)`;
+    };
+    if (this.measures.visible) for (const l of this.mLabels) place(l.el, l.p);
+    if (this.measureA && this.pvLabel.dataset.x) {
+      const d = this.pvLabel.dataset;
+      place(this.pvLabel, new THREE.Vector3(+d.x!, +d.y!, +d.z!));
+    }
     for (const [id, el] of this.labelEls) {
       const o = this.handles.get(id);
       if (!o) continue;

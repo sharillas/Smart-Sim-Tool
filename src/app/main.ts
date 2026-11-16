@@ -4,17 +4,20 @@ import { Catalog, EquipmentDb } from '../core/db';
 import type { Vec3 } from '../core/math';
 import {
   Item, LedWallItem, Project, ProjectorItem, SurfaceItem, SurfaceShape,
-  demoProject, emptyProject, newLedWall, newProjector, newSurface, parseProject,
+  demoProject, emptyProject, newId, newLedWall, newProjector, newSurface, parseProject,
 } from '../core/model';
+import { Overlap, fmtLen, overlaps, pointInfo } from '../core/measure';
 import { Analysis, analyzeProject } from '../core/report';
 import { aimRotation, autoKeystone, autoLens } from '../core/coverage';
 import { defaultWarp, warpOf } from '../core/warp';
 import { meshBounds, parseObj } from '../core/mesh';
 import { zip } from '../core/zip';
-import { canvasPng, patternFileName, renderPattern } from './pattern';
+import { canvasPng, patternFileName, renderAlignGrid, renderPattern } from './pattern';
+import { ORIENT_LABELS, Orient, contentRes, contentTurn, swapIf } from '../core/orient';
 import { surfaceWorld } from '../core/surface';
 import { buildPdf } from '../pdf/sheet';
-import { LightContent, MapMode, RAMP_CSS, ViewMode, Viewport } from './viewport';
+import { LightContent, MapMode, MeasureMode, PickPoint, RAMP_CSS, ViewMode, Viewport } from './viewport';
+import { SystemPanel, host } from './system';
 import { generateDiagram, pruneDiagram } from '../core/diagram';
 import { embedLibrary } from '../core/library';
 import { AppCtx, big, h, labelled, n } from './dom';
@@ -56,6 +59,17 @@ function toast(msg: string, bad = false): void {
 
 const view = new Viewport($('viewport'), cat, {
   onSelect: (id) => select(id),
+  onMeasure: (a, b) => {
+    commit();
+    (project.measures ??= []).push({ id: newId('m'), a: a.map((v) => Math.round(v * 1000) / 1000) as Vec3, b: b.map((v) => Math.round(v * 1000) / 1000) as Vec3 });
+    update(false);
+  },
+  onDeleteMeasure: (id) => { commit(); project.measures = (project.measures ?? []).filter((m) => m.id !== id); update(true); },
+  onPoint: (pt) => showPoint(pt),
+  onContextLost: (lost) => {
+    $('glLost').hidden = !lost;
+    host?.log(lost ? 'webglcontextlost' : 'webglcontextrestored');
+  },
   onTransform: (id, pos, rot, done) => {
     const item = project.items.find((i) => i.id === id);
     if (!item || (done && !dragging)) return;
@@ -92,12 +106,75 @@ const wiringTab = createWiringTab($('wiring'), ctx);
 const diagramTab = createDiagramTab($('diagram'), ctx);
 let tab: 'scene' | 'wiring' | 'diagram' = 'scene';
 
+// ── Medidas: régua, medir ponto e overlaps ────────────────────────────────
+let measureMode: MeasureMode = 'off';
+let measuresVisible = true;
+let ovl: Overlap[] = [];
+let ovlTime = 0, ovlTimer = 0;
+const sys = new SystemPanel($('sys'), view, cat);
+
+/** Os overlaps só se calculam quando se veem: no modo Luz ou com um projetor selecionado. */
+function overlapsWanted(): boolean {
+  const it = project.items.find((i) => i.id === selected);
+  return measuresVisible && (mapMode === 'luz' || it?.type === 'projector');
+}
+
+function refreshMeasures(): void {
+  const it = project.items.find((i) => i.id === selected);
+  const wanted = overlapsWanted();
+  if (wanted) {
+    // A arrastar, recalcula no máximo 5 vezes por segundo (e mais uma no fim).
+    const now = performance.now();
+    if (!dragging || now - ovlTime > 200) {
+      ovl = overlaps(project, cat, dragging ? 48 : 80, dragging ? 30 : 50);
+      ovlTime = now;
+    } else {
+      clearTimeout(ovlTimer);
+      ovlTimer = window.setTimeout(() => { ovlTime = 0; refreshMeasures(); renderResults(); }, 220);
+    }
+  }
+  view.setMeasures({
+    list: project.measures ?? [], overlaps: wanted ? ovl : [], visible: measuresVisible, showOverlaps: wanted,
+    units: sys.settings.units, focus: it?.type === 'projector' && mapMode !== 'luz' ? it.id : null,
+  });
+}
+
+function setMeasureMode(m: MeasureMode): void {
+  measureMode = measureMode === m ? 'off' : m;
+  view.setMeasureMode(measureMode);
+  $('tRuler').classList.toggle('on', measureMode === 'ruler');
+  $('tPoint').classList.toggle('on', measureMode === 'point');
+  if (measureMode !== 'point') $('pointInfo').hidden = true;
+  if (measureMode === 'ruler') toast('Régua: clica em dois pontos. Cola às lentes, cantos das telas e pontas das medidas. Shift = na horizontal, Ctrl = na vertical, Esc = cancelar.');
+  if (measureMode === 'point') toast('Medir ponto: clica numa superfície para ver os píxeis de cada projetor, a distância e a luz.');
+}
+
+function showPoint(pt: PickPoint): void {
+  const it = project.items.find((i) => i.id === pt.itemId);
+  const info = pointInfo(project, cat, pt.p, pt.n, it?.type === 'surface' ? it.id : null);
+  const u = sys.settings.units;
+  const box = $('pointInfo');
+  box.hidden = false;
+  box.replaceChildren(
+    h('div', { class: 'phead' }, h('b', {}, 'Ponto'), h('button', { class: 'mini', title: 'Fechar', onclick: () => { box.hidden = true; view.setPointMark(null); } }, '×')),
+    kv([
+      ['X · Y · Z', pt.p.map((v) => fmtLen(v, u)).join(' · ')],
+      ['Superfície', info.surface ?? (it ? it.name : 'chão')],
+      ...(info.surface ? [['Iluminância', `${big(info.lux)} lux`], ['Luminância', `${big(info.nits)} nits`]] as [string, string][] : []),
+    ]),
+    ...info.projectors.map((p) => h('div', { class: 'pproj' },
+      h('b', {}, p.name), ` píxel ${p.px[0]}, ${p.px[1]} · ${fmtLen(p.distance, u)} · ${big(p.lux)} lux · ${n(p.incidenceDeg, 0)}°`)),
+  );
+  if (info.surface && !info.projectors.length) box.append(h('p', { class: 'note' }, 'Nenhum projetor ilumina este ponto.'));
+}
+
 /** Recalcula e redesenha. `rebuildForm` = reconstruir o formulário (seleção ou estrutura mudou). */
 function update(rebuildForm: boolean): void {
   embedLibrary(project, cat);
   pruneDiagram(project, cat);
   analysis = analyzeProject(project, cat);
   view.sync(project, analysis, selected, mapMode);
+  refreshMeasures();
   renderTree();
   if (rebuildForm) renderForm();
   else refreshers.forEach((f) => f());
@@ -149,7 +226,11 @@ function addItem(kind: 'projector' | 'ledwall' | SurfaceShape): void {
   commit();
   const count = (t: Item['type']) => project.items.filter((i) => i.type === t).length + 1;
   let item: Item;
-  if (kind === 'projector') item = newProjector(count('projector'), 'pt-rq25k', 'ET-D75LE20');
+  if (kind === 'projector') {
+    const m = cat.projector(sys.settings.defProjector) ?? cat.projector('pt-rq25k')!;
+    const lenses = cat.lensesFor(m);
+    item = newProjector(count('projector'), m.id, (m.id === 'pt-rq25k' ? 'ET-D75LE20' : lenses[Math.floor(lenses.length / 2)]?.id) ?? '');
+  }
   else if (kind === 'ledwall') item = newLedWall(count('ledwall'), cat.db.led[0].id);
   else item = newSurface(kind, count('surface'));
   project.items.push(item);
@@ -282,6 +363,21 @@ function projectorForm(box: HTMLElement, p: ProjectorItem): void {
         toast(c.exact ? `Lente ${c.model}, TR ${n(c.tr)}:1 — enche a largura.` : `Nenhuma lente dá o TR necessário; a mais próxima é ${c.model} (${n(c.tr)}:1).`, !c.exact);
       } }, 'Auto-lente')));
   }
+  const turnName = ['paisagem', 'retrato (+90°)', 'invertida', 'retrato (−90°)'];
+  const orientHint = h('small', {});
+  const showOrient = () => {
+    const t = contentTurn(p), cr = contentRes(model.res, t);
+    orientHint.textContent = `Conteúdo ${cr[0]}×${cr[1]}, ${turnName[t]}. Test patterns, grelhas, overlaps e blend seguem esta orientação.`;
+  };
+  refreshers.push(showOrient);
+  showOrient();
+  box.append(h('label', { class: 'field' }, h('span', {}, 'Orientação do conteúdo'),
+    selectInput(ORIENT_LABELS.map(([v, t]) => ({ value: String(v), label: t })), () => String(p.orient ?? 'auto'),
+      (v) => { p.orient = (v === 'auto' ? 'auto' : +v) as Orient; }), orientHint));
+  box.append(h('div', { class: 'actions wrap' },
+    h('button', { title: 'Roll a +90° (projetor deitado de lado) e conteúdo em retrato', onclick: () => { commit(); p.rot[2] = 90; p.orient = 'auto'; update(true); } }, 'Retrato +90°'),
+    h('button', { title: 'Roll a −90°', onclick: () => { commit(); p.rot[2] = -90; p.orient = 'auto'; update(true); } }, 'Retrato −90°'),
+    h('button', { title: 'Roll a 0° (paisagem)', onclick: () => { commit(); p.rot[2] = 0; p.orient = 'auto'; update(true); } }, 'Paisagem')));
   const color = h('input', { type: 'color', value: p.color });
   color.addEventListener('input', () => { p.color = color.value; update(false); });
   box.append(h('div', { class: 'inline' }, field('Cor', color), checkbox('Ligado', () => p.on, (v) => { p.on = v; })));
@@ -405,6 +501,16 @@ function renderProjectForm(box: HTMLElement): void {
       field('Luz ambiente (lux)', numInput(() => project.settings.ambientLux, (v) => { project.settings.ambientLux = Math.max(0, v); }, 1))));
   if (project.items.some((i) => i.type === 'projector'))
     box.append(h('div', { class: 'actions' }, h('button', { onclick: () => openPatterns(null) }, 'Test patterns de todos os projetores…')));
+  const ms = project.measures ?? [];
+  box.append(h('h3', { class: 'sub' }, `Medidas da régua (${ms.length})`));
+  if (!ms.length) box.append(h('p', { class: 'note' }, 'Usa a Régua (R) na barra de cima para medir entre dois pontos.'));
+  ms.forEach((m, i) => {
+    const d = Math.hypot(m.b[0] - m.a[0], m.b[1] - m.a[1], m.b[2] - m.a[2]);
+    box.append(h('div', { class: 'mrow' }, h('span', {}, `${i + 1}.`), h('b', {}, fmtLen(d, sys.settings.units)),
+      h('small', {}, `ΔX ${fmtLen(Math.abs(m.b[0] - m.a[0]), sys.settings.units)} · ΔY ${fmtLen(Math.abs(m.b[1] - m.a[1]), sys.settings.units)} · ΔZ ${fmtLen(Math.abs(m.b[2] - m.a[2]), sys.settings.units)}`),
+      h('button', { class: 'mini', title: 'Apagar', onclick: () => { commit(); project.measures = ms.filter((x) => x.id !== m.id); update(true); } }, '×')));
+  });
+  if (ms.length) box.append(h('div', { class: 'actions' }, h('button', { onclick: () => { commit(); project.measures = []; update(true); } }, 'Apagar todas')));
 }
 
 // ── Modelos 3D (OBJ) ──────────────────────────────────────────────────────
@@ -438,7 +544,9 @@ function importObj(file: File): void {
 }
 
 // ── Test patterns ─────────────────────────────────────────────────────────
-const patternOpts = { overlap: true, blend: false };
+const patternOpts = { overlap: true, blend: false, upright: false, grid: false };
+const patternOf = (p: ProjectorItem, o: Partial<typeof patternOpts> & { width?: number }) =>
+  (o.grid ? renderAlignGrid : renderPattern)(p, project, cat, o);
 
 function openPatterns(id: string | null): void {
   const list = project.items.filter((i): i is ProjectorItem => i.type === 'projector');
@@ -453,10 +561,11 @@ function openPatterns(id: string | null): void {
   const img = h('img', { class: 'pattern', alt: 'Test pattern' });
   const info = h('small', { class: 'note' });
   const draw = () => {
-    const c = renderPattern(cur, project, cat, { width: 960, ...patternOpts });
+    const c = patternOf(cur, { width: 960, ...patternOpts });
     img.src = c.toDataURL('image/png');
     const pm = cat.projector(cur.model);
-    info.textContent = `Exporta à resolução nativa ${pm ? `${pm.res[0]}×${pm.res[1]}` : ''}. Desenhado no espaço da imagem: o warp é feito pelo projetor.`;
+    const t = contentTurn(cur), r = pm ? (patternOpts.upright ? contentRes(pm.res, t) : pm.res) : null;
+    info.textContent = `Exporta ${r ? `${r[0]}×${r[1]}` : ''}${t % 2 ? (patternOpts.upright ? ' (retrato, direito — o media server roda a saída)' : ' (raster nativo, com o conteúdo já rodado para o projetor em retrato)') : ''}. O warp é feito pelo projetor.`;
   };
   const chk = (label: string, key: keyof typeof patternOpts) => {
     const el = h('input', { type: 'checkbox' });
@@ -469,19 +578,20 @@ function openPatterns(id: string | null): void {
   sel.addEventListener('change', () => { cur = list.find((p) => p.id === sel.value)!; draw(); });
 
   const saveOne = async () => {
-    const png = await canvasPng(renderPattern(cur, project, cat, patternOpts));
+    const png = await canvasPng(patternOf(cur, patternOpts));
     download(patternFileName(cur), png as unknown as BlobPart, 'image/png');
   };
   const saveAll = async () => {
     const files = [];
-    for (const p of list) files.push({ name: patternFileName(p), data: await canvasPng(renderPattern(p, project, cat, patternOpts)) });
+    for (const p of list) files.push({ name: patternFileName(p), data: await canvasPng(patternOf(p, patternOpts)) });
     download(`${fileName()}_testpatterns.zip`, zip(files) as unknown as BlobPart, 'application/zip');
     if (!inFrame) toast(`${files.length} test patterns exportados.`);
   };
   back.append(h('div', { class: 'modal wide' },
     h('h2', {}, 'Test patterns'),
     h('div', { class: 'body' },
-      h('div', { class: 'grid2' }, labelled('Projetor', sel), h('div', {}, chk('Zonas de overlap (laranja)', 'overlap'), chk('Rampa de blend nas zonas partilhadas', 'blend'))),
+      h('div', { class: 'grid2' }, labelled('Projetor', sel), h('div', {}, chk('Grelha de alinhamento (em vez do test pattern)', 'grid'), chk('Zonas de overlap (laranja)', 'overlap'), chk('Rampa de blend nas zonas partilhadas', 'blend'),
+        chk('Projetores em retrato: exportar direito (sem rodar para o raster)', 'upright'))),
       img, info),
     h('div', { class: 'foot' },
       h('button', { class: 'primary', onclick: () => void saveOne() }, 'Guardar PNG'),
@@ -517,11 +627,22 @@ function renderResults(): void {
       ['Pixel na superfície', r.pixelMm ? `${n(r.pixelMm.avg)} mm (${n(r.pixelMm.min)}–${n(r.pixelMm.max)})` : '—'],
       ['Incidência no centro', r.incidenceDeg !== null ? `${n(r.incidenceDeg, 1)}°` : '—'],
       ['Raster útil', `${n(r.hitFraction * 100, 0)} %`],
-      ['Resolução útil', r.warp.on ? `${r.warp.w} × ${r.warp.h} (warp, ${n(r.warp.used * 100, 0)} %)` : `${r.res[0]} × ${r.res[1]}`],
+      ['Conteúdo', `${r.contentRes[0]} × ${r.contentRes[1]}${r.turn === 0 ? '' : r.turn === 2 ? ' (invertido)' : ' (retrato)'}`],
+      ['Resolução útil', r.warp.on ? `${swapIf([r.warp.w, r.warp.h], r.turn).join(' × ')} (warp, ${n(r.warp.used * 100, 0)} %)` : `${r.contentRes[0]} × ${r.contentRes[1]}`],
       ['Fluxo', `${big(r.lumens)} lm`],
       ['Consumo', r.powerW ? `${big(r.powerW)} W · ${n(r.currentA, 1)} A` : 'sem dados'],
       ['Peso', `${n(r.weightKg, 1)} kg`],
     ]));
+    const mine = ovl.filter((o) => o.a === item.id || o.b === item.id);
+    if (overlapsWanted()) {
+      box.append(h('h3', { class: 'sub' }, 'Overlap com outros projetores'));
+      if (!mine.length) box.append(h('p', { class: 'note' }, 'Sem zonas partilhadas.'));
+      for (const o of mine) {
+        const me = o.a === item.id, other = me ? o.bName : o.aName, px = me ? o.pxA : o.pxB, u = sys.settings.units;
+        box.append(kv([[`↔ ${other}`, `${px[0]} × ${px[1]} px`], ['na superfície', `${fmtLen(o.m[0], u)} × ${fmtLen(o.m[1], u)}`],
+          ['blend', o.dir === 'H' ? `lateral, ${px[0]} px` : `vertical, ${px[1]} px`]]));
+      }
+    }
   } else if (item?.type === 'ledwall') {
     const r = analysis.ledWalls.find((x) => x.id === item.id)!;
     warnings.push(...r.warnings);
@@ -635,7 +756,12 @@ function segmented(id: string, onPick: (v: string) => void): void {
   });
 }
 
-$('new').onclick = () => replaceProject(emptyProject());
+$('new').onclick = () => {
+  const p = emptyProject();
+  p.settings.ambientLux = sys.settings.defAmbientLux;
+  p.settings.mainsVoltage = sys.settings.defMainsV;
+  replaceProject(p);
+};
 $('demo').onclick = () => replaceProject(demo());
 $('open').onclick = () => $('file').click();
 $<HTMLInputElement>('file').onchange = (e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) openFile(f); (e.target as HTMLInputElement).value = ''; };
@@ -657,6 +783,15 @@ $('cone').addEventListener('click', (e) => {
   b.classList.toggle('on', cone[k]);
   view.setCone(cone.frustum, cone.beam);
 });
+$('tRuler').onclick = () => setMeasureMode('ruler');
+$('tPoint').onclick = () => setMeasureMode('point');
+$('tMeasVis').onclick = () => {
+  measuresVisible = !measuresVisible;
+  $('tMeasVis').classList.toggle('on', measuresVisible);
+  refreshMeasures();
+  renderResults();
+};
+$('settings').onclick = () => void sys.open();
 $<HTMLSelectElement>('lightContent').onchange = (e) => view.setLight({ content: (e.target as HTMLSelectElement).value as LightContent });
 $<HTMLInputElement>('lightExposure').oninput = (e) => view.setLight({ exposure: 2 ** +(e.target as HTMLInputElement).value });
 $<HTMLInputElement>('lightBlend').onchange = (e) => view.setLight({ blend: (e.target as HTMLInputElement).checked });
@@ -672,10 +807,17 @@ window.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); e.shiftKey ? restore(future, history) : restore(history, future); }
   else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); restore(future, history); }
   else if ((e.ctrlKey || e.metaKey) && k === 's') { e.preventDefault(); $('save').click(); }
+  else if ((e.ctrlKey || e.metaKey) && k === ',') { e.preventDefault(); void sys.open(); }
   else if ((k === 'delete' || k === 'backspace') && tab === 'diagram') diagramTab.deleteSelected?.();
   else if (tab !== 'scene') return;
   else if ((k === 'delete' || k === 'backspace') && selected) removeItem(selected);
-  else if (k === 'escape') select(null);
+  else if (k === 'escape') {
+    if (measureMode === 'ruler' && view.cancelRuler()) return;
+    if (measureMode !== 'off') return setMeasureMode(measureMode);
+    select(null);
+  }
+  else if (k === 'r' && !e.ctrlKey) setMeasureMode('ruler');
+  else if (k === 'm' && !e.ctrlKey) setMeasureMode('point');
   else if (k === 'w') ($('gizmo').querySelector('[data-v=translate]') as HTMLElement).click();
   else if (k === 'e') ($('gizmo').querySelector('[data-v=rotate]') as HTMLElement).click();
   else if (k === 'f') view.frame();
@@ -688,6 +830,7 @@ window.addEventListener('drop', (e) => {
   else if (f) openFile(f);
 });
 
+void sys.load((s) => { refreshMeasures(); if (!selected) renderForm(); });
 update(true);
 // Para testes automáticos e depuração.
-Object.assign(window, { smartsim: { view, get project() { return project; }, get analysis() { return analysis; }, select, exportPdf: () => buildPdf(project, cat, analysis) } });
+Object.assign(window, { smartsim: { view, sys, get project() { return project; }, get analysis() { return analysis; }, get overlaps() { return ovl; }, select, exportPdf: () => buildPdf(project, cat, analysis) } });

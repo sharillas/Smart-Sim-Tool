@@ -6,6 +6,7 @@ import { Optics, illuminance, pointToRaster, resolveOptics, worldRay } from './o
 import { Hit, Ray, intersectSurface, surfaceSize, surfaceWorld } from './surface';
 import { H3, UNIT, WarpStats, applyH, homography, inscribedRect, warpMaps, warpStats } from './warp';
 import { MeshData, samples } from './mesh';
+import { Turn, contentRes, contentTurn, isPortrait } from './orient';
 
 export interface ProjectorResult {
   id: string;
@@ -42,8 +43,11 @@ export interface ProjectorResult {
   powerW: number;
   currentA: number;
   weightKg: number;
-  /** Warp / keystone: raster usado e resolução útil. */
+  /** Warp / keystone: raster usado e resolução útil (no raster nativo). */
   warp: WarpStats;
+  /** Orientação do conteúdo e a sua resolução (largura × altura como se vê na superfície). */
+  turn: Turn;
+  contentRes: [number, number];
 }
 
 const NU = 24, NV = 14, EDGE = 12;
@@ -69,7 +73,7 @@ export function analyzeProjector(item: ProjectorItem, project: Project, cat: Cat
     tr: 0, lumens: 0, res: [0, 0], throwDistance: null, centerHit: null, corners: [null, null, null, null],
     outline: [], hitFraction: 0, imageWidth: null, imageHeight: null, area: 0, luxAvg: 0, luxMin: 0, luxMax: 0,
     nitsAvg: 0, contrast: 0, pixelMm: null, incidenceDeg: null, powerW: 0, currentA: 0, weightKg: 0,
-    warp: warpStats(item.warp, [0, 0]),
+    warp: warpStats(item.warp, [0, 0]), turn: contentTurn(item), contentRes: [0, 0],
   };
   if (!o) return { ...base, warnings: [`Modelo de projetor desconhecido: ${item.model}`] };
 
@@ -155,8 +159,9 @@ export function analyzeProjector(item: ProjectorItem, project: Project, cat: Cat
     corners: [mid(-1, -1), mid(1, -1), mid(1, 1), mid(-1, 1)],
     outline,
     hitFraction,
-    imageWidth: span(mid(-1, 0), mid(1, 0)),
-    imageHeight: span(mid(0, -1), mid(0, 1)),
+    // Largura e altura do conteúdo: em retrato a largura na superfície é a altura do raster.
+    imageWidth: isPortrait(contentTurn(item)) ? span(mid(0, -1), mid(0, 1)) : span(mid(-1, 0), mid(1, 0)),
+    imageHeight: isPortrait(contentTurn(item)) ? span(mid(-1, 0), mid(1, 0)) : span(mid(0, -1), mid(0, 1)),
     area,
     luxAvg,
     luxMin: hits ? luxMin : 0,
@@ -169,6 +174,8 @@ export function analyzeProjector(item: ProjectorItem, project: Project, cat: Cat
     currentA: powerW / project.settings.mainsVoltage,
     weightKg: o.projector.kg,
     warp: ws,
+    turn: contentTurn(item),
+    contentRes: contentRes(o.projector.res, contentTurn(item)),
   };
 }
 

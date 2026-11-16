@@ -3,6 +3,7 @@ import type { Vec3 } from './math';
 import type { DbDevice } from './db';
 import type { MeshData } from './mesh';
 import type { Warp } from './warp';
+import type { Orient } from './orient';
 
 export interface Meta {
   name: string;
@@ -67,6 +68,8 @@ export interface ProjectorItem extends Base {
   on: boolean;
   /** Correção de keystone / warp feita dentro do raster. */
   warp?: Warp;
+  /** Orientação do conteúdo (retrato quando o projetor está rodado 90°). Por omissão segue o roll. */
+  orient?: Orient;
 }
 
 export interface LedWallItem extends Base {
@@ -129,6 +132,9 @@ export interface Diagram { nodes: DiagNode[]; links: DiagLink[] }
 
 export type Item = SurfaceItem | ProjectorItem | LedWallItem;
 
+/** Distância medida com a régua (pontos em metros). */
+export interface Measure { id: string; a: Vec3; b: Vec3 }
+
 export interface Project {
   format: 'smartsim';
   version: 1;
@@ -138,6 +144,8 @@ export interface Project {
   diagram: Diagram;
   /** Equipamento editado pelo utilizador que o projeto usa, guardado com ele. */
   library?: { devices: DbDevice[] };
+  /** Medidas da régua, guardadas com o projeto. */
+  measures?: Measure[];
 }
 
 export const PROJECTOR_COLORS = ['#ff8a3d', '#3db8ff', '#7ddc5a', '#e85ad6', '#ffd23d', '#5af0d0', '#ff5a6e', '#a78bfa'];
@@ -207,5 +215,6 @@ export function parseProject(json: string): Project {
   p.meta = { ...d.meta, ...p.meta };
   p.settings = { ...d.settings, ...p.settings };
   p.diagram = { nodes: p.diagram?.nodes ?? [], links: p.diagram?.links ?? [] };
+  p.measures = Array.isArray(p.measures) ? p.measures.filter((m) => Array.isArray(m?.a) && Array.isArray(m?.b)) : [];
   return p;
 }

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'dist', 'SmartSim.html');
+const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 
 const emit = {
   name: 'single-html',
@@ -34,6 +35,7 @@ const options = {
   write: false,
   loader: { '.json': 'json' },
   legalComments: 'none',
+  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   plugins: [emit],
 };
 

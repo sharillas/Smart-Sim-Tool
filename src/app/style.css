@@ -195,3 +195,51 @@ h3.sub { margin: 14px 0 6px; padding-top: 10px; border-top: 1px solid var(--line
 .modal img.pattern { width: 100%; height: auto; background: #000; border: 1px solid var(--line); border-radius: 3px; }
 .modal .foot .spacer { flex: 1; }
 small.note { display: block; color: var(--dim); margin: -4px 0 8px; }
+
+/* Medidas: régua, medir ponto e cotas de overlap */
+.seg.icons button { padding: 3px 7px; display: grid; place-items: center; }
+.seg.icons svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.mlabel { position: absolute; left: 0; top: 0; padding: 2px 7px; font: 11px var(--mono); white-space: nowrap; border-radius: 3px; background: rgba(12, 14, 18, 0.88); border: 1px solid #ffd23d; color: #ffe9a6; }
+.mlabel.overlap { border-color: #ff8a3d; color: #ffd2b0; text-align: center; line-height: 1.35; }
+.mlabel.overlap b { color: #fff; font-weight: 600; }
+.mlabel.preview { border-color: #fff; color: #fff; }
+.mlabel button { pointer-events: auto; margin-left: 6px; padding: 0 4px; border: 0; background: none; color: #ffd23d; font: inherit; line-height: 1; }
+.mlabel button:hover { color: #fff; }
+#pointInfo { position: absolute; left: 12px; top: 12px; z-index: 3; width: 300px; padding: 8px 10px; background: rgba(20, 23, 28, 0.94); border: 1px solid #5af0d0; border-radius: 5px; }
+#pointInfo .phead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+#pointInfo .mini { border: 0; background: none; color: var(--dim); padding: 0 4px; }
+#pointInfo .pproj { font: 11px var(--mono); padding: 2px 0; border-top: 1px solid var(--line); }
+#pointInfo .pproj b { color: #fff; }
+#glLost { position: absolute; inset: auto 0 50% 0; margin: auto; width: max-content; max-width: 80%; z-index: 4; padding: 10px 14px; background: #2a2416; border: 1px solid var(--accent); border-radius: 5px; }
+.mrow { display: grid; grid-template-columns: 22px auto 1fr auto; gap: 6px; align-items: baseline; padding: 2px 0; }
+.mrow small { color: var(--dim); font: 10px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mrow .mini { border: 0; background: none; color: var(--dim); padding: 0 4px; }
+#lightPanel small { display: block; color: var(--dim); font-size: 10.5px; }
+
+/* Monitor do sistema (canto inferior esquerdo) */
+#left { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+#left .lscroll { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 12px; }
+#sys { border-top: 1px solid var(--line); padding: 8px 12px 9px; font: 10.5px var(--mono); color: var(--dim); background: #171a20; }
+#sys[hidden] { display: none; }
+#sys .sysinfo div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.5; }
+#sys .sysinfo b { color: #aab3c2; font-weight: 600; }
+#sys .ver { color: #5d6875; margin-top: 2px; }
+#sys .mon { display: grid; grid-template-columns: 30px 1fr 34px; gap: 3px 6px; align-items: center; margin-top: 6px; }
+#sys .mon span:nth-child(3n) { text-align: right; }
+#sys .bar { height: 6px; background: #252a33; border-radius: 3px; overflow: hidden; }
+#sys .bar i { display: block; height: 100%; background: #3db8ff; transition: width 0.4s; }
+#sys .bar i.hot { background: var(--accent); }
+#sys .bar i.crit { background: var(--bad); }
+
+/* Definições */
+.modal.settings { width: min(760px, 100%); height: min(620px, 100%); }
+.modal .stabs { padding: 10px 14px 0; flex-wrap: wrap; }
+.modal .spanes { flex: 1; min-height: 0; overflow-y: auto; }
+.modal .restart { padding: 8px 10px; background: #2a2416; border-left: 3px solid var(--accent); }
+.modal .restart[hidden] { display: none; }
+.modal .kvs { display: grid; gap: 3px; font-size: 12px; }
+.modal .kvs b { color: var(--dim); font-weight: 500; }
+.modal .about { display: flex; gap: 16px; align-items: center; margin: 6px 0 10px; }
+.modal .aname { font-size: 22px; letter-spacing: 0.3em; font-weight: 300; color: var(--accent); }
+.modal .mono { font: 12px var(--mono); }
+.modal .inline { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
