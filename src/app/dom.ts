@@ -61,6 +61,8 @@ export interface AppCtx {
   toast(msg: string, bad?: boolean): void;
   /** Grava a biblioteca de equipamento do utilizador (neste computador). */
   saveLibrary(): void;
+  /** Descarrega um ficheiro gerado. */
+  download(name: string, data: BlobPart, type: string): void;
 }
 
 export interface Tab {

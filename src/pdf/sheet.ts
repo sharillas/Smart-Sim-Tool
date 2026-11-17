@@ -366,6 +366,15 @@ export async function buildPdf(project: Project, cat: Catalog, analysis?: Analys
     num(l.minViewM, 1), ledSource(l.id),
   ]));
 
+  const sp = a.ledSpacing.filter((x) => x.right || x.above || a.ledWalls.length > 1);
+  if (sp.length) {
+    const name = (id: string) => a.ledWalls.find((l) => l.id === id)?.name ?? id;
+    const gap = (g: { name: string; gapM: number } | null) => !g ? '—' : g.gapM < -0.001 ? `sobreposta ${num(-g.gapM)} (${g.name})` : `${num(Math.max(0, g.gapM))} (${g.name})`;
+    table('POSIÇÃO DAS PAREDES LED', [
+      { h: 'Ref.', w: 40 }, { h: 'Base ao chão (m)', w: 30, a: R }, { h: 'Ao LED à direita (m)', w: 60 }, { h: 'Ao LED por cima (m)', w: 60 },
+    ], sp.map((x) => [name(x.id), num(x.floorM), gap(x.right), gap(x.above)]));
+  }
+
   table('SUPERFÍCIES DE PROJEÇÃO', [
     { h: 'Ref.', w: 44 }, { h: 'Forma', w: 26 }, { h: 'Desenvolvida L×A (m)', w: 40, a: R }, { h: 'Área (m2)', w: 22, a: R }, { h: 'Cobertura (%)', w: 26, a: R },
     { h: 'Sobreposição (%)', w: 30, a: R }, { h: 'Lux méd.', w: 22, a: R }, { h: 'Lux máx.', w: 22, a: R }, { h: 'Nits méd.', w: 22, a: R },

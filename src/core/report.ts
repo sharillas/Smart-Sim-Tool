@@ -2,7 +2,7 @@
 import type { Catalog } from './db';
 import type { LedWallItem, Project, SurfaceItem } from './model';
 import { LuxMap, ProjectorResult, analyzeProjector, projectorsOf, surfaceLuxMap, surfacesOf } from './coverage';
-import { LedWallResult, analyzeLedWall } from './led';
+import { LedSpacing, LedWallResult, analyzeLedWall, ledSpacing } from './led';
 import { surfaceArea, surfaceSize } from './surface';
 import { WiringResult, analyzeWiring } from './wiring';
 
@@ -33,6 +33,8 @@ export interface Totals {
 export interface Analysis {
   projectors: ProjectorResult[];
   ledWalls: LedWallResult[];
+  /** Altura ao chão e distância às paredes vizinhas (mesma ordem de `ledWalls`). */
+  ledSpacing: LedSpacing[];
   /** Cablagem de cada parede LED (mesma ordem de `ledWalls`). */
   wiring: WiringResult[];
   surfaces: SurfaceResult[];
@@ -46,6 +48,7 @@ export function analyzeProject(project: Project, cat: Catalog, mapRes: [number, 
   const ledWalls = project.items
     .filter((i): i is LedWallItem => i.type === 'ledwall')
     .map((l) => analyzeLedWall(l, cat, project.settings));
+  const ledSp = ledSpacing(project.items.filter((i): i is LedWallItem => i.type === 'ledwall'), ledWalls);
   const wiring = project.items
     .filter((i): i is LedWallItem => i.type === 'ledwall')
     .map((l) => analyzeWiring(l, cat, project.settings))
@@ -106,5 +109,5 @@ export function analyzeProject(project: Project, cat: Catalog, mapRes: [number, 
     ...ledWalls.flatMap((l) => l.warnings.map((text) => ({ item: l.name, text }))),
     ...wiring.flatMap((w) => w.warnings.filter((t) => !t.startsWith('Sem controladora')).map((text) => ({ item: w.name, text }))),
   ];
-  return { projectors, ledWalls, wiring, surfaces, totals, bom: [...lines.values()], warnings };
+  return { projectors, ledWalls, ledSpacing: ledSp, wiring, surfaces, totals, bom: [...lines.values()], warnings };
 }

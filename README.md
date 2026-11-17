@@ -23,6 +23,16 @@ Abre **`dist/SmartSim.html`** com duplo clique (Chrome ou Edge). Não precisa de
 - **Editar equipamento** — o ✎ na lista, ou **Editar equipamento…** no nó selecionado, muda as portas e os dados de qualquer equipamento, incluindo a capacidade das controladoras LED. **+ Novo equipamento** cria um de raiz. As alterações ficam na biblioteca deste computador e vão também dentro dos projetos que as usam. **Repor original** volta à base de dados.
 - **Exportar PDF técnico** gera o desenho A3.
 - **Guardar / Abrir** usa ficheiros `.ssim.json` (também podes arrastar um ficheiro para a janela).
+- **Bloco A:**
+  - **Lens shift trancado** à gama real da lente: valores fora são corrigidos, com aviso, ao escrever, ao trocar de lente/projetor e ao abrir projetos antigos. Há aviso quando V e H combinados passam o losango da lente.
+  - **Parede LED por metros:** escreve a largura e a altura pretendidas e vê painéis, tamanho real, píxeis e peso antes de aplicar.
+  - **Distâncias entre paredes LED** (base ao chão, à parede da direita e por cima), nos resultados e no PDF.
+  - **Ligação para o software da controladora** (Cablagem LED): CSV por painel e pela ordem do cabo, com X/Y em píxeis, nos termos do NovaLCT, Tessera, LEDVISION ou genérico.
+  - **Exportar para media servers** (formulário do projeto): cena 3D em OBJ com UV (superfícies e paredes LED) e lista de projetores em CSV.
+  - **Gravação automática:** o projeto volta a abrir como ficou (Definições → Predefinições).
+  - **Setas movem o objeto selecionado**, relativas à vista: ← → lados, ↑ ↓ altura, Page Up/Down fundo e frente; Shift × 10, Alt fino.
+  - **Botão direito na lista:** ver informação (com Copiar texto), duplicar, mudar o nome, focar, ligar/desligar, ocultar, trancar, test pattern / pixel map e apagar.
+  - **🖥 3D noutro ecrã:** a vista 3D em ecrã inteiro no outro monitor, a seguir a câmara (L liga/desliga a legenda).
 
 `docs/exemplo-desenho-tecnico.pdf` é o PDF do projeto de demonstração.
 

@@ -43,6 +43,48 @@ export interface LedWallResult {
   retinaViewM: number;
 }
 
+/** Posição de uma parede em relação ao chão e às vizinhas (paredes viradas para o mesmo lado). */
+export interface LedSpacing {
+  id: string;
+  /** Altura da base ao chão (m). */
+  floorM: number;
+  right: { name: string; gapM: number } | null;
+  above: { name: string; gapM: number } | null;
+}
+
+/**
+ * Distância entre paredes LED vizinhas, medida no plano das paredes: «à direita» = a mais próxima à direita com
+ * alturas sobrepostas; «acima» = a mais próxima por cima com larguras sobrepostas. Só compara paredes com a mesma
+ * orientação (yaw ±1°, sem inclinação) e a menos de 1 m de profundidade uma da outra. Gap negativo = sobrepostas.
+ */
+export function ledSpacing(walls: LedWallItem[], results: { id: string; ok: boolean; chordM: number; heightM: number }[]): LedSpacing[] {
+  const box = walls.map((w) => {
+    const r = results.find((x) => x.id === w.id);
+    const yaw = w.rot[0] * DEG, ax: Vec3 = [Math.cos(yaw), 0, -Math.sin(yaw)], nz: Vec3 = [Math.sin(yaw), 0, Math.cos(yaw)];
+    const x = w.pos[0] * ax[0] + w.pos[2] * ax[2], z = w.pos[0] * nz[0] + w.pos[2] * nz[2];
+    const hw = (r?.chordM ?? 0) / 2, hh = (r?.heightM ?? 0) / 2;
+    return { w, ok: !!r?.ok, yaw: w.rot[0], flat: Math.abs(w.rot[1]) < 1 && Math.abs(w.rot[2]) < 1, x0: x - hw, x1: x + hw, y0: w.pos[1] - hh, y1: w.pos[1] + hh, z };
+  });
+  const same = (a: (typeof box)[0], b: (typeof box)[0]) =>
+    a !== b && a.ok && b.ok && a.flat && b.flat && Math.abs(((a.yaw - b.yaw + 540) % 360) - 180) < 1 && Math.abs(a.z - b.z) < 1;
+  const eps = 1e-3;
+  return box.map((a) => {
+    let right: LedSpacing['right'] = null, above: LedSpacing['above'] = null;
+    for (const b of box) {
+      if (!same(a, b)) continue;
+      if (b.y0 < a.y1 - eps && a.y0 < b.y1 - eps && b.x0 + b.x1 > a.x0 + a.x1) {
+        const gap = b.x0 - a.x1;
+        if (!right || gap < right.gapM) right = { name: b.w.name, gapM: gap };
+      }
+      if (b.x0 < a.x1 - eps && a.x0 < b.x1 - eps && b.y0 + b.y1 > a.y0 + a.y1) {
+        const gap = b.y0 - a.y1;
+        if (!above || gap < above.gapM) above = { name: b.w.name, gapM: gap };
+      }
+    }
+    return { id: a.w.id, floorM: a.y0, right, above };
+  });
+}
+
 export interface ColumnFrame { center: Vec3; yawDeg: number }
 
 /** Posição e orientação de cada coluna no referencial local da parede (centro na origem, face para +Z). */

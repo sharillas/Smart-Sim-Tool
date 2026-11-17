@@ -23,12 +23,16 @@ export interface AppSettings {
   defProjector: string;
   defAmbientLux: number;
   defMainsV: number;
+  /** Grava o projeto sozinho (para recuperar ao abrir a app). */
+  autosave: boolean;
+  /** Passo das setas a mover objetos (m). */
+  nudgeStep: number;
 }
 
 export const SETTINGS_DEFAULTS: AppSettings = {
   gpuPref: 'high', angle: 'auto', hwAccel: true, monitor: true, showSys: true,
   quality: 'med', shadowRes: 768, fpsLimit: 0, beamGain: 100, units: 'm',
-  defProjector: 'pt-rq25k', defAmbientLux: 5, defMainsV: 230,
+  defProjector: 'pt-rq25k', defAmbientLux: 5, defMainsV: 230, autosave: true, nudgeStep: 0.05,
 };
 const RESTART: (keyof AppSettings)[] = ['gpuPref', 'angle', 'hwAccel'];
 const KEY = 'smartsim.settings.v1';
@@ -48,6 +52,8 @@ interface Host {
   openLogs(): Promise<void>;
   log(...a: unknown[]): void;
   displays?(): Promise<import('./ledOutput').DisplayInfo[]>;
+  autosave?(json: string): Promise<boolean>;
+  loadAutosave?(): Promise<string | null>;
 }
 export const host: Host | undefined = (window as unknown as { smartsimHost?: Host }).smartsimHost;
 
@@ -164,13 +170,13 @@ export class SystemPanel {
       el.addEventListener('change', () => void set({ [key]: conv(el.value) } as Partial<AppSettings>));
       return el;
     };
-    const chk = (key: 'hwAccel' | 'monitor' | 'showSys', label: string, disabled = false) => {
+    const chk = (key: 'hwAccel' | 'monitor' | 'showSys' | 'autosave', label: string, disabled = false) => {
       const el = h('input', { type: 'checkbox', disabled });
       el.checked = S[key];
       el.addEventListener('change', () => void set({ [key]: el.checked }));
       return h('label', { class: 'check' }, el, label);
     };
-    const num = (key: 'defAmbientLux' | 'defMainsV', step = 1) => {
+    const num = (key: 'defAmbientLux' | 'defMainsV' | 'nudgeStep', step = 1) => {
       const el = h('input', { type: 'number', step, value: S[key] });
       el.addEventListener('change', () => { const v = parseFloat(el.value); if (Number.isFinite(v)) void set({ [key]: v }); });
       return el;
@@ -209,8 +215,12 @@ export class SystemPanel {
         h('div', { class: 'grid2' },
           labelled('Projetor para os novos', sel('defProjector', this.cat.db.projectors.map((p) => [p.id, `${p.brand} ${p.model}`] as [string, string]))),
           labelled('Luz ambiente nos projetos novos (lux)', num('defAmbientLux')),
-          labelled('Tensão da rede nos projetos novos (V)', num('defMainsV'))),
-        h('p', { class: 'note' }, 'Aplica-se a projetores e projetos novos.'))],
+          labelled('Tensão da rede nos projetos novos (V)', num('defMainsV')),
+          labelled('Passo das setas a mover objetos (m)', num('nudgeStep', 0.01), 'Shift × 10 · Alt ÷ 5')),
+        h('p', { class: 'note' }, 'Aplica-se a projetores e projetos novos.'),
+        h('h3', {}, 'Ficheiros'),
+        chk('autosave', 'Gravação automática: o projeto fica guardado neste computador a cada alteração e volta a abrir na próxima vez'),
+        h('p', { class: 'note' }, host ? 'Fica em autosave.ssim.json, na pasta de registos (Sobre → Abrir pasta de registos). Para levar o projeto para outro PC usa Guardar.' : 'No browser fica guardado nesta página (armazenamento local). Para levar o projeto para outro PC usa Guardar.'))],
       about: ['Sobre', h('div', { class: 'body' },
         h('div', { class: 'about' },
           h('div', {}, h('div', { class: 'aname' }, 'SMART SIM TOOL'), h('div', { class: 'note' }, 'Simulação de projeção, LED e sinal'),

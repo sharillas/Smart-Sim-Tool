@@ -4,7 +4,7 @@ import { Catalog, EquipmentDb } from '../core/db';
 import type { Vec3 } from '../core/math';
 import {
   Item, LedWallItem, Project, ProjectorItem, SurfaceItem, SurfaceShape,
-  demoProject, emptyProject, newId, newLedWall, newProjector, newSurface, parseProject,
+  PROJECTOR_COLORS, demoProject, emptyProject, newId, newLedWall, newProjector, newSurface, parseProject,
 } from '../core/model';
 import { Overlap, fmtLen, overlaps, pointInfo } from '../core/measure';
 import { Analysis, analyzeProject } from '../core/report';
@@ -16,10 +16,13 @@ import { canvasPng, patternFileName, renderAlignGrid, renderPattern } from './pa
 import { LedAnimator, ledPatternFileName, renderLedPattern } from './ledPattern';
 import { DisplayInfo, openLedOutput, recordLed, videoMime, wallLoop, wallSource } from './ledOutput';
 import { CanvasAnimator, canvasSource } from './ledCanvas';
+import { openViewOutput } from './viewOutput';
 import { LedCanvasCfg, defaultLedCanvas, ledCanvasOf, overlaps as canvasOverlaps, resolumeXml, snapPlace } from '../core/ledcanvas';
 import { LED_PATTERN_MODES, LedAnim, LedPattern, SOLID_PRESETS, SWEEP_MODES, defaultLedPattern, fitScale, ledPatternOf } from '../core/ledpattern';
 import { ORIENT_LABELS, Orient, contentRes, contentTurn, swapIf } from '../core/orient';
 import { surfaceWorld } from '../core/surface';
+import { clampShift } from '../core/optics';
+import { projectorsCsv, sceneObj } from '../core/sceneexport';
 import { buildPdf } from '../pdf/sheet';
 import { LightContent, MapMode, MeasureMode, PickPoint, RAMP_CSS, ViewMode, Viewport } from './viewport';
 import { SystemPanel, host } from './system';
@@ -106,7 +109,7 @@ function restore(from: string[], to: string[]): void {
   update(true);
 }
 
-const ctx: AppCtx = { cat, project: () => project, analysis: () => analysis, commit, changed: () => update(false), toast, saveLibrary };
+const ctx: AppCtx = { cat, project: () => project, analysis: () => analysis, commit, changed: () => update(false), toast, saveLibrary, download: (a, b, c) => download(a, b, c) };
 const wiringTab = createWiringTab($('wiring'), ctx);
 const diagramTab = createDiagramTab($('diagram'), ctx);
 let tab: 'scene' | 'wiring' | 'diagram' = 'scene';
@@ -187,7 +190,43 @@ function update(rebuildForm: boolean): void {
   renderStatus();
   if (tab === 'wiring') wiringTab.render();
   if (tab === 'diagram') diagramTab.render();
+  scheduleAutosave();
 }
+
+// ── Gravação automática ───────────────────────────────────────────────────
+const AUTOSAVE_KEY = 'smartsim.autosave.v1';
+let autoTimer = 0, autoLast = '', autoReady = false, autoFailed = false;
+function scheduleAutosave(): void {
+  if (!autoReady || !sys.settings.autosave) return;
+  clearTimeout(autoTimer);
+  autoTimer = window.setTimeout(flushAutosave, 1500);
+}
+function flushAutosave(): void {
+  clearTimeout(autoTimer);
+  if (!autoReady || !sys.settings.autosave) return;
+  const json = JSON.stringify(project);
+  if (json === autoLast) return;
+  autoLast = json;
+  const fail = () => { if (!autoFailed) { autoFailed = true; toast('A gravação automática falhou (espaço?). Usa Guardar.', true); } };
+  if (host?.autosave) void host.autosave(json).then((ok) => { if (!ok) fail(); }).catch(fail);
+  else { try { localStorage.setItem(AUTOSAVE_KEY, json); } catch { fail(); } }
+}
+async function restoreAutosave(): Promise<void> {
+  try {
+    if (!sys.settings.autosave) return;
+    const txt = host?.loadAutosave ? await host.loadAutosave() : localStorage.getItem(AUTOSAVE_KEY);
+    if (!txt) return;
+    const p = parseProject(txt);
+    autoLast = txt;
+    project = p;
+    selected = null;
+    update(true);
+    view.frame();
+    toast(`Projeto «${p.meta.name}» recuperado da última sessão (gravação automática).`);
+  } catch { /* gravação estragada: fica o projeto de demonstração */ }
+  finally { autoReady = true; }
+}
+window.addEventListener('beforeunload', flushAutosave);
 
 function select(id: string | null): void {
   if (id === selected) return;
@@ -208,9 +247,14 @@ function renderTree(): void {
     list.append(h('div', { class: 'group' }, title));
     for (const item of items) {
       const warn = analysis.warnings.some((w) => w.item === item.name);
-      list.append(h('div', { class: `row${item.id === selected ? ' sel' : ''}`, onclick: () => select(item.id) },
+      list.append(h('div', {
+        class: `row${item.id === selected ? ' sel' : ''}${item.hidden ? ' hid' : ''}`, onclick: () => select(item.id),
+        oncontextmenu: (e: MouseEvent) => { e.preventDefault(); itemMenu(item, e.clientX, e.clientY); },
+      },
         h('span', { class: 'ico', style: item.type === 'projector' ? `color:${item.color}` : '' }, ICON[item.type]),
         h('span', { class: 'name' }, item.name),
+        item.locked && h('span', { class: 'flag', title: 'Trancado' }, '🔒'),
+        item.hidden && h('span', { class: 'flag', title: 'Oculto na vista 3D' }, '◌'),
         warn && h('span', { class: 'warn', title: 'Tem avisos' }, '!'),
         item.type === 'projector' && h('button', { class: 'mini', title: 'Ligar/desligar', onclick: (e: Event) => { e.stopPropagation(); commit(); item.on = !item.on; update(true); } }, item.on ? '●' : '○'),
         h('button', { class: 'mini', title: 'Apagar', onclick: (e: Event) => { e.stopPropagation(); removeItem(item.id); } }, '×'),
@@ -220,12 +264,96 @@ function renderTree(): void {
   if (!project.items.length) list.append(h('div', { class: 'empty' }, 'Cena vazia. Adiciona uma superfície, um projetor ou uma parede LED.'));
 }
 
+// ── Menu do botão direito na lista ──────────────────────────────────────────
+function itemMenu(item: Item, x: number, y: number): void {
+  document.querySelector('.ctxmenu')?.remove();
+  const close = () => { menu.remove(); window.removeEventListener('pointerdown', outside, true); window.removeEventListener('keydown', esc, true); };
+  const outside = (e: Event) => { if (!menu.contains(e.target as Node)) close(); };
+  const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  const act = (label: string, fn: () => void, extra = '') => h('button', { class: extra, onclick: () => { close(); fn(); } }, label);
+  const set = (f: () => void) => { commit(); f(); update(true); };
+  const menu = h('div', { class: 'ctxmenu' },
+    h('div', { class: 'ctitle' }, item.name),
+    act('Ver informação…', () => openInfo(item)),
+    act('Duplicar', () => duplicateItem(item)),
+    act('Mudar o nome', () => { select(item.id); requestAnimationFrame(() => { const el = $('form').querySelector<HTMLInputElement>('input[type=text]'); el?.focus(); el?.select(); }); }),
+    act('Focar na vista', () => view.focusOn(item.id)),
+    item.type === 'projector' ? act(item.on ? 'Desligar' : 'Ligar', () => set(() => { item.on = !item.on; })) : null,
+    act(item.hidden ? 'Mostrar na vista 3D' : 'Ocultar na vista 3D', () => set(() => { item.hidden = !item.hidden || undefined; })),
+    act(item.locked ? 'Destrancar' : 'Trancar (não se move)', () => set(() => { item.locked = !item.locked || undefined; })),
+    item.type === 'projector' ? act('Test pattern…', () => openPatterns(item.id)) : null,
+    item.type === 'ledwall' ? act('Pixel map…', () => openLedPatterns(item.id)) : null,
+    act('Apagar', () => removeItem(item.id), 'danger'));
+  document.body.append(menu);
+  const r = menu.getBoundingClientRect();
+  menu.style.left = `${Math.min(x, innerWidth - r.width - 6)}px`;
+  menu.style.top = `${Math.min(y, innerHeight - r.height - 6)}px`;
+  window.addEventListener('pointerdown', outside, true);
+  window.addEventListener('keydown', esc, true);
+}
+
+function duplicateItem(item: Item): void {
+  commit();
+  const c = structuredClone(item) as Item;
+  c.id = newId(item.type === 'projector' ? 'p' : item.type === 'surface' ? 's' : 'l');
+  c.name = `${item.name} (cópia)`;
+  c.pos = [item.pos[0] + 1, item.pos[1], item.pos[2]];
+  delete c.locked; delete c.hidden;
+  if (c.type === 'projector') c.color = PROJECTOR_COLORS[project.items.filter((i) => i.type === 'projector').length % PROJECTOR_COLORS.length];
+  project.items.splice(project.items.indexOf(item) + 1, 0, c);
+  selected = c.id;
+  update(true);
+}
+
+/** Tudo sobre um elemento, numa janela, com «Copiar texto». */
+function openInfo(item: Item): void {
+  const back = h('div', { class: 'modal-back' });
+  const close = () => { back.remove(); window.removeEventListener('keydown', onKey, true); };
+  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  window.addEventListener('keydown', onKey, true);
+  back.addEventListener('pointerdown', (e) => { if (e.target === back) close(); });
+  const head: [string, string][] = [['Tipo', { projector: 'Projetor', surface: 'Superfície', ledwall: 'Parede LED' }[item.type]]];
+  if (item.type === 'projector') {
+    const m = cat.projector(item.model), l = cat.lens(item.lens);
+    head.push(['Modelo', m ? `${m.brand} ${m.model} — ${m.res[0]}×${m.res[1]}` : item.model], ['Lente', l?.model ?? '—'],
+      ['Zoom', `${Math.round(item.zoom * 100)} %`], ['Lens shift', `V ${item.shiftV} % · H ${item.shiftH} %`], ['Ligado', item.on ? 'sim' : 'não']);
+  } else if (item.type === 'ledwall') {
+    const pnl = cat.led(item.panel);
+    head.push(['Painel', pnl ? `${pnl.brand} ${pnl.model} — P${pnl.pitch}, ${pnl.panel.w}×${pnl.panel.h} mm, ${pnl.res[0]}×${pnl.res[1]} px` : item.panel],
+      ['Curva', `${item.curveDeg}° por junta`], ['Brilho', `${item.brightnessPct} %`]);
+    const w = analysis.wiring.find((x) => x.id === item.id);
+    if (w) head.push(['Controladora', w.processor ? `${w.processor.brand} ${w.processor.model} × ${w.processorsNeeded}` : 'por escolher'],
+      ['Portas de dados usadas', String(w.data.filter((c) => c.tiles.length).length)], ['Circuitos de corrente', String(w.power.filter((c) => c.tiles.length).length)]);
+  } else head.push(['Forma', { plane: 'Plano', cylinder: 'Cilindro', dome: 'Cúpula', mesh: 'Modelo 3D' }[item.shape]], ['Ganho', String(item.gain)]);
+  head.push(['Posição (m)', item.pos.map((v) => n(v, 3)).join(' · ')], ['Rotação (°) yaw · pitch · roll', item.rot.map((v) => n(v, 1)).join(' · ')]);
+  const res = h('div', { class: 'results' });
+  renderResults(res, item);
+  const body = h('div', { class: 'body infobody' }, kv(head), h('h3', { class: 'sub' }, 'Resultados'), res);
+  const copy = async () => {
+    const text = `${item.name}\n` + Array.from(body.querySelectorAll('dt')).map((dt) => `${dt.textContent}: ${dt.nextElementSibling?.textContent ?? ''}`).join('\n')
+      + Array.from(body.querySelectorAll('.warning')).map((w) => `\n! ${w.textContent}`).join('');
+    try { await navigator.clipboard.writeText(text); toast('Informação copiada.'); } catch { toast('Não foi possível copiar.', true); }
+  };
+  back.append(h('div', { class: 'modal' }, h('h2', {}, item.name), body,
+    h('div', { class: 'foot' }, h('button', { class: 'primary', onclick: () => void copy() }, 'Copiar texto'), h('span', { class: 'spacer' }), h('button', { onclick: close }, 'Fechar'))));
+  document.body.append(back);
+}
+
 function removeItem(id: string): void {
   commit();
   project.items = project.items.filter((i) => i.id !== id);
   if (selected === id) selected = null;
   update(true);
 }
+
+/** Tranca o lens shift à lente; devolve a mensagem quando corrigiu. */
+function lockShift(p: ProjectorItem): string | null {
+  const c = clampShift(p, cat);
+  p.shiftV = c.v; p.shiftH = c.h;
+  return c.msg;
+}
+let shiftToastAt = 0;
+const shiftToast = (msg: string | null) => { if (msg && Date.now() - shiftToastAt > 2500) { shiftToastAt = Date.now(); toast(msg, true); } };
 
 function addItem(kind: 'projector' | 'ledwall' | SurfaceShape): void {
   commit();
@@ -329,12 +457,13 @@ function projectorForm(box: HTMLElement, p: ProjectorItem): void {
       p.model = v;
       const m = cat.projector(v)!;
       if (!cat.lensesFor(m).some((l) => l.id === p.lens)) p.lens = cat.lensesFor(m)[Math.floor(cat.lensesFor(m).length / 2)]?.id ?? '';
+      shiftToast(lockShift(p));
     })));
   if (!model) return;
   const lenses = cat.lensesFor(model);
   box.append(field('Lente', selectInput(
     lenses.map((l) => { const [a, b] = l.tr[model.trCol]; return { value: l.id, label: `${l.model} — ${a === b ? a : `${a}–${b}`}:1` }; }),
-    () => p.lens, (v) => { p.lens = v; })));
+    () => p.lens, (v) => { p.lens = v; shiftToast(lockShift(p)); })));
 
   const lens = cat.lens(p.lens);
   const range = lens?.tr[model.trCol];
@@ -351,8 +480,8 @@ function projectorForm(box: HTMLElement, p: ProjectorItem): void {
   const sr = lens ? cat.shiftRange(lens, model) : null;
   const unit = cat.shiftUnit(model) === 'half' ? '100 % = meia imagem' : '100 % = imagem inteira';
   box.append(h('div', { class: 'field' }, h('span', {}, 'Lens shift (%)'), h('div', { class: 'triple two' },
-    h('label', { class: 'axis' }, h('em', {}, 'V'), numInput(() => p.shiftV, (v) => { p.shiftV = v; }, 1)),
-    h('label', { class: 'axis' }, h('em', {}, 'H'), numInput(() => p.shiftH, (v) => { p.shiftH = v; }, 1))),
+    h('label', { class: 'axis' }, h('em', {}, 'V'), numInput(() => p.shiftV, (v) => { p.shiftV = v; shiftToast(lockShift(p)); }, 1, true)),
+    h('label', { class: 'axis' }, h('em', {}, 'H'), numInput(() => p.shiftH, (v) => { p.shiftH = v; shiftToast(lockShift(p)); }, 1, true))),
     h('small', {}, sr ? `Gama V ${sr.v[0]}…${sr.v[1]} · H ${sr.h[0]}…${sr.h[1]} · ${unit}` : 'Lente sem lens shift')));
 
   const surfaces = project.items.filter((i): i is SurfaceItem => i.type === 'surface');
@@ -364,7 +493,7 @@ function projectorForm(box: HTMLElement, p: ProjectorItem): void {
       h('button', { onclick: () => {
         const c = autoLens(p, project, cat);
         if (!c) return toast('O eixo do projetor não atinge nenhuma superfície.', true);
-        commit(); p.lens = c.lens; p.zoom = c.zoom; update(true);
+        commit(); p.lens = c.lens; p.zoom = c.zoom; shiftToast(lockShift(p)); update(true);
         toast(c.exact ? `Lente ${c.model}, TR ${n(c.tr)}:1 — enche a largura.` : `Nenhuma lente dá o TR necessário; a mais próxima é ${c.model} (${n(c.tr)}:1).`, !c.exact);
       } }, 'Auto-lente')));
   }
@@ -490,6 +619,23 @@ function ledForm(box: HTMLElement, w: LedWallItem): void {
   box.append(h('div', { class: 'inline' },
     field('Curva (°/junta)', numInput(() => w.curveDeg, (v) => { w.curveDeg = v; }, 0.5), panel?.curve ? `${panel.curve.min}…${panel.curve.max}` : 'sem dados'),
     field('Brilho (%)', numInput(() => w.brightnessPct, (v) => { w.brightnessPct = Math.max(0, Math.min(100, v)); }, 5))));
+  if (panel) {
+    // Tamanho pretendido em metros → painéis (arredonda ao painel mais próximo, mínimo 1).
+    const pw = panel.panel.w / 1000, ph = panel.panel.h / 1000;
+    const wm = h('input', { type: 'number', step: 0.1, min: 0, value: n(w.cols * pw, 2) });
+    const hm = h('input', { type: 'number', step: 0.1, min: 0, value: n(w.rows * ph, 2) });
+    const out = h('small', {});
+    const calc = () => {
+      const c = Math.max(1, Math.round(+wm.value / pw || 1)), r = Math.max(1, Math.round(+hm.value / ph || 1));
+      out.textContent = `${c} × ${r} painéis = ${n(c * pw, 2)} × ${n(r * ph, 2)} m · ${c * panel.res[0]} × ${r * panel.res[1]} px · ${n(c * r * panel.kg, 0)} kg`;
+      return [c, r];
+    };
+    wm.addEventListener('input', calc); hm.addEventListener('input', calc); calc();
+    box.append(h('div', { class: 'field' }, h('span', {}, 'Tamanho pretendido (m)'),
+      h('div', { class: 'triple two' }, h('label', { class: 'axis' }, h('em', {}, 'L'), wm), h('label', { class: 'axis' }, h('em', {}, 'A'), hm)),
+      out,
+      h('div', { class: 'actions' }, h('button', { onclick: () => { const [c, r] = calc(); commit(); w.cols = c; w.rows = r; update(true); } }, 'Aplicar painéis'))));
+  }
   box.append(h('div', { class: 'actions' }, h('button', { onclick: () => { if (!panel) return; commit(); w.pos[1] = (Math.round(w.rows) * panel.panel.h) / 2000; update(true); } }, 'Pousar no chão')));
   if (panel?.note) box.append(h('p', { class: 'note' }, panel.note));
   box.append(h('div', { class: 'actions wrap' },
@@ -511,6 +657,10 @@ function renderProjectForm(box: HTMLElement): void {
   if (project.items.some((i) => i.type === 'ledwall'))
     box.append(h('div', { class: 'actions' }, h('button', { onclick: () => openLedPatterns(null) }, 'Pixel maps das paredes LED…'),
       h('button', { onclick: () => openLedCanvas() }, 'Canvas LED / Resolume…')));
+  if (project.items.length)
+    box.append(h('h3', { class: 'sub' }, 'Exportar para media servers'), h('div', { class: 'actions wrap' },
+      h('button', { title: 'Superfícies e paredes LED em OBJ (metros, Y para cima), com UV — disguise, PIXERA, WATCHOUT…', onclick: () => download(`${fileName()}_cena.obj`, sceneObj(project, cat), 'model/obj') }, 'Cena 3D (OBJ)'),
+      project.items.some((i) => i.type === 'projector') ? h('button', { title: 'Posição, rotação, lente, throw ratio, shift e imagem de cada projetor', onclick: () => download(`${fileName()}_projetores.csv`, projectorsCsv(project, cat, analysis), 'text/csv') }, 'Projetores (CSV)') : null));
   const ms = project.measures ?? [];
   box.append(h('h3', { class: 'sub' }, `Medidas da régua (${ms.length})`));
   if (!ms.length) box.append(h('p', { class: 'note' }, 'Usa a Régua (R) na barra de cima para medir entre dois pontos.'));
@@ -1011,15 +1161,25 @@ function openLedCanvas(): void {
   buildOpts();
 }
 
+/** Altura ao chão e distância às paredes vizinhas, para os resultados. */
+function ledSpacingRows(id: string): [string, string][] {
+  const sp = analysis.ledSpacing.find((x) => x.id === id);
+  if (!sp) return [];
+  const gap = (g: { name: string; gapM: number }) => g.gapM < -0.001 ? `sobreposta a ${g.name} (${n(-g.gapM)} m)` : `${n(Math.max(0, g.gapM))} m até ${g.name}`;
+  return [
+    ['Base ao chão', `${n(sp.floorM)} m`],
+    ...(sp.right ? [['LED à direita', gap(sp.right)] as [string, string]] : []),
+    ...(sp.above ? [['LED por cima', gap(sp.above)] as [string, string]] : []),
+  ];
+}
+
 // ── Resultados ────────────────────────────────────────────────────────────
 function kv(rows: [string, string][]): HTMLElement {
   return h('dl', { class: 'kv' }, ...rows.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
 }
 
-function renderResults(): void {
-  const box = $('results');
+function renderResults(box: HTMLElement = $('results'), item: Item | undefined = project.items.find((i) => i.id === selected)): void {
   box.replaceChildren();
-  const item = project.items.find((i) => i.id === selected);
   const warnings: string[] = [];
   if (item?.type === 'projector') {
     const r = analysis.projectors.find((x) => x.id === item.id)!;
@@ -1070,6 +1230,7 @@ function renderResults(): void {
       ['Circuitos de 16 A', String(r.circuits16A)],
       ['Portas de dados 1G', String(r.ports)],
       ['Visão mínima', `${n(r.minViewM, 1)} m`],
+      ...ledSpacingRows(item.id),
       ['Pixel invisível a', `${n(r.retinaViewM, 1)} m`],
       ['Calor', `${big(r.btuH)} BTU/h`],
     ]));
@@ -1137,17 +1298,16 @@ async function exportPdf(): Promise<void> {
 function openFile(file: File): void {
   file.text().then((txt) => {
     const p = parseProject(txt);
-    commit();
-    project = p;
-    selected = null;
-    update(true);
-    view.frame();
+    replaceProject(p);
     toast(`Projeto "${p.meta.name}" aberto.`);
   }).catch((e) => toast(`Não foi possível abrir: ${(e as Error).message}`, true));
 }
 
 function replaceProject(p: Project): void {
   commit();
+  // Projetos antigos com shift fora da gama da lente são corrigidos ao abrir.
+  const fixed = p.items.filter((i): i is ProjectorItem => i.type === 'projector').filter((x) => lockShift(x)).map((x) => x.name);
+  if (fixed.length) setTimeout(() => toast(`Lens shift corrigido para a gama da lente: ${fixed.join(', ')}.`, true), 0);
   project = p;
   selected = null;
   update(true);
@@ -1201,6 +1361,14 @@ $('tMeasVis').onclick = () => {
   renderResults();
 };
 $('settings').onclick = () => void sys.open();
+$('view3d').onclick = async () => {
+  // Escolhe logo o outro ecrã (o primeiro que não é o principal).
+  const ds = (await host?.displays?.().catch(() => [])) ?? [];
+  const d = ds.find((x) => !x.primary);
+  const w = openViewOutput(view.canvas, d, () => project.meta.name);
+  if (!w) toast('O browser bloqueou a janela: autoriza pop-ups para esta página.', true);
+  else if (!d) toast('Arrasta a janela para o outro ecrã e clica nela para ecrã inteiro (L mostra/esconde a legenda).');
+};
 $<HTMLSelectElement>('lightContent').onchange = (e) => view.setLight({ content: (e.target as HTMLSelectElement).value as LightContent });
 $<HTMLInputElement>('lightExposure').oninput = (e) => view.setLight({ exposure: 2 ** +(e.target as HTMLInputElement).value });
 $<HTMLInputElement>('lightBlend').onchange = (e) => view.setLight({ blend: (e.target as HTMLInputElement).checked });
@@ -1230,7 +1398,27 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'w') ($('gizmo').querySelector('[data-v=translate]') as HTMLElement).click();
   else if (k === 'e') ($('gizmo').querySelector('[data-v=rotate]') as HTMLElement).click();
   else if (k === 'f') view.frame();
+  else if (selected && ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'pageup', 'pagedown'].includes(k)) {
+    e.preventDefault();
+    nudge(k, e.shiftKey ? 10 : e.altKey ? 0.2 : 1);
+  }
 });
+
+/** Move o objeto selecionado com as setas, relativo à vista (← → lados, ↑ ↓ altura, Page Up/Down fundo/frente). */
+let nudgeArmed = 0;
+function nudge(key: string, k: number): void {
+  const item = project.items.find((i) => i.id === selected);
+  if (!item || item.locked) return;
+  const ax = view.screenAxes(), step = Math.max(0.001, sys.settings.nudgeStep || 0.05) * k;
+  const dir = key === 'arrowleft' ? ax.right.map((x) => -x) : key === 'arrowright' ? ax.right
+    : key === 'arrowup' ? ax.up : key === 'arrowdown' ? ax.up.map((x) => -x)
+      : key === 'pageup' ? ax.depth : ax.depth.map((x) => -x);
+  // Um só passo de anular por sequência de teclas (até 0,8 s sem mexer).
+  if (Date.now() - nudgeArmed > 800) commit();
+  nudgeArmed = Date.now();
+  item.pos = item.pos.map((p, i) => Math.round((p + dir[i] * step) * 10000) / 10000) as Vec3;
+  update(false);
+}
 window.addEventListener('dragover', (e) => e.preventDefault());
 window.addEventListener('drop', (e) => {
   e.preventDefault();
@@ -1239,7 +1427,7 @@ window.addEventListener('drop', (e) => {
   else if (f) openFile(f);
 });
 
-void sys.load((s) => { refreshMeasures(); if (!selected) renderForm(); });
+void sys.load((s) => { refreshMeasures(); if (!selected) renderForm(); }).then(restoreAutosave);
 update(true);
 // Para testes automáticos e depuração.
 Object.assign(window, { smartsim: { view, sys, get project() { return project; }, get analysis() { return analysis; }, get overlaps() { return ovl; }, select, exportPdf: () => buildPdf(project, cat, analysis) } });

@@ -234,6 +234,27 @@ Núcleo de cálculo testado · base de dados · protótipo 3D · PDF A3 · shell
 - Mais controladoras (Brompton, Colorlight, restantes NovaStar).
 - Estrutura: fly bars, ground stack, cargas por ponto de suspensão.
 
+### Bloco A — produtividade (a partir da comparação com outras ferramentas)
+
+- `core/optics.ts`:
+  - `clampShift` tranca o shift a `shiftRange` da lente (lente sem shift → 0 %).
+  - `shiftComboHigh` avisa quando |V|/Vmáx + |H|/Hmáx > 1. É uma aproximação conservadora; a envolvente real é a do fabricante.
+- `core/led.ts` `ledSpacing`:
+  - calcula a base ao chão e a distância à parede mais próxima à direita e por cima;
+  - só compara paredes com a mesma orientação (yaw ±1°, sem pitch/roll) e a menos de 1 m de profundidade;
+  - um valor negativo significa paredes sobrepostas.
+- `core/ledexport.ts` `controllerCsv`: uma linha por painel pela ordem do cabo, com portas numeradas por unidade, X/Y/L/A em píxeis e painéis sem cabo no fim. Usa `;` e BOM, para o Excel PT.
+- `core/sceneexport.ts`:
+  - `sceneObj`: OBJ em metros, Y para cima, +Z para a plateia. Tem UV 0..1 por objeto; as paredes LED têm um quadrado por coluna, a seguir a curva.
+  - `projectorsCsv`: posição, rotação, ótica, alvo, imagem, lux e pixel de cada projetor.
+- **Gravação automática:** escreve 1,5 s depois de cada alteração e ao fechar.
+  - No Electron vai para `userData/autosave.ssim.json` (escreve num `.tmp` e depois troca o nome); no browser vai para `localStorage`.
+  - Ao arrancar, recupera o projeto se a opção estiver ligada.
+- **Elementos:**
+  - `hidden` esconde o objeto na vista 3D, sem mudar os cálculos;
+  - `locked` impede de o mover com o gizmo e com as setas.
+- **3D noutro ecrã:** `app/viewOutput.ts` espelha o canvas do viewport (`preserveDrawingBuffer`) numa janela `ssout-view3d`, que abre em ecrã inteiro no monitor externo.
+
 ### Fase 3b — Diagrama de sinal
 - **Entregue na v0.2:** aba de diagrama com equipamento da base de dados, elementos da cena, ligações por tipo de sinal, geração a partir da cena e folha no PDF.
 - **Entregue na v0.3:** ligações arrastadas de porta para porta (e mudança de ponta), editor de equipamento com biblioteca do utilizador guardada também nos projetos.

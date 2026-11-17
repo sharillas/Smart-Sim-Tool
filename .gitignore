@@ -8,3 +8,4 @@ build-log.txt
 # Ficheiros locais que nao devem ir para o repositorio
 Projeto_OLD_Dan/
 referencias/
+docs/ANALISE_MAPSIM.md

@@ -2,6 +2,7 @@
 // As ligações desenham-se como no NovaStar SmartLCT: escolhe-se a porta e arrasta-se o rato pelos tiles.
 import { Corner, LedWallItem, LedWiring, wiringOf } from '../core/model';
 import { CHAIN_COLORS, ChainInfo, WiringResult, removeTile, strokeStart, strokeTo, trimChains } from '../core/wiring';
+import { CSV_FLAVOURS, CsvFlavour, controllerCsv, flavourOf } from '../core/ledexport';
 import { AppCtx, Tab, big, h, labelled, n, pick, s, toggle } from './dom';
 
 type Layer = 'data' | 'power';
@@ -99,7 +100,25 @@ export function createWiringTab(host: HTMLElement, ctx: AppCtx): Tab {
           + 'Voltar atrás com o rato desfaz. Começar num tile que já é da cadeia continua a partir dele. Botão direito retira um tile.'
           + (manual ? '' : ' Ao desenhar, a parede passa a Manual.')),
         labelled('Vista', toggle([['f', 'De frente'], ['b', 'De trás']], mirror ? 'b' : 'f', (v) => { mirror = v === 'b'; render(); })),
-      ));
+      ),
+      h('h2', {}, 'Software da controladora'),
+      h('div', { class: 'pad' }, exportCsv(wall, res)));
+  }
+
+  /** CSV com a ligação de cada porta (ordem, painel e posição em píxeis) nos termos de cada marca. */
+  function exportCsv(wall: LedWallItem, res: WiringResult): HTMLElement {
+    let fl: CsvFlavour = flavourOf(res.processor?.brand);
+    const sel = pick(CSV_FLAVOURS, fl, (v) => { fl = v as CsvFlavour; });
+    const go = () => {
+      const panel = ctx.cat.led(wall.panel);
+      if (!panel) return;
+      const safe = wall.name.replace(/[^\p{L}\p{N}_-]+/gu, '_');
+      ctx.download(`ligacao_${safe}_${fl}.csv`, controllerCsv(res, panel.res, fl), 'text/csv');
+    };
+    return h('div', {},
+      labelled('Formato', sel),
+      h('div', { class: 'actions' }, h('button', { onclick: go }, 'Exportar ligação (CSV)')),
+      h('p', { class: 'note' }, 'Uma linha por painel, pela ordem do cabo de cada porta, com X/Y e tamanho em píxeis — o que se introduz no Screen Connection do NovaLCT, no mapa de painéis do Tessera ou no LEDVISION.'));
   }
 
   function stage(wall: LedWallItem, res: WiringResult, chains: ChainInfo[]): HTMLElement {

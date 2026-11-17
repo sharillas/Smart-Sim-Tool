@@ -365,7 +365,7 @@ export class Viewport {
       const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
       const ray = new THREE.Raycaster();
       ray.setFromCamera(ndc, this.camera);
-      const hit = ray.intersectObjects([...this.handles.values()], true).find((h) => (h.object as THREE.Mesh).isMesh);
+      const hit = ray.intersectObjects([...this.handles.values()].filter((g) => g.visible), true).find((h) => (h.object as THREE.Mesh).isMesh);
       let o: THREE.Object3D | null = hit?.object ?? null;
       while (o && !o.userData.id) o = o.parent;
       this.events.onSelect(o ? o.userData.id : null);
@@ -679,7 +679,7 @@ export class Viewport {
       }
       h.position.set(item.pos[0], item.pos[1], item.pos[2]);
       h.rotation.set(item.rot[1] * DEG, item.rot[0] * DEG, item.rot[2] * DEG);
-      const { pos: _p, rot: _r, name: _n, wiring: _w, mesh: _m, color: _c, on: _o, warp: _wp, orient: _or, ...shape } = item as Item & Record<string, unknown>;
+      const { pos: _p, rot: _r, name: _n, wiring: _w, mesh: _m, color: _c, on: _o, warp: _wp, orient: _or, hidden: _hd, locked: _lk, ...shape } = item as Item & Record<string, unknown>;
       // O pixel map da parede LED mostra o nome e pode mostrar as portas da cablagem.
       const led = item.type === 'ledwall' ? [item.name, item.wiring, project.settings.mainsVoltage] : 0;
       const sig = JSON.stringify({ ...shape, mesh: item.type === 'surface' ? meshId(item.mesh) : 0, led });
@@ -700,13 +700,15 @@ export class Viewport {
           if (u?.uMax) { u.uMax.value = luxScale; u.uGain.value = item.gain; }
         } else if (map && mapMode !== 'luz') this.paint(h, map, mapMode, colors, luxScale);
       }
+      h.visible = !item.hidden;
       const el = this.labelEls.get(item.id)!;
-      el.textContent = item.name;
+      el.textContent = item.locked ? `🔒 ${item.name}` : item.name;
       el.classList.toggle('sel', item.id === selected);
       el.style.borderColor = item.type === 'projector' ? item.color : '';
     }
 
-    const sel = selected ? this.handles.get(selected) : undefined;
+    const selItem = project.items.find((i) => i.id === selected);
+    const sel = selected && !selItem?.locked && !selItem?.hidden ? this.handles.get(selected) : undefined;
     if (sel && this.gizmo.object !== sel) this.gizmo.attach(sel);
     if (!sel && this.gizmo.object) this.gizmo.detach();
 
@@ -716,6 +718,44 @@ export class Viewport {
   }
 
   frame(): void { this.setView(this.mode); }
+
+  /** Canvas do 3D (para espelhar noutra janela). */
+  get canvas(): HTMLCanvasElement { return this.renderer.domElement; }
+
+  /**
+   * Eixos do ecrã para mover com as setas: «direita» e «fundo» (afastar da câmara) no plano do chão e «cima».
+   * Na planta, cima/baixo do ecrã é o fundo/frente da sala e a altura passa para Page Up/Down.
+   */
+  screenAxes(): { right: Vec3; up: Vec3; depth: Vec3; plan: boolean } {
+    const q = this.camera.quaternion;
+    const flat = (v: THREE.Vector3): Vec3 => {
+      v.y = 0;
+      if (v.lengthSq() < 1e-8) return [0, 0, 0];
+      v.normalize();
+      // Encosta ao eixo mais próximo quando quase alinhado (vistas de frente/lado).
+      if (Math.abs(v.x) > 0.97) return [Math.sign(v.x), 0, 0];
+      if (Math.abs(v.z) > 0.97) return [0, 0, Math.sign(v.z)];
+      return [v.x, 0, v.z];
+    };
+    const right = flat(new THREE.Vector3(1, 0, 0).applyQuaternion(q));
+    const fwd = flat(new THREE.Vector3(0, 0, -1).applyQuaternion(q));
+    if (this.mode === 'plan') return { right, up: flat(new THREE.Vector3(0, 1, 0).applyQuaternion(q)), depth: [0, 1, 0], plan: true };
+    return { right, up: [0, 1, 0], depth: fwd, plan: false };
+  }
+
+  /** Centra a câmara num objeto (sem mudar a direção). */
+  focusOn(id: string): void {
+    const h = this.handles.get(id);
+    if (!h) return;
+    const box = new THREE.Box3().expandByObject(h), c = box.getCenter(new THREE.Vector3());
+    const r = Math.max(1.5, box.getSize(new THREE.Vector3()).length() / 2);
+    const dir = this.camera.position.clone().sub(this.orbit.target).normalize();
+    this.orbit.target.copy(c);
+    if (this.camera === this.persp) this.persp.position.copy(c).addScaledVector(dir, r * 2.4);
+    else { this.ortho.position.copy(c).addScaledVector(dir, 500); this.ortho.zoom = Math.max(0.2, (this.ortho.top - this.ortho.bottom) / (r * 3)); this.ortho.updateProjectionMatrix(); }
+    this.camera.lookAt(c);
+    this.orbit.update();
+  }
 
   // ── Superfícies ─────────────────────────────────────────────────────────
   private buildSurface(h: THREE.Group, s: SurfaceItem): void {
@@ -1089,6 +1129,7 @@ export class Viewport {
     for (const [id, el] of this.labelEls) {
       const o = this.handles.get(id);
       if (!o) continue;
+      if (!o.visible) { el.style.display = 'none'; continue; }
       const box = new THREE.Box3().setFromObject(o);
       v.set((box.min.x + box.max.x) / 2, box.max.y, (box.min.z + box.max.z) / 2).project(this.camera);
       const visible = v.z > -1 && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;

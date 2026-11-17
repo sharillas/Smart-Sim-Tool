@@ -30,6 +30,10 @@ interface Base {
   pos: Vec3;
   /** [yaw, pitch, roll] em graus, ordem YXZ. */
   rot: Vec3;
+  /** Escondido na vista 3D (não muda os cálculos). */
+  hidden?: boolean;
+  /** Trancado: não se move com o gizmo nem com as setas. */
+  locked?: boolean;
 }
 
 export type SurfaceShape = 'plane' | 'cylinder' | 'dome' | 'mesh';

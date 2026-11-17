@@ -168,6 +168,13 @@ app.whenReady().then(() => {
     }));
   });
   ipcMain.on('ss:log', (_e, ...a) => log('app', ...a));
+  // Gravação automática do projeto (escreve num temporário e troca, para nunca ficar meio ficheiro).
+  const autoFile = () => path.join(app.getPath('userData'), 'autosave.ssim.json');
+  ipcMain.handle('ss:autosave', (_e, json) => {
+    try { const tmp = autoFile() + '.tmp'; fs.writeFileSync(tmp, String(json)); fs.renameSync(tmp, autoFile()); return true; }
+    catch (e) { log('autosave', String(e)); return false; }
+  });
+  ipcMain.handle('ss:autosave-load', () => { try { return fs.readFileSync(autoFile(), 'utf8'); } catch { return null; } });
 
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'Ficheiro', submenu: [{ role: 'quit', label: 'Sair' }] },

@@ -260,3 +260,11 @@ small.note { display: block; color: var(--dim); margin: -4px 0 8px; }
 .modal .lcrow input[type=number] { width: 100%; }
 .modal canvas.lcview { touch-action: none; }
 .modal .note.warn { color: #ff8a3d; }
+.ctxmenu { position: fixed; z-index: 60; min-width: 190px; padding: 4px; background: var(--panel, #1c2027); border: 1px solid var(--line, #333); border-radius: 5px; box-shadow: 0 8px 24px rgba(0,0,0,.45); display: grid; }
+.ctxmenu .ctitle { font-size: 11px; opacity: .6; padding: 4px 8px 6px; border-bottom: 1px solid var(--line, #333); margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ctxmenu button { background: none; border: 0; text-align: left; padding: 6px 8px; border-radius: 3px; color: inherit; cursor: pointer; }
+.ctxmenu button:hover { background: rgba(255,255,255,.08); }
+.ctxmenu button.danger { color: #ff6b6b; }
+#tree .row.hid .name { opacity: .45; font-style: italic; }
+#tree .row .flag { font-size: 11px; opacity: .7; }
+.modal .infobody { display: block; max-width: 560px; }

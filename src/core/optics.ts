@@ -46,6 +46,8 @@ export function resolveOptics(item: ProjectorItem, cat: Catalog): Optics | null 
         warnings.push(`Shift vertical ${item.shiftV}% fora da gama da lente (${range.v[0]}% a ${range.v[1]}%).`);
       if (item.shiftH < range.h[0] || item.shiftH > range.h[1])
         warnings.push(`Shift horizontal ${item.shiftH}% fora da gama da lente (${range.h[0]}% a ${range.h[1]}%).`);
+      if (shiftComboHigh(range, item.shiftV, item.shiftH))
+        warnings.push('Shift vertical e horizontal combinados perto do máximo: a maioria das lentes reduz a gama de um quando se usa o outro — confirma na calculadora do fabricante.');
     }
   }
 
@@ -55,6 +57,31 @@ export function resolveOptics(item: ProjectorItem, cat: Catalog): Optics | null 
     projector, lens, tr, trRange, aspect, lumens, w1, h1: w1 / aspect,
     shiftH: (item.shiftH / 100) * unit, shiftV: (item.shiftV / 100) * unit, warnings,
   };
+}
+
+/** Envolvente em losango: |V|/Vmáx + |H|/Hmáx > 1 (só quando os dois eixos têm shift). */
+export function shiftComboHigh(range: { v: [number, number]; h: [number, number] }, v: number, h: number): boolean {
+  if (!v || !h) return false;
+  const lim = (x: number, r: [number, number]) => (x >= 0 ? r[1] : -r[0]) || Infinity;
+  return Math.abs(v) / lim(v, range.v) + Math.abs(h) / lim(h, range.h) > 1 + 1e-9;
+}
+
+/**
+ * Tranca o lens shift aos limites da lente (como no projetor real). Devolve os valores corrigidos e uma mensagem
+ * quando houve correção; lente sem shift → 0 %.
+ */
+export function clampShift(item: Pick<ProjectorItem, 'model' | 'lens' | 'shiftV' | 'shiftH'>, cat: Catalog): { v: number; h: number; msg: string | null } {
+  const projector = cat.projector(item.model), lens = cat.lens(item.lens);
+  let v = item.shiftV, h = item.shiftH;
+  if (!projector || !lens) return { v, h, msg: null };
+  const range = cat.shiftRange(lens, projector);
+  if (!range) return v || h ? { v: 0, h: 0, msg: `A lente ${lens.model} não tem lens shift: ficou a 0 %.` } : { v, h, msg: null };
+  const c = (x: number, r: [number, number]) => Math.min(r[1], Math.max(r[0], x));
+  const nv = c(v, range.v), nh = c(h, range.h);
+  if (nv === v && nh === h) return { v, h, msg: null };
+  const msg = `Lens shift trancado à gama da ${lens.model}: V ${range.v[0]}…${range.v[1]} %, H ${range.h[0]}…${range.h[1]} %.`;
+  v = nv; h = nh;
+  return { v, h, msg };
 }
 
 /** Direção local (não normalizada, profundidade axial = 1) do ponto (u,v) do raster, u,v ∈ [−1,1]. */
