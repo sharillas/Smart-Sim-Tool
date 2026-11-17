@@ -31,7 +31,7 @@
       <button data-v="translate" class="on" title="Mover (W)">Mover</button><button data-v="rotate" title="Rodar (E)">Rodar</button>
     </div>
     <div class="seg only3d" id="maps">
-      <button data-v="cor" class="on" title="Cor de cada projetor; mais claro onde há sobreposição">Cobertura</button><button data-v="lux" title="Mapa de iluminância">Lux</button><button data-v="luz" title="Luz real de cada projetor na superfície, com test pattern, sombras e blend">Luz</button>
+      <button data-v="cor" class="on" title="Cor de cada projetor; mais claro onde há sobreposição">Cobertura</button><button data-v="lux" title="Mapa de iluminância">Lux</button><button data-v="luz" title="Luz real de cada projetor na superfície, com test pattern, sombras e blend">Luz</button><button data-v="foco" title="Desfoque de cada ponto em píxeis: verde = nítido (profundidade de campo)">Foco</button>
     </div>
     <div class="seg only3d" id="cone">
       <button data-v="frustum" class="on" title="Linhas do cone de projeção">Cone</button><button data-v="beam" class="on" title="Feixe de luz emitido pela lente">Feixe</button>
@@ -56,6 +56,8 @@
         <button data-add="plane">Tela plana</button>
         <button data-add="cylinder">Curva / 360°</button>
         <button data-add="dome">Cúpula</button>
+        <button data-add="truss">Truss</button>
+        <button id="addArray" title="Vários projetores de uma vez, com overlap, lente e altura (e truss)">Array de projetores…</button>
         <button id="importObj" title="Importar um modelo 3D (.obj) como superfície de projeção">Modelo 3D (OBJ)…</button>
       </div>
     </div>
@@ -63,7 +65,7 @@
   </aside>
 
   <main id="viewport">
-    <div id="legend"><span>0</span><i id="legendBar"></i><span id="legendMax"></span></div>
+    <div id="legend"><span id="legendMin">0</span><i id="legendBar"></i><span id="legendMax"></span></div>
     <div id="lightPanel" hidden>
       <label>Conteúdo <select id="lightContent"><option value="pattern">Test pattern</option><option value="grid">Grelha de alinhamento</option><option value="white">Branco</option><option value="color">Cor do projetor</option></select></label>
       <label>Exposição <input id="lightExposure" type="range" min="-3" max="3" step="0.1" value="0"></label>

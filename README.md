@@ -48,6 +48,30 @@ Abre **`dist/SmartSim.html`** com duplo clique (Chrome ou Edge). Não precisa de
   - **NDI** (só na app instalada): o botão **NDI** nas janelas de pixel map e do Canvas LED cria uma fonte NDI na rede.
     - Usa o NDI Tools ou o NDI Runtime instalado no PC, carregado com o koffi; não inclui o SDK.
     - Continua a enviar com a janela fechada, até se parar.
+- **Bloco C — projeção avançada:**
+  - **Truss** (Adicionar → Truss): Prolyte H30V, X30D e H40V; Global Truss F34 e F33; reta ou curva.
+    - Divide-se em segmentos de catálogo e entra na lista de material e no peso.
+    - Mostra os projetores pendurados (a menos de 0,8 m do eixo) e o peso deles.
+    - Medidas e pesos indicativos, de revendedores: confirma no catálogo e as cargas com um rigger.
+  - **Array de projetores…** (Adicionar):
+    - colunas × linhas (ou colunas automáticas), overlap, stacking;
+    - distância fixa, ou automática com uma distância máxima: escolhe a lente mais longa que cabe;
+    - todos à mesma altura (usa lens shift) ou cada um à altura da sua imagem;
+    - truss reta ou curva (no cilindro) por cima; em cúpula faz um anel no centro.
+  - **Ajuste automático ⚡** na truss: divide a superfície pelos projetores pendurados e escolhe lente, zoom, shift e inclinação. Prefere shift a inclinar.
+  - **Vinheta e uniformidade:**
+    - a luz cai nas bordas da lente (85 % nos cantos, sem dados do fabricante), com a média dos lúmenes ANSI mantida;
+    - resultados com uniformidade mín./média e densidade de píxeis;
+    - desliga-se nas definições do projeto.
+  - **Foco** (modo na vista 3D):
+    - mostra o desfoque de cada ponto em píxeis, com foco automático no centro ou à distância escrita;
+    - os resultados dão a profundidade de campo e a % nítida;
+    - é uma estimativa: chip ~0,7" e lente f/2 quando não há dados.
+  - **WATCHOUT (MPCDI):** ficheiro `.mpcdi` (MPCDI v2, perfil 2D) com o warp (`.pfm`, grelha até 32×32) e o blend (`.png`, gama 2,2) de cada projetor; uma superfície por buffer.
+  - **PIXERA ao vivo…** (só na app instalada):
+    - lê os projetores do PIXERA pela API nativa (JSON-RPC por TCP, porta 1400, `0xPX`);
+    - envia posição, rotação, throw ratio, lens shift e resolução aos que têm o mesmo nome;
+    - as unidades e os eixos são configuráveis porque ainda não foram confirmados num PIXERA real.
 
 `docs/exemplo-desenho-tecnico.pdf` é o PDF do projeto de demonstração.
 

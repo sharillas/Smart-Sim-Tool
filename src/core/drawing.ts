@@ -5,6 +5,7 @@ import type { LedWallItem, Project, ProjectorItem, SurfaceItem } from './model';
 import type { Analysis } from './report';
 import { ledColumns } from './led';
 import { surfaceWorld } from './surface';
+import { chordOffsets, trussType, trussWorld } from './truss';
 
 export type ViewKind = 'plan' | 'front' | 'side';
 export type P2 = [number, number];
@@ -147,6 +148,23 @@ export function buildView(project: Project, analysis: Analysis, cat: Catalog, vi
       const b = bboxDims(all, true);
       addLabel([b.cx, b.y1], w.name, view === 'plan' ? 11 : 2);
     }
+  }
+
+  // Truss: os tubos principais (contorno do perfil ao longo do eixo).
+  for (const item of project.items) {
+    if (item.type !== 'truss') continue;
+    const T = trussType(item.model), N = item.radius ? 32 : 1;
+    const offs = chordOffsets(T);
+    for (const [a, b] of offs) {
+      const pts: P2[] = [];
+      for (let i = 0; i <= N; i++) {
+        const w = trussWorld(item, -item.length / 2 + (item.length * i) / N);
+        const lat: Vec3 = [-w.tan[2], 0, w.tan[0]];
+        pts.push(pr([w.p[0] + lat[0] * a, w.p[1] + b, w.p[2] + lat[2] * a]));
+      }
+      prims.push({ k: 'poly', pts, closed: false, layer: 'surface', color: '#7a828e' });
+    }
+    addLabel(pr(trussWorld(item, 0).p), item.name, view === 'plan' ? -6 : 2);
   }
 
   let n = 0;

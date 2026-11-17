@@ -2,7 +2,7 @@
 import { DEG, Vec3, add, aimAngles, clamp, cross, dist, dot, len, mulMV, norm, rotYXZ, scale, sub } from './math';
 import type { Catalog } from './db';
 import type { Project, ProjectorItem, SurfaceItem } from './model';
-import { Optics, illuminance, pointToRaster, resolveOptics, worldRay } from './optics';
+import { Optics, blurPx, depthOfField, falloff, illuminance, pointToRaster, resolveOptics, worldRay } from './optics';
 import { Hit, Ray, intersectSurface, surfaceSize, surfaceWorld } from './surface';
 import { H3, UNIT, WarpStats, applyH, homography, inscribedRect, warpMaps, warpStats } from './warp';
 import { MeshData, samples } from './mesh';
@@ -48,6 +48,22 @@ export interface ProjectorResult {
   /** Orientação do conteúdo e a sua resolução (largura × altura como se vê na superfície). */
   turn: Turn;
   contentRes: [number, number];
+  /** Uniformidade da iluminância na imagem (mín. / média). */
+  uniformity: number;
+  /** Foco e profundidade de campo (estimativa: chip ~0,7", lente f/2 quando não há dados). */
+  focus: FocusResult | null;
+}
+
+export interface FocusResult {
+  /** Distância de focagem axial (m). */
+  distance: number;
+  auto: boolean;
+  /** Profundidade de campo com desfoque <= 1 píxel (m, axial). */
+  near: number;
+  far: number;
+  /** Fração da imagem com desfoque <= 1 píxel. */
+  sharp: number;
+  maxBlurPx: number;
 }
 
 const NU = 24, NV = 14, EDGE = 12;
@@ -73,7 +89,7 @@ export function analyzeProjector(item: ProjectorItem, project: Project, cat: Cat
     tr: 0, lumens: 0, res: [0, 0], throwDistance: null, centerHit: null, corners: [null, null, null, null],
     outline: [], hitFraction: 0, imageWidth: null, imageHeight: null, area: 0, luxAvg: 0, luxMin: 0, luxMax: 0,
     nitsAvg: 0, contrast: 0, pixelMm: null, incidenceDeg: null, powerW: 0, currentA: 0, weightKg: 0,
-    warp: warpStats(item.warp, [0, 0]), turn: contentTurn(item), contentRes: [0, 0],
+    warp: warpStats(item.warp, [0, 0]), turn: contentTurn(item), contentRes: [0, 0], uniformity: 0, focus: null,
   };
   if (!o) return { ...base, warnings: [`Modelo de projetor desconhecido: ${item.model}`] };
 
@@ -85,8 +101,10 @@ export function analyzeProjector(item: ProjectorItem, project: Project, cat: Cat
   const shoot = (u: number, v: number) => {
     const r = toRaster(u, v);
     const ray = worldRay(item, o, r[0], r[1]);
-    return { ray, hit: castRay(ray, surfaces) };
+    return { ray, hit: castRay(ray, surfaces), r };
   };
+  const vig = project.settings.vignette !== false;
+  const depths: number[] = [];
   const ws = warpStats(item.warp, o.projector.res);
 
   const grid: (Vec3 | null)[] = new Array(NU * NV).fill(null);
@@ -94,16 +112,18 @@ export function analyzeProjector(item: ProjectorItem, project: Project, cat: Cat
   let hits = 0, area = 0, flux = 0, gainFlux = 0, luxMin = Infinity, luxMax = 0;
   for (let j = 0; j < NV; j++) {
     for (let i = 0; i < NU; i++) {
-      const { ray, hit } = shoot(-1 + ((i + 0.5) * 2) / NU, -1 + ((j + 0.5) * 2) / NV);
+      const { ray, hit, r } = shoot(-1 + ((i + 0.5) * 2) / NU, -1 + ((j + 0.5) * 2) / NV);
       if (!hit) continue;
       const cosAxis = dot(ray.d, axis);
-      const e = illuminance(o, hit.t * cosAxis, -dot(ray.d, hit.n), cosAxis);
+      const f = falloff(o, r[0], r[1], vig);
+      const e = illuminance(o, hit.t * cosAxis, -dot(ray.d, hit.n), cosAxis) * f;
       if (e <= 0) continue;
       grid[j * NU + i] = hit.p;
+      depths.push(hit.t * cosAxis);
       hits++;
-      area += cellFlux / e;
-      flux += cellFlux;
-      gainFlux += cellFlux * (gainOf.get(hit.surfaceId) ?? 1);
+      area += (cellFlux * f) / e;
+      flux += cellFlux * f;
+      gainFlux += cellFlux * f * (gainOf.get(hit.surfaceId) ?? 1);
       luxMin = Math.min(luxMin, e);
       luxMax = Math.max(luxMax, e);
     }
@@ -145,6 +165,17 @@ export function analyzeProjector(item: ProjectorItem, project: Project, cat: Cat
   if (hitFraction === 0) warnings.push('A imagem não atinge nenhuma superfície.');
   else if (hitFraction < 0.995) warnings.push(`${Math.round((1 - hitFraction) * 100)}% do raster cai fora das superfícies.`);
 
+  // Foco: automático no centro da imagem (ou à distância pedida); nítido = desfoque <= 1 píxel.
+  let focus: FocusResult | null = null;
+  const autoF = center.hit ? center.hit.t * dot(center.ray.d, axis) : null;
+  const zf = item.focusM && item.focusM > 0 ? item.focusM : autoF;
+  if (zf && depths.length) {
+    let sharp = 0, maxB = 0;
+    for (const z of depths) { const b = blurPx(o, z, zf); if (b <= 1) sharp++; maxB = Math.max(maxB, b); }
+    focus = { distance: zf, auto: !(item.focusM && item.focusM > 0), ...depthOfField(o, zf), sharp: sharp / depths.length, maxBlurPx: maxB };
+    if (focus.sharp < 0.95) warnings.push(`Só ${Math.round(focus.sharp * 100)}% da imagem fica nítida (desfoque até ${maxB.toFixed(1)} px): a superfície sai da profundidade de campo.`);
+  }
+
   return {
     ...base,
     ok: hitFraction > 0,
@@ -176,6 +207,8 @@ export function analyzeProjector(item: ProjectorItem, project: Project, cat: Cat
     warp: ws,
     turn: contentTurn(item),
     contentRes: contentRes(o.projector.res, contentTurn(item)),
+    uniformity: hits && luxAvg > 0 ? luxMin / luxAvg : 0,
+    focus,
   };
 }
 
@@ -218,9 +251,37 @@ export interface LuxMap {
   overlap: number;
   luxAvg: number;
   nitsAvg: number;
+  /** Iluminância mínima nas células cobertas e uniformidade (mín. / média). */
+  luxMin: number;
+  uniformity: number;
+  /** Desfoque máximo (px) por célula entre os projetores que a cobrem; vazio nos modelos importados. */
+  blur: Float32Array;
+  /** Fração da área coberta com desfoque <= 1 px. */
+  sharp: number;
+  /** Densidade de píxeis média (px por metro, do projetor mais fino em cada célula). */
+  pxPerM: number;
 }
 
-interface Lit { item: ProjectorItem; index: number; o: Optics; toImage: ReturnType<typeof rasterToImage> }
+interface Lit { item: ProjectorItem; index: number; o: Optics; toImage: ReturnType<typeof rasterToImage>; zf: number }
+
+/** Distância de focagem axial do projetor: a pedida, ou a do centro da imagem na primeira superfície. */
+export function focusOf(item: ProjectorItem, o: Optics, surfaces: SurfaceItem[]): number {
+  if (item.focusM && item.focusM > 0) return item.focusM;
+  const ray = worldRay(item, o, 0, 0), h = castRay(ray, surfaces);
+  if (!h) return 0;
+  const axis = mulMV(rotYXZ(item.rot[0], item.rot[1], item.rot[2]), [0, 0, -1]);
+  return h.t * dot(ray.d, axis);
+}
+
+function litProjectors(project: Project, cat: Catalog): Lit[] {
+  const surfaces = surfacesOf(project);
+  return projectorsOf(project)
+    .map((item, index) => {
+      const o = item.on ? resolveOptics(item, cat) : null;
+      return o ? { item, index, o, toImage: rasterToImage(item), zf: focusOf(item, o, surfaces) } : null;
+    })
+    .filter((x): x is Lit => x !== null);
+}
 
 /** Mapa de luz de uma superfície somando todos os projetores ligados (sem oclusão entre superfícies). */
 export function surfaceLuxMap(surface: SurfaceItem, project: Project, cat: Catalog, nu = 96, nv = 54): LuxMap {
@@ -228,32 +289,36 @@ export function surfaceLuxMap(surface: SurfaceItem, project: Project, cat: Catal
   const lux = new Float32Array(nu * nv);
   const count = new Uint8Array(nu * nv);
   const mask = new Uint32Array(nu * nv);
-  const projectors = projectorsOf(project)
-    .map((item, index) => ({ item, index, o: item.on ? resolveOptics(item, cat) : null, toImage: rasterToImage(item) }))
-    .filter((x): x is Lit => x.o !== null);
+  const blur = new Float32Array(nu * nv);
+  const dens = new Float32Array(nu * nv);
+  const projectors = litProjectors(project, cat);
+  const vig = project.settings.vignette !== false;
 
   for (let j = 0; j < nv; j++) {
     for (let i = 0; i < nu; i++) {
       const { p, n } = surfaceWorld(surface, (i + 0.5) / nu, (j + 0.5) / nv);
       const k = j * nu + i;
-      for (const { item, index, o, toImage } of projectors) {
+      for (const { item, index, o, toImage, zf } of projectors) {
         const r = pointToRaster(item, o, p);
         if (!r || !toImage(r.u, r.v)) continue;
         const toProj = norm(sub(item.pos, p));
         let cosInc = dot(n, toProj);
         if (surface.twoSided) cosInc = Math.abs(cosInc);
         if (cosInc <= 0) continue;
-        const e = illuminance(o, r.depth, cosInc, r.depth / dist(item.pos, p));
-        if (e <= 0) continue;
-        lux[k] += e;
+        const e0 = illuminance(o, r.depth, cosInc, r.depth / dist(item.pos, p));
+        if (e0 <= 0) continue;
+        lux[k] += e0 * falloff(o, r.u, r.v, vig);
         count[k]++;
         mask[k] |= 1 << (index % 32);
+        // Sem vinheta, E·N/Φ é o n.º de píxeis por m² deste projetor nesta célula.
+        dens[k] = Math.max(dens[k], (e0 * o.projector.res[0] * o.projector.res[1]) / o.lumens);
+        if (zf > 0) blur[k] = Math.max(blur[k], blurPx(o, r.depth, zf));
       }
     }
   }
-  let covered = 0, over = 0, sum = 0, maxLux = 0;
+  let covered = 0, over = 0, sum = 0, maxLux = 0, minLux = Infinity, sharp = 0, pxSum = 0;
   for (let k = 0; k < lux.length; k++) {
-    if (count[k] > 0) { covered++; sum += lux[k]; }
+    if (count[k] > 0) { covered++; sum += lux[k]; minLux = Math.min(minLux, lux[k]); if (blur[k] <= 1) sharp++; pxSum += Math.sqrt(dens[k]); }
     if (count[k] > 1) over++;
     if (lux[k] > maxLux) maxLux = lux[k];
   }
@@ -264,6 +329,9 @@ export function surfaceLuxMap(surface: SurfaceItem, project: Project, cat: Catal
     overlap: over / lux.length,
     luxAvg,
     nitsAvg: (luxAvg * surface.gain) / Math.PI,
+    luxMin: covered ? minLux : 0,
+    uniformity: covered && luxAvg > 0 ? minLux / luxAvg : 0,
+    blur, sharp: covered ? sharp / covered : 0, pxPerM: covered ? pxSum / covered : 0,
   };
 }
 
@@ -285,10 +353,9 @@ function meshLuxMap(surface: SurfaceItem, project: Project, cat: Catalog): LuxMa
   const T = sc?.s ?? [], n = T.length;
   const lux = new Float32Array(n), count = new Uint8Array(n), mask = new Uint32Array(n);
   const R = rotYXZ(surface.rot[0], surface.rot[1], surface.rot[2]);
-  const projectors = projectorsOf(project)
-    .map((item, index) => ({ item, index, o: item.on ? resolveOptics(item, cat) : null, toImage: rasterToImage(item) }))
-    .filter((x): x is Lit => x.o !== null);
-  let area = 0, covA = 0, overA = 0, sum = 0, maxLux = 0;
+  const projectors = litProjectors(project, cat);
+  const vig = project.settings.vignette !== false;
+  let area = 0, covA = 0, overA = 0, sum = 0, maxLux = 0, minLux = Infinity;
   for (let t = 0; t < n; t++) {
     const c = T[t].c, w = mulMV(R, [c[0] * k, c[1] * k, c[2] * k]);
     const p: Vec3 = [surface.pos[0] + w[0], surface.pos[1] + w[1], surface.pos[2] + w[2]];
@@ -300,13 +367,13 @@ function meshLuxMap(surface: SurfaceItem, project: Project, cat: Catalog): LuxMa
       const first = castRay({ o: item.pos, d: norm(toP) }, surfaces);
       if (first && first.t < d - Math.max(0.01, d * 1e-3)) continue;
       const cosInc = Math.abs(dot(nw, norm(sub(item.pos, p))));
-      const e = illuminance(o, r.depth, cosInc, r.depth / dist(item.pos, p));
+      const e = illuminance(o, r.depth, cosInc, r.depth / dist(item.pos, p)) * falloff(o, r.u, r.v, vig);
       if (e <= 0) continue;
       lux[t] += e; count[t]++; mask[t] |= 1 << (index % 32);
     }
     const a = T[t].a;
     area += a;
-    if (count[t]) { covA += a; sum += lux[t] * a; }
+    if (count[t]) { covA += a; sum += lux[t] * a; minLux = Math.min(minLux, lux[t]); }
     if (count[t] > 1) overA += a;
     if (lux[t] > maxLux) maxLux = lux[t];
   }
@@ -315,6 +382,8 @@ function meshLuxMap(surface: SurfaceItem, project: Project, cat: Catalog): LuxMa
     nu: n, nv: 1, lux, count, mask, maxLux,
     coverage: area ? covA / area : 0, overlap: area ? overA / area : 0,
     luxAvg, nitsAvg: (luxAvg * surface.gain) / Math.PI,
+    luxMin: covA ? minLux : 0, uniformity: covA && luxAvg > 0 ? minLux / luxAvg : 0,
+    blur: new Float32Array(0), sharp: 0, pxPerM: 0,
   };
   if (mesh) meshMapCache.set(mesh, { key, map });
   return map;

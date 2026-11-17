@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('smartsimHost', {
   ndiStart: (id, name) => ipcRenderer.invoke('ss:ndi-start', id, name),
   ndiFrame: (id, w, h, fps, data) => ipcRenderer.invoke('ss:ndi-frame', id, w, h, fps, data),
   ndiStop: (id) => ipcRenderer.invoke('ss:ndi-stop', id),
+  pixeraCall: (host, port, calls) => ipcRenderer.invoke('ss:pixera-call', host, port, calls),
   loadAutosave: () => ipcRenderer.invoke('ss:autosave-load'),
   log: (...a) => ipcRenderer.send('ss:log', ...a),
 });

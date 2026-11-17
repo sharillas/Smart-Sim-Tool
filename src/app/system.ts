@@ -58,6 +58,7 @@ interface Host {
   ndiStart?(id: string, name: string): Promise<{ ok: boolean; error?: string }>;
   ndiFrame?(id: string, w: number, h: number, fps: number, data: Uint8Array): Promise<{ ok: boolean; error?: string; connections?: number }>;
   ndiStop?(id: string): Promise<boolean>;
+  pixeraCall?(host: string, port: number, calls: { method: string; params?: Record<string, unknown> }[]): Promise<{ ok: boolean; error?: string; results: { result?: unknown; error?: string }[] }>;
 }
 export const host: Host | undefined = (window as unknown as { smartsimHost?: Host }).smartsimHost;
 

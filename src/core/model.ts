@@ -23,6 +23,8 @@ export interface Settings {
   mainsVoltage: number;
   /** Luz ambiente estimada na superfície (lux), para o contraste. */
   ambientLux: number;
+  /** Queda de luz nas bordas da lente (vinheta); ausente = ligada. */
+  vignette?: boolean;
 }
 
 interface Base {
@@ -77,6 +79,19 @@ export interface ProjectorItem extends Base {
   warp?: Warp;
   /** Orientação do conteúdo (retrato quando o projetor está rodado 90°). Por omissão segue o roll. */
   orient?: Orient;
+  /** Distância de focagem ao longo do eixo (m); 0 ou ausente = automática (centro da imagem). */
+  focusM?: number;
+}
+
+/** Truss: reta (raio 0) ou curva no plano horizontal; `pos` é o centro do perfil a meio do comprimento. */
+export interface TrussItem extends Base {
+  type: 'truss';
+  /** Id do tipo de truss (core/truss.ts). */
+  model: string;
+  /** Comprimento ao longo do eixo (m). */
+  length: number;
+  /** Raio da curva (m), com sinal: 0 = reta; > 0 = côncava para +Z (como o cilindro). */
+  radius: number;
 }
 
 export interface LedWallItem extends Base {
@@ -144,7 +159,7 @@ export interface DiagNode {
 export interface DiagLink { id: string; from: DiagPort; to: DiagPort; label?: string }
 export interface Diagram { nodes: DiagNode[]; links: DiagLink[] }
 
-export type Item = SurfaceItem | ProjectorItem | LedWallItem;
+export type Item = SurfaceItem | ProjectorItem | LedWallItem | TrussItem;
 
 /** Distância medida com a régua (pontos em metros). */
 export interface Measure { id: string; a: Vec3; b: Vec3 }
@@ -197,6 +212,10 @@ export function newLedWall(n: number, panel: string): LedWallItem {
     id: newId('l'), type: 'ledwall', name: `LED ${n}`, panel, cols: 8, rows: 5, curveDeg: 0, brightnessPct: 100,
     pos: [0, 1.75, 0], rot: [0, 0, 0],
   };
+}
+
+export function newTruss(n: number, model: string): TrussItem {
+  return { id: newId('t'), type: 'truss', name: `Truss ${n}`, model, length: 6, radius: 0, pos: [0, 6, 8], rot: [0, 0, 0] };
 }
 
 export function emptyProject(): Project {

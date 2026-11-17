@@ -24,6 +24,8 @@ export interface DbProjector {
   body: { w: number; h: number; d: number };
   kg: number;
   power?: { max?: number; typ?: number; stby?: number; note?: string };
+  /** Uniformidade cantos/centro publicada (0–1); sem dados usa 0,85. */
+  uniformity?: number;
   verified?: boolean;
   src?: string[];
 }
@@ -40,6 +42,8 @@ export interface DbLens {
   shiftBy?: Record<string, ShiftRange | null>;
   /** Lúmenes efetivos por projetor quando a lente reduz o fluxo. */
   lumens?: Record<string, number>;
+  /** Abertura (número f) para a profundidade de campo; sem dados usa 2,0. */
+  fNumber?: number;
   src?: string[];
 }
 

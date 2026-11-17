@@ -282,6 +282,52 @@ Núcleo de cálculo testado · base de dados · protótipo 3D · PDF A3 · shell
   - **Ritmo:** a página envia os frames por IPC, um de cada vez; 30 fps quando animado e 2 fps quando estático, até 3840 px.
   - **Empacotamento:** o `asarUnpack` tira o `.node` do asar.
 
+### Bloco C — projeção avançada
+
+- **Truss** (`core/truss.ts`, `TrussItem`):
+  - **Geometria:** `pos` é o centro do perfil a meio do comprimento. Com `radius ≠ 0` curva no plano horizontal, com o centro em (0, 0, R) local, como o cilindro.
+  - **Catálogo:** perfis quadrado e triangular, com segmentos de catálogo.
+  - **`trussSegments`:** reparte do maior para o menor; o resto arredonda para o menor.
+  - **Lista de material e peso:** `analysis.trusses` dá o peso e os projetores a ≤ 0,8 m do eixo.
+- **Arrays** (`core/arrays.ts`):
+  - **`fitProjector`:**
+    - yaw para o alvo, com o eixo horizontal;
+    - TR = distância horizontal / (largura × cos do ângulo com a normal);
+    - lente com o zoom mais perto do meio;
+    - shift vertical = tan φ · TR · aspeto, trancado à lente; o resto vira pitch.
+  - **`planArray`:**
+    - a altura da superfície (com as linhas) dá a largura mínima da imagem;
+    - em automático usa o menor n.º de colunas com overlap ≥ ao pedido, e o overlap real reparte as imagens pela largura exata;
+    - distância automática: a lente com o meio de zoom mais perto de 2:1, ou, com distância máxima, a lente mais longa que cabe;
+    - na cúpula, as colunas dão a volta ao azimute.
+  - **`fitTruss`:** agrupa os projetores pendurados pela ordem na truss (os empilhados a < 0,15 m partilham a imagem) e ajusta cada um à sua faixa.
+- **Vinheta:**
+  - `falloff = (1 − k·r²)/(1 − k/3)`, com r² = (u² + v²)/2 e k = 1 − uniformidade (0,85 por omissão);
+  - média 1 no raster, por isso o fluxo conserva-se;
+  - `Settings.vignette = false` desliga-a.
+- **Uniformidade e densidade:** `LuxMap.uniformity` = mín./média. `pxPerM` = √(E·N/Φ), sem vinheta, do projetor mais fino.
+- **Foco:**
+  - D = TR × 15,5 mm / f (f/2 por omissão; `lens.fNumber`);
+  - desfoque = D·|z − zf| / zf / (z·w1/resX), com z axial;
+  - profundidade de campo de 1 px: near = D/(D/zf + c), far = D/(D/zf − c), com c = w1/resX;
+  - `ProjectorItem.focusM` (0 = automático, no centro da imagem).
+- **MPCDI** (`core/mpcdi.ts`):
+  - **Ficheiro:** ZIP sem compressão com o `mpcdi.xml` (profile 2d, geometry 1, versão 2.0), escrito sem dependências.
+  - **Buffers e regiões:**
+    - cada superfície é um buffer, com a densidade do projetor mais fino;
+    - cada projetor é a região que ocupa na superfície (UV normalizado, origem em cima à esquerda).
+  - **Warp:**
+    - grelha de raios no raster inteiro, sem o warp interno;
+    - PFM com as coordenadas na região e as linhas de baixo para cima;
+    - os buracos ficam com o vizinho.
+  - **Alpha:** o `blendGrid` com gama 2,2 embutido, em PNG de 8 bits.
+- **PIXERA** (`core/pixera.ts` e `electron/pixera.cjs`):
+  - **Ligação:** JSON-RPC 2.0 por TCP com o delimitador `0xPX`; uma ligação por pedido, com as chamadas em sequência e cada resposta esperada pelo id.
+  - **Métodos:**
+    - `Pixera.Projectors.getProjectorNames` e `getProjectorWithName` (dá o handle);
+    - `Pixera.Projectors.Projector.setPosition`, `setRotation`, `setResolution`, `setThrowRatio`, `setHorizontalLensShift` e `setVerticalLensShift`.
+  - **Segurança:** o IPC só aceita métodos `Pixera.*` e o anfitrião e a porta escritos pelo utilizador.
+
 ### Fase 3b — Diagrama de sinal
 - **Entregue na v0.2:** aba de diagrama com equipamento da base de dados, elementos da cena, ligações por tipo de sinal, geração a partir da cena e folha no PDF.
 - **Entregue na v0.3:** ligações arrastadas de porta para porta (e mudança de ponta), editor de equipamento com biblioteca do utilizador guardada também nos projetos.

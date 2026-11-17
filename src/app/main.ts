@@ -3,9 +3,13 @@ import equipment from '../../data/equipment.json';
 import { Catalog, EquipmentDb } from '../core/db';
 import type { Vec3 } from '../core/math';
 import {
-  Item, LedWallItem, Project, ProjectorItem, SurfaceItem, SurfaceShape,
-  PROJECTOR_COLORS, demoProject, emptyProject, newId, newLedWall, newProjector, newSurface, parseProject,
+  Item, LedWallItem, Project, ProjectorItem, SurfaceItem, SurfaceShape, TrussItem,
+  PROJECTOR_COLORS, demoProject, emptyProject, newId, newLedWall, newProjector, newSurface, newTruss, parseProject,
 } from '../core/model';
+import { TRUSS_NOTE, TRUSS_TYPES, trussArcDeg, trussType } from '../core/truss';
+import { ArrayOpts, applyFit, fitTruss, planArray } from '../core/arrays';
+import { mpcdiFile } from '../core/mpcdi';
+import { PIXERA_PORT, PixeraConv, defaultConv, matchByName, projectorCalls } from '../core/pixera';
 import { Overlap, fmtLen, overlaps, pointInfo } from '../core/measure';
 import { Analysis, analyzeProject } from '../core/report';
 import { aimRotation, autoKeystone, autoLens } from '../core/coverage';
@@ -24,7 +28,7 @@ import { surfaceWorld } from '../core/surface';
 import { clampShift } from '../core/optics';
 import { projectorsCsv, sceneObj } from '../core/sceneexport';
 import { buildPdf } from '../pdf/sheet';
-import { LightContent, MapMode, MeasureMode, PickPoint, RAMP_CSS, ViewMode, Viewport } from './viewport';
+import { FOCUS_CSS, LightContent, MapMode, MeasureMode, PickPoint, RAMP_CSS, ViewMode, Viewport } from './viewport';
 import { SystemPanel, host } from './system';
 import { generateDiagram, pruneDiagram } from '../core/diagram';
 import { embedLibrary } from '../core/library';
@@ -235,12 +239,13 @@ function select(id: string | null): void {
 }
 
 // ── Árvore da cena ────────────────────────────────────────────────────────
-const ICON: Record<Item['type'], string> = { projector: '◣', surface: '▭', ledwall: '▦' };
+const ICON: Record<Item['type'], string> = { projector: '◣', surface: '▭', ledwall: '▦', truss: '⊟' };
+const TYPE_NAME: Record<Item['type'], string> = { projector: 'Projetor', surface: 'Superfície', ledwall: 'Parede LED', truss: 'Truss' };
 
 function renderTree(): void {
   const list = $('tree');
   list.replaceChildren();
-  const groups: [Item['type'], string][] = [['surface', 'Superfícies'], ['projector', 'Projetores'], ['ledwall', 'Paredes LED']];
+  const groups: [Item['type'], string][] = [['surface', 'Superfícies'], ['projector', 'Projetores'], ['ledwall', 'Paredes LED'], ['truss', 'Truss']];
   for (const [type, title] of groups) {
     const items = project.items.filter((i) => i.type === type);
     if (!items.length) continue;
@@ -295,7 +300,7 @@ function itemMenu(item: Item, x: number, y: number): void {
 function duplicateItem(item: Item): void {
   commit();
   const c = structuredClone(item) as Item;
-  c.id = newId(item.type === 'projector' ? 'p' : item.type === 'surface' ? 's' : 'l');
+  c.id = newId({ projector: 'p', surface: 's', ledwall: 'l', truss: 't' }[item.type]);
   c.name = `${item.name} (cópia)`;
   c.pos = [item.pos[0] + 1, item.pos[1], item.pos[2]];
   delete c.locked; delete c.hidden;
@@ -312,7 +317,7 @@ function openInfo(item: Item): void {
   const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
   window.addEventListener('keydown', onKey, true);
   back.addEventListener('pointerdown', (e) => { if (e.target === back) close(); });
-  const head: [string, string][] = [['Tipo', { projector: 'Projetor', surface: 'Superfície', ledwall: 'Parede LED' }[item.type]]];
+  const head: [string, string][] = [['Tipo', TYPE_NAME[item.type]]];
   if (item.type === 'projector') {
     const m = cat.projector(item.model), l = cat.lens(item.lens);
     head.push(['Modelo', m ? `${m.brand} ${m.model} — ${m.res[0]}×${m.res[1]}` : item.model], ['Lente', l?.model ?? '—'],
@@ -324,6 +329,10 @@ function openInfo(item: Item): void {
     const w = analysis.wiring.find((x) => x.id === item.id);
     if (w) head.push(['Controladora', w.processor ? `${w.processor.brand} ${w.processor.model} × ${w.processorsNeeded}` : 'por escolher'],
       ['Portas de dados usadas', String(w.data.filter((c) => c.tiles.length).length)], ['Circuitos de corrente', String(w.power.filter((c) => c.tiles.length).length)]);
+  } else if (item.type === 'truss') {
+    const tt = trussType(item.model);
+    head.push(['Modelo', `${tt.brand} ${tt.model} (${tt.profile === 'square' ? 'quadrada' : 'triangular'} ${Math.round(tt.size * 1000)} mm)`],
+      ['Comprimento', `${n(item.length)} m`], ['Curva', item.radius ? `R ${n(Math.abs(item.radius))} m, ${n(trussArcDeg(item), 1)}°` : 'reta']);
   } else head.push(['Forma', { plane: 'Plano', cylinder: 'Cilindro', dome: 'Cúpula', mesh: 'Modelo 3D' }[item.shape]], ['Ganho', String(item.gain)]);
   head.push(['Posição (m)', item.pos.map((v) => n(v, 3)).join(' · ')], ['Rotação (°) yaw · pitch · roll', item.rot.map((v) => n(v, 1)).join(' · ')]);
   const res = h('div', { class: 'results' });
@@ -355,7 +364,7 @@ function lockShift(p: ProjectorItem): string | null {
 let shiftToastAt = 0;
 const shiftToast = (msg: string | null) => { if (msg && Date.now() - shiftToastAt > 2500) { shiftToastAt = Date.now(); toast(msg, true); } };
 
-function addItem(kind: 'projector' | 'ledwall' | SurfaceShape): void {
+function addItem(kind: 'projector' | 'ledwall' | 'truss' | SurfaceShape): void {
   commit();
   const count = (t: Item['type']) => project.items.filter((i) => i.type === t).length + 1;
   let item: Item;
@@ -365,6 +374,7 @@ function addItem(kind: 'projector' | 'ledwall' | SurfaceShape): void {
     item = newProjector(count('projector'), m.id, (m.id === 'pt-rq25k' ? 'ET-D75LE20' : lenses[Math.floor(lenses.length / 2)]?.id) ?? '');
   }
   else if (kind === 'ledwall') item = newLedWall(count('ledwall'), cat.db.led[0].id);
+  else if (kind === 'truss') item = newTruss(count('truss'), TRUSS_TYPES[0].id);
   else item = newSurface(kind, count('surface'));
   project.items.push(item);
   selected = item.id;
@@ -435,11 +445,12 @@ function renderForm(): void {
   const item = project.items.find((i) => i.id === selected);
   if (!item) return renderProjectForm(box);
 
-  $('formTitle').textContent = { projector: 'Projetor', surface: 'Superfície', ledwall: 'Parede LED' }[item.type];
+  $('formTitle').textContent = TYPE_NAME[item.type];
   box.append(field('Nome', textInput(() => item.name, (v) => { item.name = v; })));
 
   if (item.type === 'projector') projectorForm(box, item);
   else if (item.type === 'surface') surfaceForm(box, item);
+  else if (item.type === 'truss') trussForm(box, item);
   else ledForm(box, item);
 
   box.append(vec3Row('Posição (m)', () => item.pos, ['X', 'Y', 'Z'], 0.1), vec3Row('Rotação (°)', () => item.rot, ['Yaw', 'Pitch', 'Roll'], 1));
@@ -483,6 +494,8 @@ function projectorForm(box: HTMLElement, p: ProjectorItem): void {
     h('label', { class: 'axis' }, h('em', {}, 'V'), numInput(() => p.shiftV, (v) => { p.shiftV = v; shiftToast(lockShift(p)); }, 1, true)),
     h('label', { class: 'axis' }, h('em', {}, 'H'), numInput(() => p.shiftH, (v) => { p.shiftH = v; shiftToast(lockShift(p)); }, 1, true))),
     h('small', {}, sr ? `Gama V ${sr.v[0]}…${sr.v[1]} · H ${sr.h[0]}…${sr.h[1]} · ${unit}` : 'Lente sem lens shift')));
+  box.append(field('Foco (m, 0 = automático)', numInput(() => p.focusM ?? 0, (v) => { p.focusM = v > 0 ? v : undefined; }, 0.1),
+    'Distância de focagem ao longo do eixo. Automático = centro da imagem. Vê o modo «Foco» na vista 3D.'));
 
   const surfaces = project.items.filter((i): i is SurfaceItem => i.type === 'surface');
   if (surfaces.length) {
@@ -651,7 +664,8 @@ function renderProjectForm(box: HTMLElement): void {
     h('div', { class: 'inline' }, t('Desenhou', 'author'), t('Revisão', 'revision')), t('Data', 'date'), t('Notas (vão para o PDF)', 'notes'),
     h('div', { class: 'inline' },
       field('Tensão (V)', numInput(() => project.settings.mainsVoltage, (v) => { project.settings.mainsVoltage = Math.max(1, v); }, 1)),
-      field('Luz ambiente (lux)', numInput(() => project.settings.ambientLux, (v) => { project.settings.ambientLux = Math.max(0, v); }, 1))));
+      field('Luz ambiente (lux)', numInput(() => project.settings.ambientLux, (v) => { project.settings.ambientLux = Math.max(0, v); }, 1))),
+    checkbox('Queda de luz nas bordas da lente (vinheta)', () => project.settings.vignette !== false, (v) => { project.settings.vignette = v ? undefined : false; }));
   if (project.items.some((i) => i.type === 'projector'))
     box.append(h('div', { class: 'actions' }, h('button', { onclick: () => openPatterns(null) }, 'Test patterns de todos os projetores…')));
   if (project.items.some((i) => i.type === 'ledwall'))
@@ -660,7 +674,9 @@ function renderProjectForm(box: HTMLElement): void {
   if (project.items.length)
     box.append(h('h3', { class: 'sub' }, 'Exportar para media servers'), h('div', { class: 'actions wrap' },
       h('button', { title: 'Superfícies e paredes LED em OBJ (metros, Y para cima), com UV — disguise, PIXERA, WATCHOUT…', onclick: () => download(`${fileName()}_cena.obj`, sceneObj(project, cat), 'model/obj') }, 'Cena 3D (OBJ)'),
-      project.items.some((i) => i.type === 'projector') ? h('button', { title: 'Posição, rotação, lente, throw ratio, shift e imagem de cada projetor', onclick: () => download(`${fileName()}_projetores.csv`, projectorsCsv(project, cat, analysis), 'text/csv') }, 'Projetores (CSV)') : null));
+      project.items.some((i) => i.type === 'projector') ? h('button', { title: 'Posição, rotação, lente, throw ratio, shift e imagem de cada projetor', onclick: () => download(`${fileName()}_projetores.csv`, projectorsCsv(project, cat, analysis), 'text/csv') }, 'Projetores (CSV)') : null,
+      project.items.some((i) => i.type === 'projector') ? h('button', { title: 'MPCDI v2 (2D Media): warp e blend de cada projetor — WATCHOUT 7 e outros', onclick: () => exportMpcdi() }, 'WATCHOUT (MPCDI)') : null,
+      project.items.some((i) => i.type === 'projector') && host?.pixeraCall ? h('button', { title: 'Envia posição, rotação, throw ratio, shift e resolução para o PIXERA pela rede', onclick: () => openPixera() }, 'PIXERA ao vivo…') : null));
   const ms = project.measures ?? [];
   box.append(h('h3', { class: 'sub' }, `Medidas da régua (${ms.length})`));
   if (!ms.length) box.append(h('p', { class: 'note' }, 'Usa a Régua (R) na barra de cima para medir entre dois pontos.'));
@@ -671,6 +687,190 @@ function renderProjectForm(box: HTMLElement): void {
       h('button', { class: 'mini', title: 'Apagar', onclick: () => { commit(); project.measures = ms.filter((x) => x.id !== m.id); update(true); } }, '×')));
   });
   if (ms.length) box.append(h('div', { class: 'actions' }, h('button', { onclick: () => { commit(); project.measures = []; update(true); } }, 'Apagar todas')));
+}
+
+// ── Truss, arrays e ajuste automático ─────────────────────────────────────
+function trussForm(box: HTMLElement, t: TrussItem): void {
+  box.append(field('Modelo', selectInput(TRUSS_TYPES.map((x) => ({ value: x.id, label: `${x.model} — ${x.profile === 'square' ? 'quadrada' : 'triangular'} ${Math.round(x.size * 1000)} mm`, group: x.brand })),
+    () => t.model, (v) => { t.model = v; })));
+  box.append(h('div', { class: 'inline' },
+    field('Comprimento (m)', numInput(() => t.length, (v) => { t.length = Math.max(0.25, v); }, 0.5)),
+    field('Raio (m, 0 = reta)', numInput(() => t.radius, (v) => { t.radius = Math.abs(v) < 0.5 ? 0 : v; }, 0.5))));
+  box.append(h('small', { class: 'note' }, 'Raio positivo: côncava para +Z (como o cilindro); negativo: para o outro lado. Projetores a menos de 0,8 m do eixo contam como pendurados.'));
+  const surfaces = project.items.filter((i): i is SurfaceItem => i.type === 'surface');
+  if (!surfaces.length) return;
+  const target = h('select', {}, ...surfaces.map((x) => h('option', { value: x.id }, x.name)));
+  const ov = h('input', { type: 'number', min: 0, max: 50, step: 1, value: 15, style: 'width:64px' });
+  box.append(h('h3', { class: 'sub' }, 'Ajuste automático ⚡'),
+    h('div', { class: 'actions wrap' }, target, h('label', { class: 'check' }, 'Overlap %', ov),
+      h('button', { class: 'primary', title: 'Divide a superfície pelos projetores desta truss e escolhe lente, zoom, shift e inclinação (prefere shift a inclinar)', onclick: () => {
+        const r = fitTruss(project, cat, t, target.value, (+ov.value || 0) / 100);
+        if (typeof r === 'string') return toast(r, true);
+        commit();
+        for (const it of project.items) if (it.type === 'projector' && r.fits.has(it.id)) applyFit(it, r.fits.get(it.id)!);
+        update(true);
+        toast(r.warnings.length ? r.warnings.join(' ') : `${r.fits.size} projetores ajustados.`, r.warnings.length > 0);
+      } }, 'Ajustar projetores')));
+}
+
+function modal(title: string, body: HTMLElement, foot: (close: () => void) => (HTMLElement | null)[], cls = ''): () => void {
+  const back = h('div', { class: 'modal-back' });
+  const close = () => { back.remove(); window.removeEventListener('keydown', onKey, true); };
+  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  window.addEventListener('keydown', onKey, true);
+  back.addEventListener('pointerdown', (e) => { if (e.target === back) close(); });
+  back.append(h('div', { class: `modal ${cls}` }, h('h2', {}, title), body, h('div', { class: 'foot' }, ...foot(close))));
+  document.body.append(back);
+  return close;
+}
+
+let arrayOpts: ArrayOpts | null = null;
+function openArray(): void {
+  const surfaces = project.items.filter((i): i is SurfaceItem => i.type === 'surface');
+  if (!surfaces.length) return toast('Primeiro adiciona a superfície onde o array vai projetar.', true);
+  const sel = project.items.find((i) => i.id === selected);
+  const def = cat.projector(sys.settings.defProjector) ?? cat.projector('pt-rq25k') ?? cat.db.projectors[0];
+  const o: ArrayOpts = arrayOpts ? { ...arrayOpts } : {
+    surface: '', model: def.id, lens: '', cols: 0, rows: 1, overlap: 0.15, distance: 0, maxDist: 0,
+    mount: 'height', height: 5, stack: 1, truss: '', prefix: 'P',
+  };
+  if (!surfaces.some((x) => x.id === o.surface)) o.surface = sel?.type === 'surface' ? sel.id : surfaces[0].id;
+  if (sel?.type === 'surface') o.surface = sel.id;
+  const out = h('div', { class: 'note' });
+  const num = (get: () => number, set: (v: number) => void, step: number, min = 0) => {
+    const el = h('input', { type: 'number', step, min, value: get() });
+    el.addEventListener('input', () => { const v = parseFloat(el.value); if (Number.isFinite(v)) { set(v); preview(); } });
+    return el;
+  };
+  const sel2 = (opts: [string, string][], get: () => string, set: (v: string) => void) => {
+    const el = h('select', {}, ...opts.map(([v, t]) => h('option', { value: v }, t)));
+    el.value = get();
+    el.addEventListener('change', () => { set(el.value); if (el === modelSel) refillLens(); preview(); });
+    return el;
+  };
+  const modelSel: HTMLSelectElement = sel2(cat.db.projectors.map((x) => [x.id, `${x.brand} ${x.model} — ${big(x.lumens)} lm`]), () => o.model, (v) => { o.model = v; o.lens = ''; });
+  const lensSel = h('select');
+  const refillLens = () => {
+    const m = cat.projector(o.model);
+    lensSel.replaceChildren(h('option', { value: '' }, 'Automática'), ...(m ? cat.lensesFor(m) : []).map((l) => { const [a, b] = l.tr[m!.trCol]; return h('option', { value: l.id }, `${l.model} — ${a === b ? a : `${a}–${b}`}:1`); }));
+    lensSel.value = o.lens;
+  };
+  lensSel.addEventListener('change', () => { o.lens = lensSel.value; preview(); });
+  refillLens();
+  const heightBox = labelled('Altura dos projetores (m)', num(() => o.height, (v) => { o.height = v; }, 0.1, -50));
+  const trussBox = labelled('Truss por cima', sel2([['', 'Sem truss'], ...TRUSS_TYPES.map((x) => [x.id, `${x.brand} ${x.model}`] as [string, string])], () => o.truss, (v) => { o.truss = v; }));
+  const showMount = () => { heightBox.hidden = o.mount !== 'height'; trussBox.hidden = o.mount !== 'height'; };
+  const body = h('div', { class: 'body arraybody' },
+    h('div', { class: 'grid2' },
+      labelled('Superfície', sel2(surfaces.map((x) => [x.id, x.name]), () => o.surface, (v) => { o.surface = v; })),
+      labelled('Prefixo dos nomes', (() => { const el = h('input', { type: 'text', value: o.prefix }); el.addEventListener('input', () => { o.prefix = el.value; preview(); }); return el; })()),
+      labelled('Projetor', modelSel),
+      labelled('Lente', lensSel),
+      labelled('Colunas (0 = automático)', num(() => o.cols, (v) => { o.cols = Math.max(0, Math.round(v)); }, 1)),
+      labelled('Linhas', num(() => o.rows, (v) => { o.rows = Math.max(1, Math.round(v)); }, 1, 1)),
+      labelled('Overlap (%)', num(() => o.overlap * 100, (v) => { o.overlap = Math.min(50, Math.max(0, v)) / 100; }, 1)),
+      labelled('Stacking (por posição)', num(() => o.stack, (v) => { o.stack = Math.min(4, Math.max(1, Math.round(v))); }, 1, 1)),
+      labelled('Distância à superfície (m, 0 = automática)', num(() => o.distance, (v) => { o.distance = Math.max(0, v); }, 0.5)),
+      labelled('Distância máxima (m, espaço disponível)', num(() => o.maxDist, (v) => { o.maxDist = Math.max(0, v); }, 0.5), 'Com distância automática escolhe a lente mais longa que cabe.'),
+      labelled('Montagem', sel2([['height', 'Todos à mesma altura (shift)'], ['axis', 'Cada um à altura da sua imagem']], () => o.mount, (v) => { o.mount = v as ArrayOpts['mount']; showMount(); })),
+      heightBox, trussBox),
+    out);
+  showMount();
+  function preview(): void {
+    const r = planArray(project, cat, o);
+    if (typeof r === 'string') { out.className = 'warning'; out.textContent = r; return; }
+    out.className = 'note';
+    out.replaceChildren(
+      h('b', {}, `${r.cols} × ${r.rows}${o.stack > 1 ? ` × ${o.stack} (stack)` : ''} = ${r.projectors.length} projetores`),
+      ` · imagem ${n(r.imgW)} × ${n(r.imgH)} m · distância ${n(r.distance)} m · lente ${cat.lens(r.projectors[0]?.lens ?? '')?.model ?? '—'}`,
+      r.truss ? ` · truss ${trussType(r.truss.model).model} ${n(r.truss.length)} m${r.truss.radius ? ` (R ${n(r.truss.radius)} m)` : ''}` : '',
+      ...r.warnings.map((w) => h('p', { class: 'warning' }, w)));
+  }
+  preview();
+  modal('Gerar array de projetores', body, (close) => [
+    h('button', { class: 'primary', onclick: () => {
+      const r = planArray(project, cat, o);
+      if (typeof r === 'string') return toast(r, true);
+      commit();
+      project.items.push(...r.projectors);
+      if (r.truss) project.items.push(r.truss);
+      arrayOpts = o;
+      selected = r.truss?.id ?? r.projectors[0]?.id ?? null;
+      update(true);
+      view.frame();
+      close();
+      toast(`${r.projectors.length} projetores criados${r.truss ? ' e uma truss' : ''}.`);
+    } }, 'Criar'),
+    h('span', { class: 'spacer' }), h('button', { onclick: close }, 'Cancelar')], 'wide');
+}
+
+// ── WATCHOUT (MPCDI) e PIXERA ao vivo ─────────────────────────────────────
+function exportMpcdi(): void {
+  const r = mpcdiFile(project, cat);
+  if (!r.buffers.length) return toast(r.warnings.join(' ') || 'Nada para exportar.', true);
+  download(`${fileName()}.mpcdi`, r.data.buffer as ArrayBuffer, 'application/zip');
+  const nReg = r.buffers.reduce((a, b) => a + b.regions.length, 0);
+  toast(`MPCDI: ${r.buffers.length} superfície(s), ${nReg} projetor(es).${r.warnings.length ? ' ' + r.warnings.join(' ') : ''} Confirma o warp e o blend no WATCHOUT antes do espetáculo.`, r.warnings.length > 0);
+}
+
+const PIXERA_KEY = 'smartsim.pixera.v1';
+function openPixera(): void {
+  let cfg: { host: string; port: number; conv: PixeraConv } = { host: '127.0.0.1', port: PIXERA_PORT, conv: defaultConv() };
+  try { cfg = { ...cfg, ...JSON.parse(localStorage.getItem(PIXERA_KEY) ?? '{}') }; cfg.conv = { ...defaultConv(), ...cfg.conv }; } catch { /* sem armazenamento */ }
+  const save = () => { try { localStorage.setItem(PIXERA_KEY, JSON.stringify(cfg)); } catch { /* ignora */ } };
+  const hostIn = h('input', { type: 'text', value: cfg.host });
+  const portIn = h('input', { type: 'number', min: 1, max: 65535, value: cfg.port });
+  const scaleSel = h('select', {}, h('option', { value: '1' }, 'metros'), h('option', { value: '100' }, 'centímetros'), h('option', { value: '1000' }, 'milímetros'));
+  scaleSel.value = String(cfg.conv.scale);
+  const shiftSel = h('select', {}, h('option', { value: 'fraction' }, 'fração (−1…1)'), h('option', { value: 'percent' }, 'percentagem'));
+  shiftSel.value = cfg.conv.shift;
+  const flip = h('input', { type: 'checkbox' });
+  flip.checked = cfg.conv.flipZ;
+  const list = h('div', { class: 'pxlist' });
+  const status = h('p', { class: 'note' }, 'Liga a API nativa no PIXERA (Settings → API, JSON/TCP(dl)) e escreve aqui o IP e a porta.');
+  const read = () => {
+    cfg = { host: hostIn.value.trim(), port: Math.round(+portIn.value), conv: { scale: +scaleSel.value, shift: shiftSel.value as PixeraConv['shift'], flipZ: flip.checked } };
+    save();
+  };
+  let names: string[] = [];
+  const projs = () => project.items.filter((i): i is ProjectorItem => i.type === 'projector');
+  const showList = () => {
+    const m = matchByName(projs(), names);
+    list.replaceChildren(...m.map((x) => h('div', { class: 'mrow' }, h('b', {}, x.item.name), h('span', {}, x.name ? `↔ ${x.name}` : 'sem projetor com este nome no PIXERA'))),
+      ...names.filter((nm) => !m.some((x) => x.name === nm)).map((nm) => h('div', { class: 'mrow dim' }, h('span', {}, nm), h('span', {}, 'só no PIXERA'))));
+  };
+  const busy = (b: boolean) => { for (const x of [readBtn, sendBtn]) x.disabled = b; };
+  const readBtn = h('button', { onclick: async () => {
+    read(); busy(true); status.textContent = 'A ligar…';
+    const r = await host!.pixeraCall!(cfg.host, cfg.port, [{ method: 'Pixera.Projectors.getProjectorNames' }]);
+    busy(false);
+    if (!r.ok || r.results[0]?.error) { status.className = 'warning'; status.textContent = r.error ?? r.results[0]?.error ?? 'Erro.'; return; }
+    names = Array.isArray(r.results[0].result) ? (r.results[0].result as unknown[]).map(String) : [];
+    status.className = 'note';
+    status.textContent = `${names.length} projetores no PIXERA. Os do Smart Sim são enviados para o projetor com o mesmo nome.`;
+    showList();
+  } }, 'Ler projetores');
+  const sendBtn = h('button', { class: 'primary', onclick: async () => {
+    read();
+    const m = matchByName(projs(), names).filter((x) => x.name);
+    if (!m.length) { status.className = 'warning'; status.textContent = 'Primeiro «Ler projetores»: nenhum nome coincide.'; return; }
+    busy(true); status.textContent = 'A enviar…';
+    const hs = await host!.pixeraCall!(cfg.host, cfg.port, m.map((x) => ({ method: 'Pixera.Projectors.getProjectorWithName', params: { name: x.name } })));
+    if (!hs.ok) { busy(false); status.className = 'warning'; status.textContent = hs.error ?? 'Erro.'; return; }
+    const calls = m.flatMap((x, i) => { const hd = hs.results[i]?.result; return hd === undefined || hd === null ? [] : projectorCalls(x.item, cat, hd as number, cfg.conv); });
+    const r = await host!.pixeraCall!(cfg.host, cfg.port, calls);
+    busy(false);
+    const errs = r.results.filter((x) => x.error).length;
+    status.className = r.ok && !errs ? 'note' : 'warning';
+    status.textContent = r.ok && !errs ? `Enviado: ${m.length} projetores (${calls.length} comandos).` : `${r.error ?? ''} ${errs} comandos com erro: ${r.results.find((x) => x.error)?.error ?? ''}`.trim();
+  } }, 'Enviar para o PIXERA');
+  const body = h('div', { class: 'body' },
+    h('div', { class: 'grid2' }, labelled('IP do PIXERA', hostIn), labelled('Porta (TCP, delimitador 0xPX)', portIn),
+      labelled('Unidades de posição', scaleSel), labelled('Lens shift', shiftSel)),
+    h('label', { class: 'check' }, flip, 'Inverter o eixo Z'),
+    h('p', { class: 'note' }, 'As convenções de eixos e unidades do PIXERA não estão confirmadas: envia um projetor de teste e compara a posição antes de usar no espetáculo.'),
+    status, list);
+  modal('PIXERA ao vivo', body, (close) => [readBtn, sendBtn, h('span', { class: 'spacer' }), h('button', { onclick: close }, 'Fechar')]);
 }
 
 // ── Modelos 3D (OBJ) ──────────────────────────────────────────────────────
@@ -1218,7 +1418,13 @@ function renderResults(box: HTMLElement = $('results'), item: Item | undefined =
       ['Contraste c/ ambiente', r.contrast ? `${big(r.contrast)}:1` : '—'],
       ['Pixel na superfície', r.pixelMm ? `${n(r.pixelMm.avg)} mm (${n(r.pixelMm.min)}–${n(r.pixelMm.max)})` : '—'],
       ['Incidência no centro', r.incidenceDeg !== null ? `${n(r.incidenceDeg, 1)}°` : '—'],
+      ['Uniformidade (mín./média)', r.uniformity ? `${n(r.uniformity * 100, 0)} %` : '—'],
       ['Raster útil', `${n(r.hitFraction * 100, 0)} %`],
+      ...(r.focus ? [
+        ['Foco', `${n(r.focus.distance)} m${r.focus.auto ? ' (auto)' : ''}`],
+        ['Profundidade de campo (≤ 1 px)', `${n(r.focus.near)} – ${Number.isFinite(r.focus.far) ? `${n(r.focus.far)} m` : '∞'}`],
+        ['Imagem nítida', `${n(r.focus.sharp * 100, 0)} % (máx. ${n(r.focus.maxBlurPx, 1)} px)`],
+      ] as [string, string][] : []),
       ['Conteúdo', `${r.contentRes[0]} × ${r.contentRes[1]}${r.turn === 0 ? '' : r.turn === 2 ? ' (invertido)' : ' (retrato)'}`],
       ['Resolução útil', r.warp.on ? `${swapIf([r.warp.w, r.warp.h], r.turn).join(' × ')} (warp, ${n(r.warp.used * 100, 0)} %)` : `${r.contentRes[0]} × ${r.contentRes[1]}`],
       ['Fluxo', `${big(r.lumens)} lm`],
@@ -1257,6 +1463,19 @@ function renderResults(box: HTMLElement = $('results'), item: Item | undefined =
       ['Pixel invisível a', `${n(r.retinaViewM, 1)} m`],
       ['Calor', `${big(r.btuH)} BTU/h`],
     ]));
+  } else if (item?.type === 'truss') {
+    const r = analysis.trusses.find((x) => x.id === item.id)!;
+    warnings.push(...r.warnings);
+    box.append(kv([
+      ['Modelo', `${r.type.brand} ${r.type.model}`],
+      ['Comprimento', `${n(r.length)} m${r.arcDeg ? ` · curva ${n(r.arcDeg, 1)}°` : ''}`],
+      ['Segmentos', r.segments.map((sg) => `${sg.qty}× ${sg.len} m`).join(' + ') || '—'],
+      ['Peso da truss', `${n(r.weightKg, 1)} kg`],
+      ['Projetores pendurados', r.projectors.length ? `${r.projectors.length} (${r.projectors.join(', ')})` : '—'],
+      ['Carga dos projetores', `${n(r.loadKg, 1)} kg`],
+      ['Total', `${n(r.weightKg + r.loadKg, 1)} kg`],
+    ]));
+    box.append(h('p', { class: 'note' }, TRUSS_NOTE));
   } else if (item?.type === 'surface') {
     const r = analysis.surfaces.find((x) => x.id === item.id)!;
     box.append(kv([
@@ -1265,7 +1484,9 @@ function renderResults(box: HTMLElement = $('results'), item: Item | undefined =
       ['Cobertura', `${n(r.map.coverage * 100, 0)} %`],
       ['Sobreposição (blend)', `${n(r.map.overlap * 100, 0)} %`],
       ['Iluminância média', `${big(r.map.luxAvg)} lux`],
-      ['Iluminância máx.', `${big(r.map.maxLux)} lux`],
+      ['Iluminância mín. – máx.', `${big(r.map.luxMin)} – ${big(r.map.maxLux)} lux`],
+      ['Uniformidade (mín./média)', r.map.uniformity ? `${n(r.map.uniformity * 100, 0)} %` : '—'],
+      ...(r.map.blur.length ? [['Área nítida (≤ 1 px)', `${n(r.map.sharp * 100, 0)} %`], ['Densidade de píxeis', r.map.pxPerM ? `${big(r.map.pxPerM)} px/m` : '—']] as [string, string][] : []),
       ['Luminância média', `${big(r.map.nitsAvg)} nits`],
     ]));
   } else {
@@ -1290,8 +1511,10 @@ function renderStatus(): void {
   $('status').textContent =
     `${t.projectors} projetores · ${t.ledPanels} painéis LED · ${n(t.powerMaxW / 1000, 2)} kW · ${n(t.currentA, 1)} A · ${big(t.weightKg)} kg` +
     ` · ${analysis.warnings.length} avisos · BD ${cat.db.version} (${cat.db.projectors.length} projetores, ${cat.db.lenses.length} lentes, ${cat.db.led.length} LED, ${cat.devices().length} AV)`;
-  $('legend').style.display = mapMode === 'lux' ? '' : 'none';
-  $('legendMax').textContent = `${big(maxLux)} lux`;
+  $('legend').style.display = mapMode === 'lux' || mapMode === 'foco' ? '' : 'none';
+  $('legendMin').textContent = mapMode === 'foco' ? 'nítido' : '0';
+  $('legendMax').textContent = mapMode === 'foco' ? '≥ 2 px de desfoque' : `${big(maxLux)} lux`;
+  $('legendBar').style.background = mapMode === 'foco' ? FOCUS_CSS : RAMP_CSS;
   ($('undo') as HTMLButtonElement).disabled = !history.length;
   ($('redo') as HTMLButtonElement).disabled = !future.length;
 }
@@ -1398,6 +1621,7 @@ $<HTMLInputElement>('lightBlend').onchange = (e) => view.setLight({ blend: (e.ta
 $('importObj').onclick = () => { importTarget = null; $('fileObj').click(); };
 $<HTMLInputElement>('fileObj').onchange = (e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) importObj(f); (e.target as HTMLInputElement).value = ''; };
 document.querySelectorAll<HTMLButtonElement>('[data-add]').forEach((b) => { b.onclick = () => addItem(b.dataset.add as never); });
+$('addArray').onclick = () => openArray();
 $('legendBar').style.background = RAMP_CSS;
 
 window.addEventListener('keydown', (e) => {

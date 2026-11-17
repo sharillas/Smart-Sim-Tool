@@ -5,7 +5,8 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import type { Catalog } from '../core/db';
 import { DEG, Vec3 } from '../core/math';
-import type { Item, LedWallItem, Project, ProjectorItem, Settings, SurfaceItem } from '../core/model';
+import type { Item, LedWallItem, Project, ProjectorItem, Settings, SurfaceItem, TrussItem } from '../core/model';
+import { chordOffsets, trussType, trussWorld } from '../core/truss';
 import type { Analysis } from '../core/report';
 import { LuxMap, castRay, imageToRaster, surfacesOf } from '../core/coverage';
 import { ledColumns } from '../core/led';
@@ -19,7 +20,7 @@ import { renderAlignGrid, renderPattern } from './pattern';
 import { LedAnimator } from './ledPattern';
 
 export type ViewMode = 'persp' | 'plan' | 'front' | 'side';
-export type MapMode = 'cor' | 'lux' | 'luz';
+export type MapMode = 'cor' | 'lux' | 'luz' | 'foco';
 export type LightContent = 'pattern' | 'grid' | 'white' | 'color';
 export type MeasureMode = 'off' | 'ruler' | 'point';
 export type Units = 'm' | 'cm' | 'mm';
@@ -67,15 +68,19 @@ const RAMP: [number, [number, number, number]][] = [
 ];
 export const RAMP_CSS = `linear-gradient(90deg, ${RAMP.map(([t, c]) => `rgb(${c.join(',')}) ${t * 100}%`).join(', ')})`;
 
-function ramp(t: number): [number, number, number] {
+// Foco: verde (nítido) → amarelo (1 px) → vermelho (≥ 2 px de desfoque).
+const FOCUS: [number, [number, number, number]][] = [[0, [40, 190, 90]], [0.25, [120, 210, 80]], [0.5, [255, 210, 61]], [1, [235, 60, 50]]];
+export const FOCUS_CSS = `linear-gradient(90deg, ${FOCUS.map(([t, c]) => `rgb(${c.join(',')}) ${t * 100}%`).join(', ')})`;
+
+function ramp(t: number, R = RAMP): [number, number, number] {
   const x = Math.min(1, Math.max(0, t));
-  for (let i = 1; i < RAMP.length; i++) {
-    if (x <= RAMP[i][0]) {
-      const [t0, a] = RAMP[i - 1], [t1, b] = RAMP[i], k = (x - t0) / (t1 - t0);
+  for (let i = 1; i < R.length; i++) {
+    if (x <= R[i][0]) {
+      const [t0, a] = R[i - 1], [t1, b] = R[i], k = (x - t0) / (t1 - t0);
       return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
     }
   }
-  return RAMP[RAMP.length - 1][1];
+  return R[R.length - 1][1];
 }
 
 const hexRgb = (h: string): [number, number, number] => {
@@ -687,6 +692,7 @@ export class Viewport {
         for (const c of [...h.children]) { h.remove(c); disposeTree(c); }
         if (item.type === 'surface') this.buildSurface(h, item);
         else if (item.type === 'projector') this.buildProjector(h, item);
+        else if (item.type === 'truss') this.buildTruss(h, item);
         else this.buildLedWall(h, item, project.settings);
         h.userData.sig = sig;
         h.userData.mode = undefined;
@@ -835,7 +841,7 @@ export class Viewport {
       const m = this.lightMat.clone();
       m.uniforms = {
         ...this.lightMat.uniforms, uTwoSided: { value: s.twoSided || s.shape === 'mesh' ? 1 : 0 }, uGain: { value: s.gain },
-        uMode: { value: { luz: 0, cor: 1, lux: 2 }[this.mapMode] }, uMax: { value: 300 },
+        uMode: { value: { luz: 0, cor: 1, lux: 2, foco: 1 }[this.mapMode] }, uMax: { value: 300 },
       };
       if (mesh.material !== h.userData.basic) (mesh.material as THREE.Material).dispose();
       mesh.material = m;
@@ -855,6 +861,7 @@ export class Viewport {
   private cellColor(map: LuxMap, k: number, mode: MapMode, colors: [number, number, number][], luxScale: number): [number, number, number] {
     if (map.count[k] <= 0) return BASE;
     if (mode === 'lux') return ramp(map.lux[k] / luxScale);
+    if (mode === 'foco') return map.blur.length ? ramp(map.blur[k] / 2, FOCUS) : BASE;
     let r = 0, g = 0, b = 0, n = 0;
     for (let p = 0; p < colors.length && p < 32; p++)
       if (map.mask[k] & (1 << p)) { r += colors[p][0]; g += colors[p][1]; b += colors[p][2]; n++; }
@@ -926,6 +933,46 @@ export class Viewport {
       pivot.add(m);
       h.add(pivot);
     });
+  }
+
+  /** Truss: tubos principais e diagonais em zigue-zague, em coordenadas locais do grupo. */
+  private buildTruss(h: THREE.Group, t: TrussItem): void {
+    const T = trussType(t.model);
+    const offs = chordOffsets(T);
+    const inv = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(t.rot[1] * DEG, t.rot[0] * DEG, t.rot[2] * DEG, 'YXZ')).invert();
+    // Ponto local de um tubo (lateral a, vertical b) na posição s ao longo do eixo.
+    const at = (s: number, a: number, b: number): THREE.Vector3 => {
+      const w = trussWorld(t, s);
+      const lat = new THREE.Vector3(-w.tan[2], 0, w.tan[0]).normalize();
+      const p = new THREE.Vector3(w.p[0], w.p[1], w.p[2]).addScaledVector(lat, a).add(new THREE.Vector3(0, b, 0));
+      return p.sub(new THREE.Vector3(...t.pos)).applyMatrix4(inv);
+    };
+    const n = Math.max(1, t.radius ? Math.ceil(t.length / 0.25) : 1);
+    const mat = new THREE.MeshLambertMaterial({ color: 0xb8bec8 });
+    for (const [a, b] of offs) {
+      const pts = Array.from({ length: n + 1 }, (_, i) => at(-t.length / 2 + (t.length * i) / n, a, b));
+      const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), Math.max(1, n), T.tube / 2, 8, false);
+      const m = new THREE.Mesh(geo, mat);
+      m.layers.enable(OCCLUDER);
+      h.add(m);
+    }
+    // Diagonais: em cada face, de tubo para tubo, a cada «size» metros.
+    const segs: THREE.Vector3[] = [];
+    const steps = Math.max(1, Math.round(t.length / T.size));
+    for (let f = 0; f < offs.length; f++) {
+      const A = offs[f], B = offs[(f + 1) % offs.length];
+      for (let i = 0; i < steps; i++) {
+        const s0 = -t.length / 2 + (t.length * i) / steps, s1 = -t.length / 2 + (t.length * (i + 1)) / steps;
+        const [p, q] = i % 2 ? [A, B] : [B, A];
+        segs.push(at(s0, p[0], p[1]), at(s1, q[0], q[1]));
+      }
+    }
+    const lg = new THREE.BufferGeometry().setFromPoints(segs);
+    h.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x8d949e })));
+    // Caixa invisível para se poder clicar na truss.
+    const pick = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: n + 1 }, (_, i) => at(-t.length / 2 + (t.length * i) / n, 0, 0))), Math.max(1, n), T.size * 0.7, 6, false),
+      new THREE.MeshBasicMaterial({ visible: false }));
+    h.add(pick);
   }
 
   // ── Cone, feixe e contorno ─────────────────────────────────────────────

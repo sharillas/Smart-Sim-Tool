@@ -274,3 +274,7 @@ small.note { display: block; color: var(--dim); margin: -4px 0 8px; }
 #wiring .board .ph { border-left: 4px solid; padding: 1px 6px; font-size: 11px; background: rgba(255,255,255,.04); border-radius: 2px; }
 #wiring .board .ph.bad { color: #ff6b5e; }
 #wiring .chain select.outlet { grid-column: 1 / -1; font-size: 11px; padding: 1px 4px; margin-top: 2px; }
+/* PIXERA ao vivo: correspondência de nomes */
+.pxlist { max-height: 220px; overflow: auto; margin-top: 6px; }
+.pxlist .mrow { grid-template-columns: 120px 1fr; }
+.pxlist .mrow.dim { color: var(--dim); }

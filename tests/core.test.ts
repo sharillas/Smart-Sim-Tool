@@ -61,7 +61,12 @@ test('iluminância: lux médio = lúmenes / área numa tela perpendicular', () =
   const area = 5 * (5 / 1.6);
   near(r.area, area, area * 0.001);
   near(r.luxAvg, 20000 / area, 2);
-  near(r.luxMin, r.luxMax, 0.01, 'uniforme numa tela perpendicular');
+  // Com a vinheta (por omissão) a média mantém-se e as bordas ficam mais escuras; sem ela é uniforme.
+  assert.ok(r.luxMin < r.luxMax * 0.95 && r.uniformity > 0.8 && r.uniformity < 1);
+  const flat = projectOf(screen(), item);
+  flat.settings.vignette = false;
+  const r0 = analyzeProjector(item, flat, cat);
+  near(r0.luxMin, r0.luxMax, 0.01, 'uniforme numa tela perpendicular sem vinheta');
   near(r.nitsAvg, 20000 / area / Math.PI, 1);
   near(r.pixelMm!.avg, 5000 / 3840, 0.01);
 });

@@ -176,6 +176,11 @@ app.whenReady().then(() => {
   ipcMain.handle('ss:ndi-frame', (_e, id, w, h, fps, data) => { try { return ndi().frame(id, w, h, fps, data); } catch (e) { return { ok: false, error: String(e.message || e) }; } });
   ipcMain.handle('ss:ndi-stop', (_e, id) => { try { ndi().stop(id); } catch { /* ignora */ } return true; });
   app.on('before-quit', () => { try { ndiMod?.stopAll(); } catch { /* ignora */ } });
+  // PIXERA ao vivo: chamadas JSON-RPC por TCP (só para o anfitrião e porta escritos pelo utilizador).
+  ipcMain.handle('ss:pixera-call', (_e, host, port, calls) => {
+    if (typeof host !== 'string' || !host || !Number.isInteger(port) || port < 1 || port > 65535 || !Array.isArray(calls)) return { ok: false, error: 'Pedido inválido.' };
+    return require('./pixera.cjs').call(host, port, calls.filter((c) => c && typeof c.method === 'string' && c.method.startsWith('Pixera.')));
+  });
   // Gravação automática do projeto (escreve num temporário e troca, para nunca ficar meio ficheiro).
   const autoFile = () => path.join(app.getPath('userData'), 'autosave.ssim.json');
   ipcMain.handle('ss:autosave', (_e, json) => {

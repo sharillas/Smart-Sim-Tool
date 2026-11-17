@@ -129,3 +129,40 @@ export const lensPoint = (item: ProjectorItem, axial: number): Vec3 => {
   const R = rotYXZ(item.rot[0], item.rot[1], item.rot[2]);
   return add(item.pos, mulMV(R, [0, 0, -axial]));
 };
+
+// ── Vinheta (P8) ───────────────────────────────────────────────────────────
+/** Uniformidade cantos/centro usada quando o projetor não a publica. */
+export const DEFAULT_UNIFORMITY = 0.85;
+
+/**
+ * Queda de luz nas bordas da lente no ponto (u,v) do raster (−1..1): 1 − k·r², com r = 1 nos cantos
+ * e k = 1 − uniformidade. Normalizada para média 1 no raster, para os lúmenes ANSI continuarem certos.
+ */
+export function falloff(o: Optics, u: number, v: number, on = true): number {
+  if (!on) return 1;
+  const k = 1 - Math.min(1, Math.max(0.3, o.projector.uniformity ?? DEFAULT_UNIFORMITY));
+  return (1 - (k * (u * u + v * v)) / 2) / (1 - k / 3);
+}
+
+// ── Foco e profundidade de campo (P9) ──────────────────────────────────────
+/** Largura típica do chip (DMD/LCD ~0,67–0,8") e abertura típica de uma lente de projeção. */
+export const CHIP_W = 0.0155;
+export const DEFAULT_F = 2.0;
+
+/** Diâmetro da pupila da lente (m): distância focal (TR × largura do chip) / número f. */
+export const aperture = (o: Optics): number => (o.tr * CHIP_W) / (o.lens?.fNumber ?? DEFAULT_F);
+
+/**
+ * Desfoque em píxeis de um ponto à profundidade axial z com o foco à distância zf:
+ * o cone de luz tem diâmetro D·|z − zf|/zf; o píxel mede z·w1/resX.
+ */
+export function blurPx(o: Optics, z: number, zf: number): number {
+  if (z <= 0 || zf <= 0) return Infinity;
+  return (aperture(o) * Math.abs(z - zf)) / zf / ((z * o.w1) / o.projector.res[0]);
+}
+
+/** Limites da profundidade de campo (desfoque ≤ `px` píxeis) à volta do foco zf. far = Infinity se não houver limite. */
+export function depthOfField(o: Optics, zf: number, px = 1): { near: number; far: number } {
+  const D = aperture(o), c = (px * o.w1) / o.projector.res[0];
+  return { near: D / (D / zf + c), far: D / zf > c ? D / (D / zf - c) : Infinity };
+}
