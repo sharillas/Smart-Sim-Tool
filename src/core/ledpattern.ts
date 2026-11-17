@@ -36,7 +36,62 @@ export interface LedPattern {
   info: boolean;
   /** Ficha técnica (painel, pitch, medidas) no fundo. */
   footer: boolean;
+  /** Sinais dinâmicos (sync, refresh, quebras de sinal). */
+  anim: LedAnim;
 }
+
+export type SweepMode = 'none' | 'h' | 'v' | 'both' | 'radar' | 'circle';
+export type Corner4 = 'tl' | 'tr' | 'bl' | 'br' | 'center';
+
+export interface LedAnim {
+  sweep: SweepMode;
+  /** Largura do varrimento em fração do lado menor da parede. */
+  sweepWidth: number;
+  sweepColor: string;
+  /** Segundos por volta / passagem. */
+  period: number;
+  /** Rotação contínua de hue (uma volta por período × 2). */
+  hue: boolean;
+  /** Relógio (hora do sistema) e contador de frames. */
+  clock: boolean;
+  clockPos: Corner4;
+}
+
+export const SWEEP_MODES: [SweepMode, string][] = [
+  ['none', 'Sem varrimento'],
+  ['h', 'Horizontal (barra a correr na largura)'],
+  ['v', 'Vertical (barra a descer)'],
+  ['both', 'Horizontal + vertical'],
+  ['radar', 'Radar (roda a partir do centro, como um ponteiro)'],
+  ['circle', 'Círculo (anel a abrir a partir do centro)'],
+];
+
+export const isAnimated = (a: LedAnim): boolean => a.sweep !== 'none' || a.hue || a.clock;
+
+/** Fase 0..1 do ciclo. O tempo é o do relógio do sistema, por isso duas saídas (ou dois computadores acertados) ficam em fase. */
+export const phaseAt = (t: number, period: number): number => {
+  const p = Math.max(0.1, period);
+  return ((t % p) + p) % p / p;
+};
+
+/** Ângulo do radar (rad, canvas: 0 = 3 h, sentido dos ponteiros): começa às 12 h. */
+export const radarAngle = (phase: number): number => -Math.PI / 2 + phase * Math.PI * 2;
+
+/** Raio do anel: do centro até ao canto mais afastado. */
+export const circleRadius = (phase: number, W: number, H: number): number => (phase * Math.hypot(W, H)) / 2;
+
+/** Posição do bordo da frente da barra: entra pela esquerda/cima e sai inteira pelo outro lado. */
+export const barFront = (phase: number, length: number, band: number): number => phase * (length + band);
+
+/** «HH:MM:SS:FF» com frames ao frame rate dado. */
+export function timecode(d: Date, fps: number): string {
+  const p = (x: number, n = 2) => String(x).padStart(n, '0');
+  const ff = Math.floor((d.getMilliseconds() / 1000) * fps);
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}:${p(ff)}`;
+}
+
+/** N.º do frame desde a meia-noite UTC (igual em todas as saídas acertadas pelo relógio). */
+export const frameNumber = (t: number, fps: number): number => Math.floor((((t % 86400) + 86400) % 86400) * fps);
 
 export const LED_PATTERN_MODES: [LedPatternMode, string][] = [
   ['checker', 'Xadrez por painel'],
@@ -69,13 +124,14 @@ export const defaultLedPattern = (): LedPattern => ({
   guideWidth: 2,
   info: true,
   footer: true,
+  anim: { sweep: 'none', sweepWidth: 0.12, sweepColor: '#ffffff', period: 4, hue: false, clock: false, clockPos: 'br' },
 });
 
 /** Opções da parede, com valores por omissão para o que faltar (projetos antigos). */
 export function ledPatternOf(item: { pattern?: Partial<LedPattern> }): LedPattern {
   const d = defaultLedPattern(), p = item.pattern ?? {};
   const colors = Array.isArray(p.colors) && p.colors.length >= 2 ? p.colors.slice(0, 4) : d.colors;
-  return { ...d, ...p, colors, guides: { ...d.guides, ...p.guides } };
+  return { ...d, ...p, colors, guides: { ...d.guides, ...p.guides }, anim: { ...d.anim, ...p.anim } };
 }
 
 /** Retângulo de um painel em píxeis, origem no canto superior esquerdo (a linha 0 da parede é a de baixo). */

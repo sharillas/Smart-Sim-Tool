@@ -2,10 +2,11 @@
 // Desenhado em coordenadas de píxel do LED; quando a parede é maior do que o canvas aceita (ou na vista 3D),
 // o mesmo desenho é feito à escala.
 import type { Catalog } from '../core/db';
-import type { LedWallItem, Settings } from '../core/model';
+import { LedWallItem, Settings, wiringOf } from '../core/model';
 import { CHAIN_COLORS, analyzeWiring } from '../core/wiring';
 import {
-  COLOR_BARS, LedPattern, TileChain, checkerIndex, fitScale, ledPatternOf, tileChains, tileLabel, tileRect,
+  COLOR_BARS, LedAnim, LedPattern, TileChain, barFront, checkerIndex, circleRadius, fitScale, frameNumber, isAnimated,
+  ledPatternOf, phaseAt, radarAngle, tileChains, tileLabel, tileRect, timecode,
 } from '../core/ledpattern';
 
 export interface LedRender {
@@ -180,3 +181,99 @@ export function renderLedPattern(item: LedWallItem, cat: Catalog, settings: Sett
 
 export const ledPatternFileName = (item: LedWallItem, r: { resX: number; resY: number }): string =>
   `pixelmap_${item.name.replace(/[^\p{L}\p{N}_-]+/gu, '_')}_${r.resX}x${r.resY}.png`;
+
+// ── Sinais dinâmicos ────────────────────────────────────────────────────────
+
+function rgba(hex: string, a: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+
+function drawSweep(g: CanvasRenderingContext2D, A: LedAnim, ph: number, W: number, H: number, s: number): void {
+  if (A.sweep === 'none') return;
+  const m = Math.min(W, H), band = Math.max(4, A.sweepWidth * m), edge = Math.max(2 / s, m * 0.006);
+  const solid = rgba(A.sweepColor, 0.95), clear = rgba(A.sweepColor, 0);
+  if (A.sweep === 'h' || A.sweep === 'both') {
+    const x = barFront(ph, W, band);
+    const gr = g.createLinearGradient(x - band, 0, x, 0);
+    gr.addColorStop(0, clear); gr.addColorStop(1, rgba(A.sweepColor, 0.8));
+    g.fillStyle = gr; g.fillRect(x - band, 0, band, H);
+    g.fillStyle = solid; g.fillRect(x - edge, 0, edge, H);
+  }
+  if (A.sweep === 'v' || A.sweep === 'both') {
+    const y = barFront(ph, H, band);
+    const gr = g.createLinearGradient(0, y - band, 0, y);
+    gr.addColorStop(0, clear); gr.addColorStop(1, rgba(A.sweepColor, 0.8));
+    g.fillStyle = gr; g.fillRect(0, y - band, W, band);
+    g.fillStyle = solid; g.fillRect(0, y - edge, W, edge);
+  }
+  const cx = W / 2, cy = H / 2;
+  if (A.sweep === 'radar') {
+    const a = radarAngle(ph), tail = Math.min(3, Math.max(0.25, A.sweepWidth * 6));
+    const gr = g.createConicGradient(a - tail, cx, cy), k = tail / (Math.PI * 2);
+    gr.addColorStop(0, clear); gr.addColorStop(k, rgba(A.sweepColor, 0.8)); gr.addColorStop(Math.min(1, k + 1e-4), clear); gr.addColorStop(1, clear);
+    g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    const R = Math.hypot(W, H);
+    g.strokeStyle = solid; g.lineWidth = edge; g.lineCap = 'butt';
+    g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R); g.stroke();
+    g.fillStyle = solid; g.beginPath(); g.arc(cx, cy, edge * 3, 0, Math.PI * 2); g.fill();
+  }
+  if (A.sweep === 'circle') {
+    const r = circleRadius(ph, W, H), inner = Math.max(0, r - band), outer = r + edge;
+    const gr = g.createRadialGradient(cx, cy, inner, cx, cy, outer);
+    gr.addColorStop(0, clear); gr.addColorStop((r - inner) / (outer - inner), rgba(A.sweepColor, 0.95)); gr.addColorStop(1, clear);
+    g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  }
+}
+
+function drawClock(g: CanvasRenderingContext2D, A: LedAnim, now: number, fps: number, W: number, H: number, s: number): void {
+  const fs = Math.max(9 / s, Math.min(Math.min(W, H) * 0.075, W * 0.06));
+  const l1 = timecode(new Date(now), fps), l2 = `F ${frameNumber(now / 1000, fps)} · ${fps} fps`;
+  g.font = `700 ${fs}px Consolas, 'Courier New', monospace`;
+  const w1 = g.measureText(l1).width;
+  g.font = `600 ${fs * 0.42}px Consolas, 'Courier New', monospace`;
+  const bw = Math.max(w1, g.measureText(l2).width) + fs * 0.8, bh = fs * 1.75, pad = fs * 0.35;
+  const x = A.clockPos === 'center' ? W / 2 - bw / 2 : A.clockPos.endsWith('l') ? pad : W - bw - pad;
+  const y = A.clockPos === 'center' ? H / 2 - bh / 2 : A.clockPos.startsWith('t') ? pad : H - bh - pad;
+  g.fillStyle = 'rgba(0,0,0,0.78)';
+  g.fillRect(x, y, bw, bh);
+  g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'top';
+  g.font = `700 ${fs}px Consolas, 'Courier New', monospace`;
+  g.fillText(l1, x + fs * 0.4, y + fs * 0.15);
+  g.fillStyle = '#9fe870';
+  g.font = `600 ${fs * 0.42}px Consolas, 'Courier New', monospace`;
+  g.fillText(l2, x + fs * 0.4, y + fs * 1.2);
+}
+
+/**
+ * Pixel map animado: a imagem estática é desenhada uma vez e, a cada frame, copiada (com rotação de hue) e
+ * coberta pelo varrimento e pelo relógio. O tempo vem do relógio do sistema, para todas as saídas ficarem em fase.
+ */
+export class LedAnimator {
+  readonly P: LedPattern;
+  readonly base: LedRender | null;
+  readonly fps: number;
+  constructor(item: LedWallItem, cat: Catalog, settings: Settings, opt: { maxSide?: number; pattern?: LedPattern } = {}) {
+    this.P = opt.pattern ?? ledPatternOf(item);
+    this.base = renderLedPattern(item, cat, settings, { ...opt, pattern: this.P });
+    this.fps = wiringOf(item).fps || 60;
+  }
+
+  get animated(): boolean { return isAnimated(this.P.anim); }
+
+  /** Desenha o frame do instante `now` (ms, Date.now()) em `dst`, que fica com o tamanho da imagem. */
+  draw(dst: HTMLCanvasElement, now = Date.now()): void {
+    const b = this.base;
+    if (!b) return;
+    if (dst.width !== b.canvas.width || dst.height !== b.canvas.height) { dst.width = b.canvas.width; dst.height = b.canvas.height; }
+    const g = dst.getContext('2d')!, A = this.P.anim, t = now / 1000;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.filter = A.hue ? `hue-rotate(${Math.round(phaseAt(t, A.period * 2) * 360)}deg)` : 'none';
+    g.drawImage(b.canvas, 0, 0);
+    g.filter = 'none';
+    g.setTransform(b.scale, 0, 0, b.scale, 0, 0);
+    drawSweep(g, A, phaseAt(t, A.period), b.resX, b.resY, b.scale);
+    if (A.clock) drawClock(g, A, now, this.fps, b.resX, b.resY, b.scale);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+  }
+}

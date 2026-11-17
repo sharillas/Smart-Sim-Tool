@@ -47,6 +47,7 @@ interface Host {
   relaunch(): Promise<void>;
   openLogs(): Promise<void>;
   log(...a: unknown[]): void;
+  displays?(): Promise<import('./ledOutput').DisplayInfo[]>;
 }
 export const host: Host | undefined = (window as unknown as { smartsimHost?: Host }).smartsimHost;
 

@@ -168,11 +168,11 @@ svg.graph .ghost { filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.6)); }
 
 /* Editor de equipamento */
 .modal-back { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(8, 10, 13, 0.6); padding: 16px; }
-.modal { width: min(640px, 100%); max-height: 100%; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5); }
+.modal { width: min(640px, 100%); max-height: calc(100vh - 32px); display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5); }
 .modal h2 { margin: 0; padding: 12px 14px; font-size: 13px; border-bottom: 1px solid var(--line); }
 .modal h3 { margin: 12px 0 4px; font-size: 11.5px; color: var(--dim); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
-.modal .body { padding: 10px 14px; overflow-y: auto; display: grid; gap: 6px; }
-.modal .foot { display: flex; gap: 6px; padding: 10px 14px; border-top: 1px solid var(--line); }
+.modal .body { padding: 10px 14px; overflow-y: auto; display: grid; gap: 6px; min-height: 0; }
+.modal .foot { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px; border-top: 1px solid var(--line); }
 .modal input[type=text], .modal input[type=number], .modal select { width: 100%; min-width: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 3px; padding: 3px 6px; }
 .modal .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
 .modal .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 10px; margin-top: 6px; }
@@ -192,7 +192,7 @@ svg.graph .ghost { filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.6)); }
 #lightPanel input[type=range] { width: 120px; }
 h3.sub { margin: 14px 0 6px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 11px; color: var(--dim); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
 .modal.wide { width: min(1000px, 100%); }
-.modal img.pattern { width: 100%; height: auto; background: #000; border: 1px solid var(--line); border-radius: 3px; }
+.modal img.pattern, .modal canvas.pattern { width: 100%; height: auto; background: #000; border: 1px solid var(--line); border-radius: 3px; }
 .modal .foot .spacer { flex: 1; }
 small.note { display: block; color: var(--dim); margin: -4px 0 8px; }
 
@@ -253,3 +253,4 @@ small.note { display: block; color: var(--dim); margin: -4px 0 8px; }
 .lpcolors input[type=color] { width: 34px; height: 24px; padding: 0; border: 1px solid var(--line); background: none; }
 .lpcolors .swatch { width: 22px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 3px; }
 @media (max-width: 760px) { .modal .lpbody { grid-template-columns: 1fr; } }
+.modal .foot select.outsel { width: auto; max-width: 260px; }

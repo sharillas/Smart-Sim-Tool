@@ -16,7 +16,7 @@ import { warpMaps } from '../core/warp';
 import type { MeshData } from '../core/mesh';
 import { buildProjectorModel, ProjectorMesh } from './projectorModel';
 import { renderAlignGrid, renderPattern } from './pattern';
-import { renderLedPattern } from './ledPattern';
+import { LedAnimator } from './ledPattern';
 
 export type ViewMode = 'persp' | 'plan' | 'front' | 'side';
 export type MapMode = 'cor' | 'lux' | 'luz';
@@ -319,11 +319,23 @@ export class Viewport {
       this.frames.push(t);
       while (this.frames.length && this.frames[0] < t - 1000) this.frames.shift();
       this.orbit.update();
+      this.animateLed(t);
       if (this.lightDirty && (this.mapMode === 'luz' || this.hasMesh())) this.updateLight();
       this.renderer.render(this.scene, this.camera);
       this.updateLabels();
     };
     requestAnimationFrame(loop);
+  }
+
+  private lastLedFrame = 0;
+  /** Paredes LED com sinais dinâmicos: redesenha a textura (no máximo 30 vezes por segundo). */
+  private animateLed(t: number): void {
+    if (t - this.lastLedFrame < 33) return;
+    this.lastLedFrame = t;
+    for (const h of this.handles.values()) {
+      const a = h.userData.ledAnim as { paint(): void; tex: THREE.Texture } | undefined;
+      if (a) { a.paint(); a.tex.needsUpdate = true; }
+    }
   }
 
   private hasMesh(): boolean {
@@ -840,15 +852,22 @@ export class Viewport {
     const cols = Math.max(1, Math.round(w.cols)), rows = Math.max(1, Math.round(w.rows));
     const pw = panel.panel.w / 1000, ph = panel.panel.h / 1000, pd = panel.panel.d / 1000, H = rows * ph;
     // O pixel map da parede (o mesmo que se exporta), reduzido; o brilho escurece a imagem.
-    const canvas = renderLedPattern(w, this.cat, settings, { maxSide: 2048 })!.canvas;
+    // Com sinais dinâmicos (varrimento, hue, relógio) a textura é redesenhada no ciclo de render.
+    const anim = new LedAnimator(w, this.cat, settings, { maxSide: 2048 });
+    const canvas = document.createElement('canvas');
     const k = Math.max(0.25, Math.min(1, w.brightnessPct / 100));
-    if (k < 1) {
-      const ctx = canvas.getContext('2d')!;
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.fillStyle = `rgba(0,0,0,${1 - k})`;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-    }
+    const paint = () => {
+      anim.draw(canvas);
+      if (k < 1) {
+        const ctx = canvas.getContext('2d')!;
+        ctx.fillStyle = `rgba(0,0,0,${1 - k})`;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+    };
+    paint();
     const tex = new THREE.CanvasTexture(canvas);
+    if (anim.animated) h.userData.ledAnim = { paint, tex };
+    else delete h.userData.ledAnim;
     tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
     tex.colorSpace = THREE.SRGBColorSpace;
     const front = new THREE.MeshBasicMaterial({ map: tex });

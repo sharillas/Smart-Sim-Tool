@@ -8,5 +8,6 @@ contextBridge.exposeInMainWorld('smartsimHost', {
   setSettings: (s) => ipcRenderer.invoke('ss:set-settings', s),
   relaunch: () => ipcRenderer.invoke('ss:relaunch'),
   openLogs: () => ipcRenderer.invoke('ss:open-logs'),
+  displays: () => ipcRenderer.invoke('ss:displays'),
   log: (...a) => ipcRenderer.send('ss:log', ...a),
 });

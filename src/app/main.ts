@@ -13,8 +13,9 @@ import { defaultWarp, warpOf } from '../core/warp';
 import { meshBounds, parseObj } from '../core/mesh';
 import { zip } from '../core/zip';
 import { canvasPng, patternFileName, renderAlignGrid, renderPattern } from './pattern';
-import { ledPatternFileName, renderLedPattern } from './ledPattern';
-import { LED_PATTERN_MODES, LedPattern, SOLID_PRESETS, defaultLedPattern, fitScale, ledPatternOf } from '../core/ledpattern';
+import { LedAnimator, ledPatternFileName, renderLedPattern } from './ledPattern';
+import { DisplayInfo, loopSeconds, openLedOutput, recordLed, videoMime } from './ledOutput';
+import { LED_PATTERN_MODES, LedAnim, LedPattern, SOLID_PRESETS, SWEEP_MODES, defaultLedPattern, fitScale, ledPatternOf } from '../core/ledpattern';
 import { ORIENT_LABELS, Orient, contentRes, contentTurn, swapIf } from '../core/orient';
 import { surfaceWorld } from '../core/surface';
 import { buildPdf } from '../pdf/sheet';
@@ -621,13 +622,23 @@ function openLedPatterns(id: string | null): void {
   window.addEventListener('keydown', onKey, true);
   back.addEventListener('pointerdown', (e) => { if (e.target === back) close(); });
 
-  const img = h('img', { class: 'pattern', alt: 'Pixel map' });
+  const img = h('canvas', { class: 'pattern' });
   const info = h('small', { class: 'note' });
   const opts = h('div', { class: 'lpopts' });
+  // A pré-visualização anima enquanto a janela está aberta e o padrão tem sinais dinâmicos.
+  let anim: LedAnimator | null = null, raf = 0;
+  const tick = () => {
+    raf = 0;
+    if (!back.isConnected || !anim?.animated) return;
+    anim.draw(img);
+    raf = requestAnimationFrame(tick);
+  };
   const draw = () => {
-    const r = renderLedPattern(cur, cat, project.settings, { maxSide: 1400, pattern: P });
+    anim = new LedAnimator(cur, cat, project.settings, { maxSide: 1400, pattern: P });
+    const r = anim.base;
     if (!r) { info.textContent = 'Painel desconhecido.'; return; }
-    img.src = r.canvas.toDataURL('image/png');
+    anim.draw(img);
+    if (anim.animated && !raf) raf = requestAnimationFrame(tick);
     const full = fitScale(r.resX, r.resY);
     info.textContent = full >= 1
       ? `Exporta ${r.resX} × ${r.resY} px, píxel a píxel (um painel = ${cat.led(cur.panel)!.res.join(' × ')} px).`
@@ -648,10 +659,10 @@ function openLedPatterns(id: string | null): void {
     el.addEventListener('change', () => change(() => set(el.value), rebuild));
     return el;
   };
-  const chk = (label: string, get: () => boolean, set: (v: boolean) => void) => {
+  const chk = (label: string, get: () => boolean, set: (v: boolean) => void, rebuild = false) => {
     const el = h('input', { type: 'checkbox' });
     el.checked = get();
-    el.addEventListener('change', () => change(() => set(el.checked)));
+    el.addEventListener('change', () => change(() => set(el.checked), rebuild));
     return h('label', { class: 'check' }, el, label);
   };
   const color = (get: () => string, set: (v: string) => void) => {
@@ -703,9 +714,22 @@ function openLedPatterns(id: string | null): void {
       chk('Nome e resolução ao centro', () => P.info, (v) => { P.info = v; }),
       chk('Ficha da parede no fundo (painel, pitch, medidas, portas)', () => P.footer, (v) => { P.footer = v; }),
     ];
+    const A = P.anim;
+    const dyn: HTMLElement[] = [
+      h('h3', {}, 'Sinais dinâmicos (sync)'),
+      labelled('Varrimento', sel(SWEEP_MODES, () => A.sweep, (v) => { A.sweep = v as LedAnim['sweep']; }, true)),
+      A.sweep === 'none' ? null : h('div', { class: 'grid2' },
+        labelled('Largura (% do lado menor)', num(() => Math.round(A.sweepWidth * 100), (v) => { A.sweepWidth = v / 100; }, 1, 60)),
+        labelled('Cor', color(() => A.sweepColor, (v) => { A.sweepColor = v; }))),
+      labelled('Período (s por volta)', num(() => A.period, (v) => { A.period = v; }, 1, 60)),
+      chk('Rotação de hue (as cores rodam 360°)', () => A.hue, (v) => { A.hue = v; }),
+      chk('Relógio HH:MM:SS:FF e contador de frames', () => A.clock, (v) => { A.clock = v; }, true),
+      A.clock ? labelled('Posição do relógio', sel([['br', 'Em baixo à direita'], ['bl', 'Em baixo à esquerda'], ['tr', 'Em cima à direita'], ['tl', 'Em cima à esquerda'], ['center', 'Ao centro']], () => A.clockPos, (v) => { A.clockPos = v as LedAnim['clockPos']; })) : null,
+      h('p', { class: 'note' }, 'O tempo é o relógio do sistema: todas as saídas (e computadores acertados) mostram o mesmo ângulo e o mesmo frame. Se uma parede ou porta vai atrás, o varrimento salta na junta.'),
+    ].filter((x): x is HTMLElement => !!x);
     opts.replaceChildren(
       labelled('Padrão', sel(LED_PATTERN_MODES, () => P.mode, (v) => { P.mode = v as LedPattern['mode']; }, true)),
-      ...mode, ...rest);
+      ...mode, ...rest, ...dyn);
   }
 
   const wallSel = h('select', {}, ...list.map((w) => h('option', { value: w.id }, w.name)));
@@ -713,6 +737,35 @@ function openLedPatterns(id: string | null): void {
   wallSel.addEventListener('change', () => { cur = list.find((w) => w.id === wallSel.value)!; P = ledPatternOf(cur); committed = false; buildOpts(); draw(); });
 
   const render = (w: LedWallItem) => renderLedPattern(w, cat, project.settings);
+  // Saída: na app instalada escolhe-se o monitor; no browser abre uma janela para arrastar.
+  let displays: DisplayInfo[] = [];
+  const outSel = h('select', { class: 'outsel', hidden: true, title: 'Monitor da saída' });
+  void host?.displays?.().then((ds) => {
+    displays = ds;
+    outSel.replaceChildren(...ds.map((d) => h('option', { value: String(d.id) }, d.label)));
+    const ext = ds.find((d) => !d.primary);
+    if (ext) outSel.value = String(ext.id);
+    outSel.hidden = ds.length < 2;
+  });
+  const openOut = () => {
+    const d = displays.find((x) => String(x.id) === outSel.value);
+    const w = openLedOutput(cur, cat, () => project.settings, d);
+    if (!w) toast('O browser bloqueou a janela de saída: autoriza pop-ups para esta página.', true);
+    else if (!d || d.primary) toast('Arrasta a janela para o ecrã do LED e clica nela para ecrã inteiro (A alterna 1:1 / ajustar).');
+  };
+  const recBtn = h('button', { title: 'Grava um ciclo completo da animação (em tempo real)', hidden: !videoMime() }, 'Gravar vídeo');
+  recBtn.addEventListener('click', async () => {
+    if (recBtn.disabled) return;
+    const secs = loopSeconds(cur), label = recBtn.textContent;
+    recBtn.disabled = true;
+    try {
+      const v = await recordLed(cur, cat, project.settings, secs, (f) => { recBtn.textContent = `A gravar… ${Math.round(f * 100)} %`; });
+      const r = anim?.base;
+      download(`pixelmap_${cur.name.replace(/[^\p{L}\p{N}_-]+/gu, '_')}${r ? `_${r.resX}x${r.resY}` : ''}.${v.ext}`, v.data, v.data.type);
+      if (!inFrame) toast(`Vídeo de ${secs} s gravado (${v.ext.toUpperCase()}, dá a volta sem salto).`);
+    } catch (e) { toast(`Não foi possível gravar: ${(e as Error).message}`, true); }
+    recBtn.disabled = false; recBtn.textContent = label;
+  });
   const saveOne = async () => {
     const r = render(cur);
     if (r) download(ledPatternFileName(cur, r), await canvasPng(r.canvas) as unknown as BlobPart, 'image/png');
@@ -734,6 +787,9 @@ function openLedPatterns(id: string | null): void {
       h('button', { onclick: () => void saveAll() }, `Guardar todas (${list.length}) em ZIP`),
       h('button', { title: 'Volta às opções por omissão', onclick: () => change(() => { P = defaultLedPattern(); }, true) }, 'Repor'),
       h('span', { class: 'spacer' }),
+      outSel,
+      h('button', { title: 'Abre a saída píxel a píxel (canto superior esquerdo) para ligar ao processador LED', onclick: openOut }, 'Saída em ecrã inteiro'),
+      recBtn,
       h('button', { onclick: close }, 'Fechar'))));
   document.body.append(back);
   buildOpts();

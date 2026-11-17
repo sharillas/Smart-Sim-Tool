@@ -1,6 +1,6 @@
 // Shell de desktop: abre a app empacotada (dist/SmartSim.html) numa janela nativa.
 // Também guarda as definições, mede o sistema (GPU/CPU/RAM) e regista falhas em smartsim.log.
-const { app, BrowserWindow, Menu, shell, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, Menu, shell, ipcMain, dialog, screen } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -112,7 +112,23 @@ function createWindow() {
   });
   win.loadFile(path.join(__dirname, '..', 'dist', 'SmartSim.html'));
   // Ligações externas abrem no browser do sistema.
-  win.webContents.setWindowOpenHandler(({ url }) => {
+  // Ligações externas abrem no browser do sistema; a saída LED (ssout-…) abre sem moldura e em ecrã inteiro
+  // no monitor onde a página a pediu (left/top).
+  win.webContents.setWindowOpenHandler(({ url, frameName, features }) => {
+    if (frameName.startsWith('ssout-') && (url === 'about:blank' || url === '')) {
+      const f = Object.fromEntries(String(features || '').split(',').map((kv) => kv.split('=').map((x) => x.trim())));
+      const x = +f.left || 0, y = +f.top || 0;
+      const d = screen.getDisplayNearestPoint({ x: x + 10, y: y + 10 });
+      const external = f.left !== undefined && d.id !== screen.getPrimaryDisplay().id;
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          x: d.bounds.x, y: d.bounds.y, width: f.width ? +f.width : d.bounds.width, height: f.height ? +f.height : d.bounds.height,
+          frame: !external, fullscreen: external, autoHideMenuBar: true, backgroundColor: '#000000', title: 'Saída LED',
+          webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+        },
+      };
+    }
     shell.openExternal(url);
     return { action: 'deny' };
   });
@@ -144,6 +160,13 @@ app.whenReady().then(() => {
   });
   ipcMain.handle('ss:relaunch', () => { app.relaunch(); app.exit(0); });
   ipcMain.handle('ss:open-logs', () => shell.openPath(app.getPath('userData')));
+  ipcMain.handle('ss:displays', () => {
+    const primary = screen.getPrimaryDisplay().id;
+    return screen.getAllDisplays().map((d, i) => ({
+      id: d.id, primary: d.id === primary, scaleFactor: d.scaleFactor, bounds: d.bounds,
+      label: `${d.label || `Monitor ${i + 1}`} — ${Math.round(d.bounds.width * d.scaleFactor)}×${Math.round(d.bounds.height * d.scaleFactor)}${d.id === primary ? ' (principal)' : ''}`,
+    }));
+  });
   ipcMain.on('ss:log', (_e, ...a) => log('app', ...a));
 
   Menu.setApplicationMenu(Menu.buildFromTemplate([

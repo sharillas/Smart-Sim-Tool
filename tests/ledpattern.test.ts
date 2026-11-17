@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs';
 import { Catalog, EquipmentDb } from '../src/core/db';
 import { LedWallItem, defaultWiring, parseProject } from '../src/core/model';
 import { analyzeWiring } from '../src/core/wiring';
-import { checkerIndex, fitScale, ledPatternOf, tileChains, tileLabel, tileRect } from '../src/core/ledpattern';
+import {
+  barFront, checkerIndex, circleRadius, fitScale, frameNumber, isAnimated, ledPatternOf, phaseAt, radarAngle, tileChains, tileLabel, tileRect, timecode,
+} from '../src/core/ledpattern';
 
 const db = JSON.parse(readFileSync(new URL('../data/equipment.json', import.meta.url), 'utf8')) as EquipmentDb;
 const cat = new Catalog(db);
@@ -59,4 +61,24 @@ test('Pixel map: opções por omissão, gravação e escala para paredes enormes
   assert.equal(ledPatternOf(proj.items[0] as LedWallItem).solid, '#ff0000');
   assert.equal(fitScale(3840, 2160), 1);
   assert.ok(fitScale(40000, 2000) < 0.42 && fitScale(40000, 2000) > 0.4);
+});
+
+test('Sinais dinâmicos: fase, radar, círculo, barra e relógio', () => {
+  assert.equal(phaseAt(0, 4), 0);
+  assert.equal(phaseAt(5, 4), 0.25);
+  assert.equal(phaseAt(-1, 4), 0.75, 'tempo negativo continua na volta');
+  // Radar começa às 12 h e anda no sentido dos ponteiros (canvas com y para baixo).
+  assert.equal(radarAngle(0), -Math.PI / 2);
+  assert.ok(Math.abs(radarAngle(0.25)) < 1e-12, '3 h ao fim de um quarto de volta');
+  assert.equal(circleRadius(1, 300, 400), 250, 'chega ao canto');
+  assert.equal(barFront(0, 1000, 100), 0);
+  assert.equal(barFront(1, 1000, 100), 1100, 'a barra sai inteira');
+  assert.equal(timecode(new Date(2026, 0, 1, 9, 5, 7, 500), 50), '09:05:07:25');
+  assert.equal(frameNumber(1.5, 60), 90);
+  assert.equal(frameNumber(86400 + 1, 60), 60, 'volta à meia-noite');
+  const a = ledPatternOf(wall({ pattern: { anim: { sweep: 'radar' } as never } })).anim;
+  assert.equal(a.sweep, 'radar');
+  assert.equal(a.period, 4, 'o resto vem por omissão');
+  assert.equal(isAnimated(a), true);
+  assert.equal(isAnimated(ledPatternOf(wall()).anim), false);
 });
