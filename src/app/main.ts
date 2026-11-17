@@ -14,7 +14,9 @@ import { meshBounds, parseObj } from '../core/mesh';
 import { zip } from '../core/zip';
 import { canvasPng, patternFileName, renderAlignGrid, renderPattern } from './pattern';
 import { LedAnimator, ledPatternFileName, renderLedPattern } from './ledPattern';
-import { DisplayInfo, loopSeconds, openLedOutput, recordLed, videoMime } from './ledOutput';
+import { DisplayInfo, openLedOutput, recordLed, videoMime, wallLoop, wallSource } from './ledOutput';
+import { CanvasAnimator, canvasSource } from './ledCanvas';
+import { LedCanvasCfg, defaultLedCanvas, ledCanvasOf, overlaps as canvasOverlaps, resolumeXml, snapPlace } from '../core/ledcanvas';
 import { LED_PATTERN_MODES, LedAnim, LedPattern, SOLID_PRESETS, SWEEP_MODES, defaultLedPattern, fitScale, ledPatternOf } from '../core/ledpattern';
 import { ORIENT_LABELS, Orient, contentRes, contentTurn, swapIf } from '../core/orient';
 import { surfaceWorld } from '../core/surface';
@@ -507,7 +509,8 @@ function renderProjectForm(box: HTMLElement): void {
   if (project.items.some((i) => i.type === 'projector'))
     box.append(h('div', { class: 'actions' }, h('button', { onclick: () => openPatterns(null) }, 'Test patterns de todos os projetores…')));
   if (project.items.some((i) => i.type === 'ledwall'))
-    box.append(h('div', { class: 'actions' }, h('button', { onclick: () => openLedPatterns(null) }, 'Pixel maps das paredes LED…')));
+    box.append(h('div', { class: 'actions' }, h('button', { onclick: () => openLedPatterns(null) }, 'Pixel maps das paredes LED…'),
+      h('button', { onclick: () => openLedCanvas() }, 'Canvas LED / Resolume…')));
   const ms = project.measures ?? [];
   box.append(h('h3', { class: 'sub' }, `Medidas da régua (${ms.length})`));
   if (!ms.length) box.append(h('p', { class: 'note' }, 'Usa a Régua (R) na barra de cima para medir entre dois pontos.'));
@@ -738,28 +741,20 @@ function openLedPatterns(id: string | null): void {
 
   const render = (w: LedWallItem) => renderLedPattern(w, cat, project.settings);
   // Saída: na app instalada escolhe-se o monitor; no browser abre uma janela para arrastar.
-  let displays: DisplayInfo[] = [];
-  const outSel = h('select', { class: 'outsel', hidden: true, title: 'Monitor da saída' });
-  void host?.displays?.().then((ds) => {
-    displays = ds;
-    outSel.replaceChildren(...ds.map((d) => h('option', { value: String(d.id) }, d.label)));
-    const ext = ds.find((d) => !d.primary);
-    if (ext) outSel.value = String(ext.id);
-    outSel.hidden = ds.length < 2;
-  });
+  const picker = displayPicker(), outSel = picker.el;
   const openOut = () => {
-    const d = displays.find((x) => String(x.id) === outSel.value);
-    const w = openLedOutput(cur, cat, () => project.settings, d);
+    const d = picker.get();
+    const w = openLedOutput(wallSource(cur, cat, () => project.settings), d);
     if (!w) toast('O browser bloqueou a janela de saída: autoriza pop-ups para esta página.', true);
     else if (!d || d.primary) toast('Arrasta a janela para o ecrã do LED e clica nela para ecrã inteiro (A alterna 1:1 / ajustar).');
   };
   const recBtn = h('button', { title: 'Grava um ciclo completo da animação (em tempo real)', hidden: !videoMime() }, 'Gravar vídeo');
   recBtn.addEventListener('click', async () => {
     if (recBtn.disabled) return;
-    const secs = loopSeconds(cur), label = recBtn.textContent;
+    const secs = wallLoop(cur), label = recBtn.textContent;
     recBtn.disabled = true;
     try {
-      const v = await recordLed(cur, cat, project.settings, secs, (f) => { recBtn.textContent = `A gravar… ${Math.round(f * 100)} %`; });
+      const v = await recordLed(wallSource(cur, cat, () => project.settings), secs, (f) => { recBtn.textContent = `A gravar… ${Math.round(f * 100)} %`; });
       const r = anim?.base;
       download(`pixelmap_${cur.name.replace(/[^\p{L}\p{N}_-]+/gu, '_')}${r ? `_${r.resX}x${r.resY}` : ''}.${v.ext}`, v.data, v.data.type);
       if (!inFrame) toast(`Vídeo de ${secs} s gravado (${v.ext.toUpperCase()}, dá a volta sem salto).`);
@@ -786,6 +781,7 @@ function openLedPatterns(id: string | null): void {
       h('button', { class: 'primary', onclick: () => void saveOne() }, 'Guardar PNG'),
       h('button', { onclick: () => void saveAll() }, `Guardar todas (${list.length}) em ZIP`),
       h('button', { title: 'Volta às opções por omissão', onclick: () => change(() => { P = defaultLedPattern(); }, true) }, 'Repor'),
+      h('button', { title: 'Todas as paredes num só raster, com sinais em todo o canvas e XML para o Resolume', onclick: () => { close(); openLedCanvas(); } }, 'Canvas LED…'),
       h('span', { class: 'spacer' }),
       outSel,
       h('button', { title: 'Abre a saída píxel a píxel (canto superior esquerdo) para ligar ao processador LED', onclick: openOut }, 'Saída em ecrã inteiro'),
@@ -794,6 +790,225 @@ function openLedPatterns(id: string | null): void {
   document.body.append(back);
   buildOpts();
   draw();
+}
+
+/** Selector de monitor para as saídas (só aparece com mais de um ecrã na app instalada). */
+function displayPicker(): { el: HTMLSelectElement; get: () => DisplayInfo | undefined } {
+  let displays: DisplayInfo[] = [];
+  const el = h('select', { class: 'outsel', hidden: true, title: 'Monitor da saída' });
+  void host?.displays?.().then((ds) => {
+    displays = ds;
+    el.replaceChildren(...ds.map((d) => h('option', { value: String(d.id) }, d.label)));
+    const ext = ds.find((d) => !d.primary);
+    if (ext) el.value = String(ext.id);
+    el.hidden = ds.length < 2;
+  });
+  return { el, get: () => displays.find((x) => String(x.id) === el.value) };
+}
+
+// ── Canvas LED ────────────────────────────────────────────────────────────
+function openLedCanvas(): void {
+  const walls = project.items.filter((i): i is LedWallItem => i.type === 'ledwall');
+  if (!walls.length) return toast('Não há paredes LED.', true);
+  let C: LedCanvasCfg = ledCanvasOf(project);
+  let committed = false;
+  const back = h('div', { class: 'modal-back' });
+  const close = () => { back.remove(); window.removeEventListener('keydown', onKey, true); };
+  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  window.addEventListener('keydown', onKey, true);
+  back.addEventListener('pointerdown', (e) => { if (e.target === back) close(); });
+
+  const view = h('canvas', { class: 'pattern lcview' });
+  const info = h('small', { class: 'note' });
+  const warn = h('small', { class: 'note warn' });
+  const opts = h('div', { class: 'lpopts' });
+  let anim: CanvasAnimator | null = null, raf = 0;
+  const tick = () => {
+    raf = 0;
+    if (!back.isConnected || !anim?.animated || drag) return;
+    anim.draw(view);
+    raf = requestAnimationFrame(tick);
+  };
+  const draw = () => {
+    anim = new CanvasAnimator(project, cat, { maxSide: 1600, cfg: C });
+    const r = anim.base;
+    if (!r) { info.textContent = 'Nenhuma parede no canvas.'; view.width = view.height = 1; return; }
+    anim.draw(view);
+    if (anim.animated && !raf) raf = requestAnimationFrame(tick);
+    const full = fitScale(r.resX, r.resY);
+    info.textContent = `Canvas ${r.resX} × ${r.resY} px · ${anim.placed.length} parede${anim.placed.length > 1 ? 's' : ''}` +
+      (full < 1 ? ` · o PNG sai reduzido a ${Math.round(r.resX * full)} × ${Math.round(r.resY * full)} px` : '') +
+      '. Arrasta as paredes na imagem para as mudar de sítio (encostam às arestas).';
+    const ov = canvasOverlaps(anim.placed);
+    warn.textContent = ov.length ? `Paredes sobrepostas (recebem a mesma imagem): ${ov.map(([a, b]) => `${a} + ${b}`).join(', ')}.` : '';
+  };
+  const change = (f: () => void, rebuild = false) => {
+    if (!committed) { commit(); committed = true; }
+    f();
+    project.ledCanvas = structuredClone(C);
+    update(false);
+    if (rebuild) buildOpts();
+    draw();
+  };
+  /** Passa para posições manuais, partindo das posições que se veem agora. */
+  const toManual = () => {
+    if (C.layout === 'manual' && anim) { for (const p of anim.placed) C.place[p.id] ??= { x: p.x, y: p.y }; return; }
+    C.layout = 'manual';
+    C.place = Object.fromEntries((anim?.placed ?? []).map((p) => [p.id, { x: p.x, y: p.y }]));
+  };
+  const sel = (options: [string, string][], get: () => string, set: (v: string) => void, rebuild = false) => {
+    const el = h('select', {}, ...options.map(([v, t]) => h('option', { value: v }, t)));
+    el.value = get();
+    el.addEventListener('change', () => change(() => set(el.value), rebuild));
+    return el;
+  };
+  const chk = (label: string, get: () => boolean, set: (v: boolean) => void, rebuild = false) => {
+    const el = h('input', { type: 'checkbox' });
+    el.checked = get();
+    el.addEventListener('change', () => change(() => set(el.checked), rebuild));
+    return h('label', { class: 'check' }, el, label);
+  };
+  const num = (get: () => number, set: (v: number) => void, min: number, max: number, rebuild = false) => {
+    const el = h('input', { type: 'number', min: String(min), max: String(max), step: '1', value: String(get()) });
+    el.addEventListener('change', () => change(() => set(Math.max(min, Math.min(max, Math.round(+el.value || 0)))), rebuild));
+    return el;
+  };
+
+  function buildOpts(): void {
+    const placed = new Map((anim?.placed ?? []).map((p) => [p.id, p]));
+    const rows = walls.map((w) => {
+      const p = placed.get(w.id), on = !C.exclude.includes(w.id);
+      const inc = h('input', { type: 'checkbox', title: 'Incluir no canvas' });
+      inc.checked = on;
+      inc.addEventListener('change', () => change(() => { C.exclude = inc.checked ? C.exclude.filter((x) => x !== w.id) : [...C.exclude, w.id]; }, true));
+      const xy = (k: 'x' | 'y') => p ? num(() => p[k], (v) => { toManual(); C.place[w.id] = { ...C.place[w.id], [k]: v }; }, 0, 65535, true) : h('span');
+      return h('div', { class: 'lcrow' }, inc, h('span', { title: w.name }, w.name), h('small', {}, p ? `${p.w}×${p.h}` : '—'), xy('x'), xy('y'));
+    });
+    const A = C.anim;
+    opts.replaceChildren(...[
+      h('h3', {}, 'Paredes no canvas'),
+      h('div', { class: 'lcrow head' }, h('span'), h('span', {}, 'Parede'), h('small', {}, 'px'), h('small', {}, 'X'), h('small', {}, 'Y')),
+      ...rows,
+      h('div', { class: 'grid2' },
+        labelled('Posições', sel([['auto', 'Automáticas (pela sala)'], ['manual', 'Manuais']], () => C.layout, (v) => { if (v === 'manual') toManual(); else C.layout = 'auto'; }, true)),
+        C.layout === 'auto' ? labelled('Espaço entre paredes (px)', num(() => C.gap, (v) => { C.gap = v; }, 0, 4096, true)) : h('span')),
+      C.layout === 'auto'
+        ? h('p', { class: 'note' }, 'Paredes à mesma altura na sala ficam na mesma linha, da esquerda para a direita; as mais altas ficam em cima.')
+        : h('div', { class: 'actions' }, h('button', { onclick: () => change(() => { C.layout = 'auto'; C.place = {}; }, true) }, 'Voltar ao automático')),
+      h('h3', {}, 'Tamanho do canvas'),
+      h('div', { class: 'grid2' },
+        labelled('Largura (0 = ajustar)', num(() => C.width, (v) => { C.width = v; }, 0, 65535)),
+        labelled('Altura (0 = ajustar)', num(() => C.height, (v) => { C.height = v; }, 0, 65535))),
+      h('div', { class: 'lpcolors' },
+        ...([[0, 0, 'Ajustar'], [1920, 1080, 'HD'], [3840, 2160, '4K'], [7680, 4320, '8K']] as const).map(([w2, h2, t]) =>
+          h('button', { class: 'mini', onclick: () => change(() => { C.width = w2; C.height = h2; }, true) }, t))),
+      h('p', { class: 'note' }, 'Um tamanho fixo menor do que as paredes ocupam é ignorado.'),
+      h('h3', {}, 'Sinal em todo o canvas (sync)'),
+      labelled('Varrimento', sel(SWEEP_MODES, () => A.sweep, (v) => { A.sweep = v as LedAnim['sweep']; }, true)),
+      A.sweep === 'none' ? null : h('div', { class: 'grid2' },
+        labelled('Largura (% do lado menor)', num(() => Math.round(A.sweepWidth * 100), (v) => { A.sweepWidth = v / 100; }, 1, 60)),
+        labelled('Cor', (() => { const el = h('input', { type: 'color', value: A.sweepColor }); el.addEventListener('input', () => change(() => { A.sweepColor = el.value; })); return el; })())),
+      labelled('Período (s por volta)', num(() => A.period, (v) => { A.period = Math.max(1, v); }, 1, 60)),
+      chk('Rotação de hue em todo o canvas', () => A.hue, (v) => { A.hue = v; }),
+      chk('Relógio HH:MM:SS:FF e contador de frames', () => A.clock, (v) => { A.clock = v; }, true),
+      A.clock ? labelled('Posição do relógio', sel([['br', 'Em baixo à direita'], ['bl', 'Em baixo à esquerda'], ['tr', 'Em cima à direita'], ['tl', 'Em cima à esquerda'], ['center', 'Ao centro']], () => A.clockPos, (v) => { A.clockPos = v as LedAnim['clockPos']; })) : null,
+      h('p', { class: 'note' }, 'O varrimento passa de uma parede para a outra pelas posições do canvas: se o media server ou o processador troca ou atrasa uma parede, vê-se o salto na passagem. Os padrões e sinais de cada parede continuam por baixo.'),
+    ].filter((x): x is HTMLElement => !!x));
+  }
+
+  // Arrastar paredes na pré-visualização.
+  let drag: { id: string; dx: number; dy: number; moved: boolean } | null = null, dragRaf = 0;
+  const toCanvas = (e: PointerEvent) => {
+    const r = view.getBoundingClientRect(), b = anim!.base!;
+    return { x: ((e.clientX - r.left) / r.width) * b.resX, y: ((e.clientY - r.top) / r.height) * b.resY, k: b.resX / r.width };
+  };
+  view.addEventListener('pointerdown', (e) => {
+    if (!anim?.base) return;
+    const q = toCanvas(e);
+    const hit = [...anim.placed].reverse().find((p) => q.x >= p.x && q.x < p.x + p.w && q.y >= p.y && q.y < p.y + p.h);
+    if (!hit) return;
+    drag = { id: hit.id, dx: q.x - hit.x, dy: q.y - hit.y, moved: false };
+    view.setPointerCapture(e.pointerId);
+  });
+  view.addEventListener('pointermove', (e) => {
+    if (!anim?.base) return;
+    const q = toCanvas(e);
+    if (!drag) {
+      view.style.cursor = anim.placed.some((p) => q.x >= p.x && q.x < p.x + p.w && q.y >= p.y && q.y < p.y + p.h) ? 'grab' : '';
+      return;
+    }
+    const me = anim.placed.find((p) => p.id === drag!.id);
+    if (!me) return;
+    const pos = snapPlace({ x: q.x - drag.dx, y: q.y - drag.dy }, me, anim.placed.filter((p) => p.id !== me.id), 14 * q.k);
+    if (pos.x === me.x && pos.y === me.y) return;
+    if (!drag.moved) { if (!committed) { commit(); committed = true; } toManual(); drag.moved = true; }
+    C.place[me.id] = pos;
+    project.ledCanvas = structuredClone(C);
+    if (!dragRaf) dragRaf = requestAnimationFrame(() => { dragRaf = 0; draw(); });
+  });
+  const endDrag = () => {
+    if (!drag) return;
+    const moved = drag.moved;
+    drag = null;
+    if (moved) { update(false); buildOpts(); draw(); }
+  };
+  view.addEventListener('pointerup', endDrag);
+  view.addEventListener('pointercancel', endDrag);
+
+  const out = displayPicker();
+  const src = canvasSource(() => project, cat);
+  const openOut = () => {
+    if (!anim?.base) return toast('Nenhuma parede no canvas.', true);
+    const d = out.get();
+    const w = openLedOutput(src, d);
+    if (!w) toast('O browser bloqueou a janela de saída: autoriza pop-ups para esta página.', true);
+    else if (!d || d.primary) toast('Arrasta a janela para o ecrã de saída e clica nela para ecrã inteiro (A alterna 1:1 / ajustar).');
+  };
+  const recBtn = h('button', { title: 'Grava um ciclo completo da animação do canvas (em tempo real)', hidden: !videoMime() }, 'Gravar vídeo');
+  recBtn.addEventListener('click', async () => {
+    if (recBtn.disabled || !anim?.base) return;
+    const secs = anim.loop, label = recBtn.textContent;
+    recBtn.disabled = true;
+    try {
+      const v = await recordLed(src, secs, (f) => { recBtn.textContent = `A gravar… ${Math.round(f * 100)} %`; });
+      download(`${fileName()}_canvas_${anim.base.resX}x${anim.base.resY}.${v.ext}`, v.data, v.data.type);
+      if (!inFrame) toast(`Vídeo de ${secs} s gravado (${v.ext.toUpperCase()}${Math.max(anim.base.resX, anim.base.resY) > 3840 ? ', reduzido a 3840 px de lado' : ''}).`);
+    } catch (e) { toast(`Não foi possível gravar: ${(e as Error).message}`, true); }
+    recBtn.disabled = false; recBtn.textContent = label;
+  });
+  const savePng = async () => {
+    const a = new CanvasAnimator(project, cat, { cfg: C });
+    if (!a.base) return;
+    const c = h('canvas');
+    a.draw(c);
+    download(`${fileName()}_canvas_${a.base.resX}x${a.base.resY}.png`, await canvasPng(c) as unknown as BlobPart, 'image/png');
+  };
+  const saveXml = () => {
+    if (!anim?.base) return toast('Nenhuma parede no canvas.', true);
+    const ov = canvasOverlaps(anim.placed);
+    download(`${fileName()}_resolume.xml`, resolumeXml(project.meta.name || 'Smart Sim', anim.size, anim.placed), 'application/xml');
+    if (!inFrame) toast(`XML com ${anim.placed.length} slice${anim.placed.length > 1 ? 's' : ''} exportado${ov.length ? ' (atenção: há paredes sobrepostas)' : ''}. No Resolume: Output › Advanced Output › Presets › Import.`);
+  };
+
+  back.append(h('div', { class: 'modal wide' },
+    h('h2', {}, 'Canvas LED — todas as paredes num raster'),
+    h('div', { class: 'body lpbody' },
+      opts,
+      h('div', { class: 'lpview' }, view, info, warn,
+        h('small', { class: 'note' }, 'O canvas é a imagem que o media server envia: cada parede ocupa a sua área, píxel a píxel. O XML do Resolume cria uma saída do tamanho do canvas com uma slice por parede (entrada = saída).'))),
+    h('div', { class: 'foot' },
+      h('button', { class: 'primary', onclick: () => void savePng() }, 'Guardar PNG'),
+      h('button', { title: 'Preset de Advanced Output (Resolume Arena 7)', onclick: saveXml }, 'Exportar XML Resolume'),
+      h('button', { title: 'Volta às opções por omissão', onclick: () => change(() => { C = defaultLedCanvas(); }, true) }, 'Repor'),
+      h('button', { onclick: () => { close(); openLedPatterns(null); } }, 'Padrões das paredes…'),
+      h('span', { class: 'spacer' }),
+      out.el,
+      h('button', { title: 'Abre o canvas píxel a píxel (canto superior esquerdo) para ligar à saída de vídeo', onclick: openOut }, 'Saída em ecrã inteiro'),
+      recBtn,
+      h('button', { onclick: close }, 'Fechar'))));
+  document.body.append(back);
+  draw();
+  buildOpts();
 }
 
 // ── Resultados ────────────────────────────────────────────────────────────

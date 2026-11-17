@@ -254,3 +254,9 @@ small.note { display: block; color: var(--dim); margin: -4px 0 8px; }
 .lpcolors .swatch { width: 22px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 3px; }
 @media (max-width: 760px) { .modal .lpbody { grid-template-columns: 1fr; } }
 .modal .foot select.outsel { width: auto; max-width: 260px; }
+.modal .lcrow { display: grid; grid-template-columns: 18px 1fr 74px 64px 64px; gap: 6px; align-items: center; }
+.modal .lcrow > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modal .lcrow.head small { color: var(--muted, #888); }
+.modal .lcrow input[type=number] { width: 100%; }
+.modal canvas.lcview { touch-action: none; }
+.modal .note.warn { color: #ff8a3d; }

@@ -2,8 +2,18 @@
 // gravação em vídeo do sinal animado.
 import type { Catalog } from '../core/db';
 import type { LedWallItem, Settings } from '../core/model';
-import { ledPatternOf } from '../core/ledpattern';
-import { LedAnimator } from './ledPattern';
+import { LedAnim, ledPatternOf } from '../core/ledpattern';
+import { Animator, LedAnimator } from './ledPattern';
+
+/** Sinal a mostrar/gravar: `sig` muda quando é preciso refazer o desenho; `make` desenha-o (até `maxSide`). */
+export interface OutputSource { key: string; title: string; sig(): string; make(maxSide?: number): Animator }
+
+export const wallSource = (item: LedWallItem, cat: Catalog, settings: () => Settings): OutputSource => ({
+  key: item.id,
+  title: item.name,
+  sig: () => JSON.stringify([item.pattern, item.name, item.panel, item.cols, item.rows, item.wiring]),
+  make: (maxSide) => new LedAnimator(item, cat, settings(), { maxSide }),
+});
 
 export interface DisplayInfo { id: number; label: string; bounds: { x: number; y: number; width: number; height: number }; scaleFactor: number; primary: boolean }
 
@@ -13,15 +23,15 @@ export interface DisplayInfo { id: number; label: string; bounds: { x: number; y
  * no browser abre uma janela que se arrasta para o monitor do LED e clica-se para ecrã inteiro.
  * As alterações ao padrão aparecem na saída sem a fechar.
  */
-export function openLedOutput(item: LedWallItem, cat: Catalog, settings: () => Settings, display?: DisplayInfo): Window | null {
+export function openLedOutput(src: OutputSource, display?: DisplayInfo): Window | null {
   const b = display?.bounds;
   const features = b
     ? `left=${b.x},top=${b.y},width=${b.width},height=${b.height}`
     : 'width=1280,height=760';
-  const w = window.open('', `ssout-${item.id}`, features);
+  const w = window.open('', `ssout-${src.key}`, features);
   if (!w) return null;
   const d = w.document;
-  d.title = `Saída LED — ${item.name}`;
+  d.title = `Saída LED — ${src.title}`;
   d.body.replaceChildren();
   const css = d.createElement('style');
   css.textContent = `html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:none}
@@ -34,16 +44,16 @@ canvas{position:absolute;left:0;top:0;image-rendering:pixelated}
   d.body.append(c, hint);
   let fit = false;
   const say = () => {
-    hint.textContent = `${item.name} · ${anim.base?.resX}×${anim.base?.resY} px ${fit ? '(ajustado ao ecrã)' : '1:1 a partir do canto superior esquerdo'} — clique: ecrã inteiro · A: ajustar/1:1 · Esc: sair`;
+    hint.textContent = `${src.title} · ${anim.base?.resX}×${anim.base?.resY} px ${fit ? '(ajustado ao ecrã)' : '1:1 a partir do canto superior esquerdo'} — clique: ecrã inteiro · A: ajustar/1:1 · Esc: sair`;
     hint.style.display = '';
     clearTimeout(hideT);
     hideT = setTimeout(() => (hint.style.display = 'none'), 4000);
   };
   let hideT: ReturnType<typeof setTimeout> | undefined;
-  let sig = '', anim!: LedAnimator;
+  let sig = '', anim!: Animator;
   const rebuild = () => {
-    sig = JSON.stringify([item.pattern, item.name, item.panel, item.cols, item.rows, item.wiring]);
-    anim = new LedAnimator(item, cat, settings());
+    sig = src.sig();
+    anim = src.make();
     layout();
   };
   const layout = () => {
@@ -62,7 +72,7 @@ canvas{position:absolute;left:0;top:0;image-rendering:pixelated}
   let frame = 0;
   const loop = () => {
     if (w.closed) return;
-    if (++frame % 20 === 0 && JSON.stringify([item.pattern, item.name, item.panel, item.cols, item.rows, item.wiring]) !== sig) rebuild();
+    if (++frame % 20 === 0 && src.sig() !== sig) rebuild();
     anim.draw(c);
     w.requestAnimationFrame(loop);
   };
@@ -88,10 +98,10 @@ export function videoMime(): string | null {
  * Grava `seconds` do sinal animado (em tempo real) à resolução da parede, limitada a `maxSide` (encoders H.264
  * aceitam até ~4K). Devolve o vídeo e a extensão.
  */
-export async function recordLed(item: LedWallItem, cat: Catalog, settings: Settings, seconds: number, onProgress: (f: number) => void, maxSide = 3840): Promise<{ data: Blob; ext: string }> {
+export async function recordLed(source: OutputSource, seconds: number, onProgress: (f: number) => void, maxSide = 3840): Promise<{ data: Blob; ext: string }> {
   const mime = videoMime();
   if (!mime) throw new Error('Este browser não grava vídeo.');
-  const anim = new LedAnimator(item, cat, settings, { maxSide });
+  const anim = source.make(maxSide);
   const src = document.createElement('canvas');
   anim.draw(src);
   // H.264 quer lados pares: o frame é copiado para um canvas com lados pares.
@@ -124,7 +134,8 @@ export async function recordLed(item: LedWallItem, cat: Catalog, settings: Setti
 }
 
 /** Duração de um ciclo completo da animação (o vídeo dá a volta sem salto). */
-export function loopSeconds(item: LedWallItem): number {
-  const a = ledPatternOf(item).anim;
-  return Math.max(2, a.hue ? a.period * 2 : a.period);
+export function loopSeconds(...anims: LedAnim[]): number {
+  return Math.max(2, ...anims.map((a) => (a.hue ? a.period * 2 : a.period)));
 }
+
+export const wallLoop = (item: LedWallItem): number => loopSeconds(ledPatternOf(item).anim);

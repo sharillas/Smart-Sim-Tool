@@ -189,7 +189,7 @@ function rgba(hex: string, a: number): string {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 }
 
-function drawSweep(g: CanvasRenderingContext2D, A: LedAnim, ph: number, W: number, H: number, s: number): void {
+export function drawSweep(g: CanvasRenderingContext2D, A: LedAnim, ph: number, W: number, H: number, s: number): void {
   if (A.sweep === 'none') return;
   const m = Math.min(W, H), band = Math.max(4, A.sweepWidth * m), edge = Math.max(2 / s, m * 0.006);
   const solid = rgba(A.sweepColor, 0.95), clear = rgba(A.sweepColor, 0);
@@ -226,7 +226,7 @@ function drawSweep(g: CanvasRenderingContext2D, A: LedAnim, ph: number, W: numbe
   }
 }
 
-function drawClock(g: CanvasRenderingContext2D, A: LedAnim, now: number, fps: number, W: number, H: number, s: number): void {
+export function drawClock(g: CanvasRenderingContext2D, A: LedAnim, now: number, fps: number, W: number, H: number, s: number): void {
   const fs = Math.max(9 / s, Math.min(Math.min(W, H) * 0.075, W * 0.06));
   const l1 = timecode(new Date(now), fps), l2 = `F ${frameNumber(now / 1000, fps)} · ${fps} fps`;
   g.font = `700 ${fs}px Consolas, 'Courier New', monospace`;
@@ -249,7 +249,15 @@ function drawClock(g: CanvasRenderingContext2D, A: LedAnim, now: number, fps: nu
  * Pixel map animado: a imagem estática é desenhada uma vez e, a cada frame, copiada (com rotação de hue) e
  * coberta pelo varrimento e pelo relógio. O tempo vem do relógio do sistema, para todas as saídas ficarem em fase.
  */
-export class LedAnimator {
+/** O que a saída e a gravação precisam de um sinal animado (uma parede ou o canvas inteiro). */
+export interface Animator {
+  readonly base: LedRender | null;
+  readonly fps: number;
+  readonly animated: boolean;
+  draw(dst: HTMLCanvasElement, now?: number): void;
+}
+
+export class LedAnimator implements Animator {
   readonly P: LedPattern;
   readonly base: LedRender | null;
   readonly fps: number;

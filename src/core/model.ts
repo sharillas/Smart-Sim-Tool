@@ -5,6 +5,7 @@ import type { MeshData } from './mesh';
 import type { Warp } from './warp';
 import type { Orient } from './orient';
 import type { LedPattern } from './ledpattern';
+import type { LedCanvasCfg } from './ledcanvas';
 
 export interface Meta {
   name: string;
@@ -149,6 +150,8 @@ export interface Project {
   library?: { devices: DbDevice[] };
   /** Medidas da régua, guardadas com o projeto. */
   measures?: Measure[];
+  /** Canvas LED: paredes montadas num raster, sinais em todo o canvas e saída para o media server. */
+  ledCanvas?: Partial<LedCanvasCfg>;
 }
 
 export const PROJECTOR_COLORS = ['#ff8a3d', '#3db8ff', '#7ddc5a', '#e85ad6', '#ffd23d', '#5af0d0', '#ff5a6e', '#a78bfa'];
