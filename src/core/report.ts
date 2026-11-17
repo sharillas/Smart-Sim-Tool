@@ -5,6 +5,7 @@ import { LuxMap, ProjectorResult, analyzeProjector, projectorsOf, surfaceLuxMap,
 import { LedSpacing, LedWallResult, analyzeLedWall, ledSpacing } from './led';
 import { surfaceArea, surfaceSize } from './surface';
 import { WiringResult, analyzeWiring } from './wiring';
+import { PowerPlan, powerPlan } from './power';
 
 export interface SurfaceResult {
   id: string;
@@ -38,6 +39,8 @@ export interface Analysis {
   /** Cablagem de cada parede LED (mesma ordem de `ledWalls`). */
   wiring: WiringResult[];
   surfaces: SurfaceResult[];
+  /** Quadros elétricos, saídas e fases dos circuitos LED. */
+  power: PowerPlan;
   totals: Totals;
   bom: BomLine[];
   warnings: { item: string; text: string }[];
@@ -60,7 +63,7 @@ export function analyzeProject(project: Project, cat: Catalog, mapRes: [number, 
 
   // Controladoras LED pedidas pela cablagem e restante equipamento do diagrama de sinal.
   const devices = new Map<string, number>();
-  for (const w of wiring) if (w.processor) devices.set(w.processor.id, (devices.get(w.processor.id) ?? 0) + w.processorsNeeded);
+  for (const w of wiring) if (w.processor) devices.set(w.processor.id, (devices.get(w.processor.id) ?? 0) + w.processorsNeeded + w.backup.processors);
   for (const n of project.diagram?.nodes ?? []) {
     const d = n.kind === 'device' ? cat.device(n.device ?? '') : undefined;
     if (d && !d.led) devices.set(d.id, (devices.get(d.id) ?? 0) + 1);
@@ -104,10 +107,19 @@ export function analyzeProject(project: Project, cat: Catalog, mapRes: [number, 
     push(d.category, d.brand, d.model, qty);
   }
 
+  // Quadros elétricos e cabos de alimentação dos circuitos LED.
+  const pplan = powerPlan(project, wiring);
+  for (const b of pplan.boards) push('Quadro elétrico', '—', `${b.board.name} — ${b.board.amps} A ${b.board.phases === 3 ? 'trifásico' : 'monofásico'}`, 1);
+  const socaUsed = new Set(pplan.circuits.filter((c) => c.slot?.kind === 'soca').map((c) => `${c.slot!.board}:${c.slot!.outlet}`));
+  if (socaUsed.size) push('Cabo', '—', 'Multicore Socapex 19 pinos + breakout 6× (por saída usada)', socaUsed.size);
+  const cee = pplan.circuits.filter((c) => c.slot && c.slot.kind !== 'soca').length;
+  if (cee) push('Cabo', '—', 'Cabo de alimentação 16 A (CEE / Schuko)', cee);
+
   const warnings = [
     ...projectors.flatMap((p) => p.warnings.map((text) => ({ item: p.name, text }))),
     ...ledWalls.flatMap((l) => l.warnings.map((text) => ({ item: l.name, text }))),
     ...wiring.flatMap((w) => w.warnings.filter((t) => !t.startsWith('Sem controladora')).map((text) => ({ item: w.name, text }))),
+    ...pplan.warnings.map((text) => ({ item: 'Energia', text })),
   ];
-  return { projectors, ledWalls, ledSpacing: ledSp, wiring, surfaces, totals, bom: [...lines.values()], warnings };
+  return { projectors, ledWalls, ledSpacing: ledSp, wiring, power: pplan, surfaces, totals, bom: [...lines.values()], warnings };
 }

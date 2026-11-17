@@ -255,6 +255,33 @@ Núcleo de cálculo testado · base de dados · protótipo 3D · PDF A3 · shell
   - `locked` impede de o mover com o gizmo e com as setas.
 - **3D noutro ecrã:** `app/viewOutput.ts` espelha o canvas do viewport (`preserveDrawingBuffer`) numa janela `ssout-view3d`, que abre em ecrã inteiro no monitor externo.
 
+### Bloco B — LED de produção
+
+- **Controladoras:** Brompton Tessera SX40, S8, S4 e M2, e Colorlight X20 e X16E.
+  - Capacidade por porta de 1G: 525 000 px nas Brompton e 650 000 px nas Colorlight.
+  - O SX40 conta 4 XD × 10 portas.
+  - `verified: 'secundario'` gera um aviso na cablagem.
+- **Backup** (`LedWiring.backup`):
+  - `'ports'`: a porta de backup da cadeia i é a (n.º de portas principais + i) e entra no cálculo das unidades.
+  - `'processor'`: as mesmas portas numa controladora espelho; `backup.processors` entra na lista de material.
+  - O cabo liga ao último painel da cadeia (anel), como no NovaLCT e no Tessera.
+- **`core/power.ts`:**
+  - **Quadros:** tipos `b16`, `b32`, `b63`, `b125` e `b400`, com as saídas editáveis.
+  - **Saídas:** Socapex = 6 vias; CEE 16 A e Schuko = 1 via. As fases rodam L1 → L2 → L3 pelas vias.
+  - **`powerPlan`:**
+    1. aplica primeiro as escolhas à mão (`pins`: «parede:circuito» → via, ou '' para nenhuma);
+    2. depois liga cada circuito à via livre que deixa a fase menos carregada, preferindo quadros abaixo de 80 %;
+    3. avisa quando uma fase passa de 80 % ou quando há circuitos sem saída.
+- **PDF (`pdf/assembly.ts`):**
+  - folhas de montagem por parede (sinal e corrente);
+  - folha dos quadros;
+  - a folha de cablagem ganha as colunas de backup e de saída · fase.
+- **NDI (`electron/ndi.cjs`):**
+  - **Runtime:** carrega o `Processing.NDI.Lib.x64.dll` (procura em `NDI_RUNTIME_DIR_V6`/`V5` ou em `Program Files\NDI`) com o koffi 3.3.6.
+  - **Envio:** `NDIlib_send_create` com `clock_video = false` e `NDIlib_send_send_video_v2` em RGBA progressivo.
+  - **Ritmo:** a página envia os frames por IPC, um de cada vez; 30 fps quando animado e 2 fps quando estático, até 3840 px.
+  - **Empacotamento:** o `asarUnpack` tira o `.node` do asar.
+
 ### Fase 3b — Diagrama de sinal
 - **Entregue na v0.2:** aba de diagrama com equipamento da base de dados, elementos da cena, ligações por tipo de sinal, geração a partir da cena e folha no PDF.
 - **Entregue na v0.3:** ligações arrastadas de porta para porta (e mudança de ponta), editor de equipamento com biblioteca do utilizador guardada também nos projetos.

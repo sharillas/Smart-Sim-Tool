@@ -1,8 +1,9 @@
 // Aba "Cablagem LED": cadeias de sinal por porta e circuitos de corrente, tile a tile.
 // As ligações desenham-se como no NovaStar SmartLCT: escolhe-se a porta e arrasta-se o rato pelos tiles.
 import { Corner, LedWallItem, LedWiring, wiringOf } from '../core/model';
-import { CHAIN_COLORS, ChainInfo, WiringResult, removeTile, strokeStart, strokeTo, trimChains } from '../core/wiring';
+import { CHAIN_COLORS, ChainInfo, WiringResult, backupLabel, removeTile, strokeStart, strokeTo, trimChains } from '../core/wiring';
 import { CSV_FLAVOURS, CsvFlavour, controllerCsv, flavourOf } from '../core/ledexport';
+import { BOARD_TYPES, OUTLETS, OutletKind, PHASE_COLORS, PowerCfg, newBoard, powerOf, slotsOf } from '../core/power';
 import { AppCtx, Tab, big, h, labelled, n, pick, s, toggle } from './dom';
 
 type Layer = 'data' | 'power';
@@ -89,6 +90,11 @@ export function createWiringTab(host: HTMLElement, ctx: AppCtx): Tab {
         !manual && h('div', { class: 'inline' },
           labelled('Começa em', pick(corners, w[k.start], (v) => edit(wall, (x) => { x[k.start] = v as Corner; }))),
           labelled('Percurso', pick([['v', 'Por colunas'], ['h', 'Por linhas']], w[k.dir], (v) => edit(wall, (x) => { x[k.dir] = v as 'v' | 'h'; })))),
+        layer === 'data' && labelled('Backup do sinal', pick([['none', 'Sem backup'], ['ports', 'Anel — portas livres da mesma controladora'], ['processor', 'Controladora de backup (espelho)']],
+          w.backup ?? 'none', (v) => edit(wall, (x) => { x.backup = v as LedWiring['backup']; })),
+          (w.backup ?? 'none') === 'none' ? 'O cabo de backup liga ao último painel de cada cadeia.' : res.backup.mode === 'ports'
+            ? 'Cada cadeia tem uma porta de backup, a seguir às principais, ligada ao último painel (anel).'
+            : `${res.backup.processors} controladora(s) de backup, com as mesmas portas, ligadas ao último painel de cada cadeia.`),
         layer === 'power' && labelled('Disjuntor por circuito', pick([10, 13, 16, 20, 32].map((a): [string, string] => [String(a), `${a} A`]), String(w.circuitA),
           (v) => edit(wall, (x) => { x.circuitA = +v; })), `${big(res.circuitW)} W úteis a 80 % · ${big(res.tileWatts)} W por tile`),
         manual && h('div', { class: 'actions wrap' },
@@ -101,8 +107,52 @@ export function createWiringTab(host: HTMLElement, ctx: AppCtx): Tab {
           + (manual ? '' : ' Ao desenhar, a parede passa a Manual.')),
         labelled('Vista', toggle([['f', 'De frente'], ['b', 'De trás']], mirror ? 'b' : 'f', (v) => { mirror = v === 'b'; render(); })),
       ),
-      h('h2', {}, 'Software da controladora'),
-      h('div', { class: 'pad' }, exportCsv(wall, res)));
+      layer === 'power' ? h('h2', {}, 'Quadros elétricos') : h('h2', {}, 'Software da controladora'),
+      h('div', { class: 'pad' }, layer === 'power' ? boardsPanel() : exportCsv(wall, res)));
+  }
+
+  /** Quadros do projeto (servem todas as paredes): tipo, saídas e carga por fase. */
+  function boardsPanel(): HTMLElement {
+    const P = ctx.project(), plan = ctx.analysis().power, V = P.settings.mainsVoltage;
+    const editP = (f: (c: PowerCfg) => void) => { ctx.commit(); const c = powerOf(P); f(c); P.power = c; ctx.changed(); };
+    const cards = powerOf(P).boards.map((b, bi) => {
+      const load = plan.boards.find((x) => x.board.id === b.id);
+      const name = h('input', { type: 'text', value: b.name, class: 'bname' });
+      name.addEventListener('change', () => editP((c) => { c.boards[bi].name = name.value || b.name; }));
+      const outs = (['soca', 'cee16', 'schuko'] as OutletKind[]).map((k) => {
+        const el = h('input', { type: 'number', min: '0', max: '48', step: '1', value: String(b.outs[k] ?? 0) });
+        el.addEventListener('change', () => editP((c) => { c.boards[bi].outs[k] = Math.max(0, Math.min(48, Math.round(+el.value || 0))); }));
+        return h('label', { class: 'axis' }, h('em', {}, OUTLETS[k].label), el);
+      });
+      const amps = h('input', { type: 'number', min: '1', max: '800', step: '1', value: String(b.amps) });
+      amps.addEventListener('change', () => editP((c) => { c.boards[bi].amps = Math.max(1, Math.round(+amps.value || b.amps)); }));
+      const phases = (load?.phaseA ?? [0, 0, 0]).slice(0, b.phases).map((a, i) =>
+        h('span', { class: `ph${a > b.amps * 0.8 ? ' bad' : ''}`, style: `border-color:${PHASE_COLORS[i]}` }, `L${i + 1} ${n(a, 1)} A`));
+      return h('div', { class: 'board' },
+        h('div', { class: 'bhead' }, name,
+          pick(Object.entries(BOARD_TYPES).map(([k, t]): [string, string] => [k, t.name]), b.type, (v) => editP((c) => {
+            const t = BOARD_TYPES[v]; Object.assign(c.boards[bi], { type: v, phases: t.phases, amps: t.amps, outs: { ...t.outs } });
+          })),
+          h('button', { class: 'mini', title: 'Apagar quadro (os circuitos escolhidos para ele ficam sem saída)', onclick: () => editP((c) => {
+            c.boards.splice(bi, 1);
+            for (const k of Object.keys(c.pins)) if (c.pins[k].startsWith(`${b.id}:`)) delete c.pins[k];
+          }) }, '×')),
+        h('div', { class: 'triple' }, ...outs),
+        h('div', { class: 'inline' }, labelled('Corrente por fase (A)', amps),
+          h('small', { class: 'note' }, `${load?.used ?? 0} de ${load?.slots ?? 0} vias de 16 A usadas`)),
+        h('div', { class: 'phases' }, ...phases));
+    });
+    let addType = 'b63';
+    return h('div', {},
+      ...cards,
+      h('div', { class: 'inline' },
+        pick(Object.entries(BOARD_TYPES).map(([k, t]): [string, string] => [k, t.name]), addType, (v) => { addType = v; }),
+        h('button', { onclick: () => editP((c) => { c.boards.push(newBoard(addType, c.boards.length + 1)); }) }, '+ Quadro')),
+      plan.boards.length ? h('p', { class: 'note' },
+        `Total: L1 ${n(plan.totalA[0], 1)} A · L2 ${n(plan.totalA[1], 1)} A · L3 ${n(plan.totalA[2], 1)} A a ${V} V. `
+        + 'Os circuitos ligam-se sozinhos à fase mais leve; escolhe uma saída na lista à direita para a fixar.') :
+        h('p', { class: 'note' }, 'Acrescenta os quadros que vais usar: os circuitos de todas as paredes LED ligam-se às saídas (Socapex = 6 vias, CEE 16 A e Schuko = 1), a rodar as fases L1, L2 e L3.'),
+      ...plan.warnings.map((w) => h('p', { class: 'warning' }, w)));
   }
 
   /** CSV com a ligação de cada porta (ordem, painel e posição em píxeis) nos termos de cada marca. */
@@ -156,7 +206,17 @@ export function createWiringTab(host: HTMLElement, ctx: AppCtx): Tab {
           'stroke-width': i === active ? 4 : 2.6, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', 'pointer-events': 'none' }));
         const last = c[c.length - 1];
         kids.push(s('rect', { x: cx(last) - 4, y: cy(last) - 4, width: 8, height: 8, fill: color, 'pointer-events': 'none' }));
+        const bk = layer === 'data' && !drawing ? backupLabel(res, i) : null;
+        if (bk) {
+          // Backup: entra pelo último painel da cadeia (tracejado com «B»).
+          const bx = cx(last) + T * 0.28, by = cy(last) - TH * 0.28;
+          kids.push(s('line', { x1: cx(last), y1: cy(last), x2: bx, y2: by, stroke: color, 'stroke-width': 2, 'stroke-dasharray': '3 2', 'pointer-events': 'none' }),
+            s('circle', { cx: bx, cy: by, r: 8, fill: '#14171c', stroke: color, 'stroke-width': 1.5, 'stroke-dasharray': '3 2', 'pointer-events': 'none' }),
+            s('text', { x: bx, y: by + 3.2, class: 'badge' }, 'B'));
+        }
         const first = c[0];
+        const ph = layer === 'power' ? ctx.analysis().power.circuits.find((c) => c.key === `${res.id}:${i}`)?.slot?.phase : undefined;
+        if (ph) kids.push(s('circle', { cx: cx(first), cy: cy(first), r: 14.5, fill: 'none', stroke: PHASE_COLORS[ph - 1], 'stroke-width': 3, 'pointer-events': 'none' }));
         kids.push(s('circle', { cx: cx(first), cy: cy(first), r: 11, fill: color, stroke: '#14171c', 'stroke-width': 1.5, 'pointer-events': 'none' }),
           s('text', { x: cx(first), y: cy(first) + 3.5, class: 'badge' }, `${prefix}${i + 1}`));
       });
@@ -223,6 +283,32 @@ export function createWiringTab(host: HTMLElement, ctx: AppCtx): Tab {
     return h('div', { class: 'stage' }, svg);
   }
 
+  /** Saída do quadro de um circuito: automática (mostra a escolhida), fixada à mão ou nenhuma. */
+  function outletPick(res: WiringResult, i: number): HTMLElement | null {
+    const P = ctx.project(), plan = ctx.analysis().power, key = `${res.id}:${i}`;
+    const cfg = powerOf(P);
+    if (!cfg.boards.length) return null;
+    const me = plan.circuits.find((c) => c.key === key);
+    const taken = new Set(plan.circuits.filter((c) => c.key !== key && c.slot).map((c) => c.slot!.id));
+    const free = cfg.boards.flatMap(slotsOf).filter((x) => !taken.has(x.id));
+    const value = me?.pinned ? (cfg.pins[key] || 'none') : 'auto';
+    const el = pick([
+      ['auto', `Auto${me?.slot && !me.pinned ? ` — ${me.slot.label}` : ' — sem saída livre'}`],
+      ['none', 'Sem saída'],
+      ...free.map((x): [string, string] => [x.id, x.label]),
+    ], value, (v) => {
+      ctx.commit();
+      const c = powerOf(P);
+      if (v === 'auto') delete c.pins[key]; else c.pins[key] = v === 'none' ? '' : v;
+      P.power = c;
+      ctx.changed();
+    });
+    el.classList.add('outlet');
+    el.addEventListener('click', (e) => e.stopPropagation());
+    if (me?.slot) el.style.borderLeft = `4px solid ${PHASE_COLORS[me.slot.phase - 1]}`;
+    return el;
+  }
+
   function summary(res: WiringResult, chains: ChainInfo[]): HTMLElement {
     const isData = layer === 'data';
     const ports = res.processor?.led?.ethPorts ?? 0;
@@ -236,10 +322,11 @@ export function createWiringTab(host: HTMLElement, ctx: AppCtx): Tab {
       return h('div', { class: `chain${i === active ? ' sel' : ''}${over ? ' over' : ''}${tiles ? '' : ' empty'}`, onclick: () => { active = i; render(); } },
         h('i', { style: `background:${CHAIN_COLORS[i % CHAIN_COLORS.length]}` }),
         h('b', {}, slotName(res, i)),
-        h('small', {}, ''),
+        h('small', {}, isData && tiles ? (backupLabel(res, i) ? `B: ${backupLabel(res, i)}` : '') : ''),
         h('span', {}, tiles ? `${tiles} tiles` : 'livre'),
         h('span', {}, tiles ? (isData ? `${big(load)} px` : `${big(load)} W · ${n(load / ctx.project().settings.mainsVoltage, 1)} A`) : ''),
-        h('em', {}, tiles ? `${Math.round((tiles / cap) * 100)} %` : ''));
+        h('em', {}, tiles ? `${Math.round((tiles / cap) * 100)} %` : ''),
+        !isData && tiles ? outletPick(res, i) : null);
     });
     const kv = (pairs: [string, string][]) => h('dl', { class: 'kv' }, ...pairs.flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, b)]));
     const totalW = res.power.reduce((a, c) => a + c.load, 0);
@@ -255,7 +342,7 @@ export function createWiringTab(host: HTMLElement, ctx: AppCtx): Tab {
         ['Por tile', `${big(res.tilePixels)} px`],
         ['Capacidade por porta', `${big(res.pxPerPort)} px · ${cap} tiles`],
         ['Portas usadas', ports ? `${usedPorts} de ${ports * Math.max(1, res.processorsNeeded)}` : String(usedPorts)],
-        ['Controladoras', res.processor ? `${res.processorsNeeded} × ${res.processor.model}` : '—'],
+        ['Controladoras', res.processor ? `${res.processorsNeeded} × ${res.processor.model}${res.backup.processors ? ` + ${res.backup.processors} de backup` : ''}` : '—'],
       ] : [
         ['Potência máxima', `${big(totalW)} W`],
         ['Circuitos', `${usedPorts} × ${res.wiring.circuitA} A`],

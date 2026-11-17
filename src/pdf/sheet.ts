@@ -5,6 +5,7 @@ import type { Project } from '../core/model';
 import { Analysis, analyzeProject } from '../core/report';
 import { Layer, P2, Prim, ViewDrawing, buildView } from '../core/drawing';
 import { drawDiagramSheet, drawWiringSheet } from './extra';
+import { drawAssemblySheet, drawBoardsSheet } from './assembly';
 
 export const MM = 72 / 25.4;
 const PAGE = { w: 420, h: 297 };
@@ -291,7 +292,12 @@ export async function buildPdf(project: Project, cat: Catalog, analysis?: Analys
   drawLegend(s1, project, a);
 
   // ── Cablagem de cada parede LED e diagrama de sinal ─────────────────────
-  for (const w of a.wiring) drawWiringSheet(newSheet(`Cablagem LED — ${w.name}`, '—'), project, cat, w);
+  for (const w of a.wiring) {
+    drawWiringSheet(newSheet(`Cablagem LED — ${w.name}`, '—'), project, cat, w, a.power);
+    drawAssemblySheet(newSheet(`Montagem — sinal — ${w.name}`, '—'), project, cat, w, 'data', a.power);
+    drawAssemblySheet(newSheet(`Montagem — corrente — ${w.name}`, '—'), project, cat, w, 'power', a.power);
+  }
+  if (a.power.boards.length) drawBoardsSheet(newSheet('Quadros elétricos — paredes LED', '—'), project, a.power);
   if (project.diagram.nodes.length) drawDiagramSheet(newSheet('Diagrama de sinal', '—'), project, cat);
 
   // ── Folhas seguintes: mapas ─────────────────────────────────────────────

@@ -4,6 +4,7 @@ import type { Catalog } from '../core/db';
 import type { LedWallItem, Settings } from '../core/model';
 import { LedAnim, ledPatternOf } from '../core/ledpattern';
 import { Animator, LedAnimator } from './ledPattern';
+import { host } from './system';
 
 /** Sinal a mostrar/gravar: `sig` muda quando é preciso refazer o desenho; `make` desenha-o (até `maxSide`). */
 export interface OutputSource { key: string; title: string; sig(): string; make(maxSide?: number): Animator }
@@ -139,3 +140,48 @@ export function loopSeconds(...anims: LedAnim[]): number {
 }
 
 export const wallLoop = (item: LedWallItem): number => loopSeconds(ledPatternOf(item).anim);
+
+// ── NDI (só na app instalada, com o runtime NDI no PC) ──────────────────────
+
+interface NdiSession { name: string; fps: number; connections: number; error: string; stop(): void }
+const ndiSessions = new Map<string, NdiSession>();
+
+export const ndiAvailable = (): boolean => !!host?.ndiStart;
+export const ndiSession = (key: string): NdiSession | undefined => ndiSessions.get(key);
+
+/**
+ * Envia o sinal como fonte NDI na rede, à resolução da parede/canvas (até `maxSide`), a `fps` imagens por segundo
+ * quando animado (2 por segundo quando estático, para os recetores não perderem a fonte). Continua depois de fechar a
+ * janela, até se parar. Cada frame só sai depois de o anterior ter sido entregue (sem filas a crescer).
+ */
+export async function startNdi(src: OutputSource, name: string, fps = 30, maxSide = 3840, onState?: () => void): Promise<string | null> {
+  if (!host?.ndiStart || !host.ndiFrame || !host.ndiStop) return 'O NDI só funciona na app instalada.';
+  stopNdi(src.key);
+  const st = await host.ndiStatus?.();
+  if (st && !st.available) return st.error;
+  const id = `ndi-${src.key}`;
+  const r = await host.ndiStart(id, name);
+  if (!r.ok) return r.error ?? 'Não foi possível criar a fonte NDI.';
+  let anim = src.make(maxSide), sig = src.sig(), alive = true, timer = 0, n = 0;
+  const c = document.createElement('canvas');
+  const sess: NdiSession = { name, fps, connections: 0, error: '', stop: () => { alive = false; clearTimeout(timer); void host!.ndiStop!(id); ndiSessions.delete(src.key); onState?.(); } };
+  ndiSessions.set(src.key, sess);
+  const tick = async () => {
+    if (!alive) return;
+    const t0 = performance.now();
+    if (++n % 30 === 0 && src.sig() !== sig) { sig = src.sig(); anim = src.make(maxSide); }
+    anim.draw(c);
+    if (c.width > 1 && c.height > 1) {
+      const img = c.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, c.width, c.height);
+      const res = await host!.ndiFrame!(id, c.width, c.height, anim.animated ? fps : 2, new Uint8Array(img.data.buffer));
+      if (!res.ok) { sess.error = res.error ?? 'erro'; sess.stop(); return; }
+      if (res.connections !== undefined && res.connections !== sess.connections) { sess.connections = res.connections; onState?.(); }
+    }
+    const period = 1000 / (anim.animated ? fps : 2);
+    timer = window.setTimeout(() => void tick(), Math.max(0, period - (performance.now() - t0)));
+  };
+  void tick();
+  return null;
+}
+
+export function stopNdi(key: string): void { ndiSessions.get(key)?.stop(); }

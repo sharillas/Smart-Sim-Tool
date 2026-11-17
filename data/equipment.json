@@ -271,6 +271,30 @@
   "bmdAtem": {
    "t": "Thomann — Blackmagic ATEM 1 M/E Constellation HD",
    "u": "https://www.thomann.de/gb/cat_BF_blackmagic_design.html"
+  },
+  "bromptonS8Rentex": {
+   "t": "Brompton Tessera S8 — ficha (Rentex)",
+   "u": "https://www.rentex.com/rental-products/brompton-tessera-s8/"
+  },
+  "bromptonS4Manual": {
+   "t": "Brompton Tessera M2 / T1 / S4 — manual",
+   "u": "https://manualmachine.com/bromptontechnology/tesseram2/21722506-user-manual"
+  },
+  "bromptonSX40Rentex": {
+   "t": "Brompton Tessera SX40 — spec sheet (Rentex)",
+   "u": "https://www.rentex.com/wp-content/uploads/2019/09/Brompton-Tessera-SX40-Spec-Sheet-from-Rentex.pdf"
+  },
+  "bromptonManual": {
+   "t": "Brompton Technology — manual do utilizador Tessera",
+   "u": "https://globaltrendpro.com/wp-content/uploads/2022/11/Brompton-Technology-User-Manual.pdf"
+  },
+  "colorlightX20": {
+   "t": "Colorlight X20 — ficha (revendedor)",
+   "u": "https://www.yipinglink.com/copy-colorlight-x4m-video-processor-with-2-6-million-pixels-output-for-advertising-led-display-product"
+  },
+  "colorlightX16e": {
+   "t": "Colorlight X16E — ficha (revendedor)",
+   "u": "https://www.led-card.com/?p=35305"
   }
  },
  "conventions": {
@@ -4570,6 +4594,280 @@
     "novaMx40",
     "novaMx40Ports",
     "mlMx40"
+   ]
+  },
+  {
+   "id": "brompton-tessera-sx40",
+   "brand": "Brompton",
+   "model": "Tessera SX40",
+   "category": "Controladora LED",
+   "ports": [
+    {
+     "id": "in-hdmi",
+     "label": "HDMI 2.0",
+     "dir": "in",
+     "type": "hdmi",
+     "count": 1
+    },
+    {
+     "id": "in-sdi",
+     "label": "12G-SDI",
+     "dir": "in",
+     "type": "sdi",
+     "count": 1
+    },
+    {
+     "id": "out-10g",
+     "label": "10G (para XD)",
+     "dir": "out",
+     "type": "fiber",
+     "count": 4
+    }
+   ],
+   "led": {
+    "ethPorts": 40,
+    "optPorts": 4,
+    "maxPixels": 9000000,
+    "pxPerPort8": 525000,
+    "pxPerPort10": 262000,
+    "maxWidth": null,
+    "maxHeight": null
+   },
+   "verified": "secundario",
+   "note": "4 saídas de 10G, cada uma para uma Tessera XD com 10 portas de 1G: conta 40 portas de 525 000 px (8 bit, 60 Hz). 9 MP nominais. 10/12 bit reduzem a capacidade (valor de 10 bit estimado em metade).",
+   "src": [
+    "bromptonSX40Rentex",
+    "bromptonManual"
+   ]
+  },
+  {
+   "id": "brompton-tessera-s8",
+   "brand": "Brompton",
+   "model": "Tessera S8",
+   "category": "Controladora LED",
+   "ports": [
+    {
+     "id": "in-hdmi",
+     "label": "HDMI 2.0",
+     "dir": "in",
+     "type": "hdmi",
+     "count": 1
+    },
+    {
+     "id": "in-sdi",
+     "label": "12G-SDI",
+     "dir": "in",
+     "type": "sdi",
+     "count": 1
+    },
+    {
+     "id": "out-led",
+     "label": "Ethernet 1G",
+     "dir": "out",
+     "type": "led",
+     "count": 8
+    }
+   ],
+   "led": {
+    "ethPorts": 8,
+    "optPorts": 0,
+    "maxPixels": 4500000,
+    "pxPerPort8": 525000,
+    "pxPerPort10": 262000,
+    "maxWidth": null,
+    "maxHeight": null
+   },
+   "verified": "secundario",
+   "note": "8 portas de 1G, 525 000 px por porta a 8 bit / 60 Hz, 4,5 MP no total. 10/12 bit reduzem a capacidade (valor de 10 bit estimado em metade). Entradas a confirmar na ficha.",
+   "src": [
+    "bromptonS8Rentex",
+    "bromptonManual"
+   ]
+  },
+  {
+   "id": "brompton-tessera-s4",
+   "brand": "Brompton",
+   "model": "Tessera S4",
+   "category": "Controladora LED",
+   "ports": [
+    {
+     "id": "in-dvi",
+     "label": "DVI-D",
+     "dir": "in",
+     "type": "dvi",
+     "count": 1
+    },
+    {
+     "id": "out-led",
+     "label": "Ethernet 1G",
+     "dir": "out",
+     "type": "led",
+     "count": 4
+    }
+   ],
+   "led": {
+    "ethPorts": 4,
+    "optPorts": 0,
+    "maxPixels": 2100000,
+    "pxPerPort8": 525000,
+    "pxPerPort10": 262000,
+    "maxWidth": null,
+    "maxHeight": null
+   },
+   "verified": "secundario",
+   "note": "4 portas de 1G, 525 000 px por porta a 8 bit / 60 Hz. Entrada DVI-D até 1080p60. Total = 4 × 525 000.",
+   "src": [
+    "bromptonS4Manual"
+   ]
+  },
+  {
+   "id": "brompton-tessera-m2",
+   "brand": "Brompton",
+   "model": "Tessera M2",
+   "category": "Controladora LED",
+   "ports": [
+    {
+     "id": "in-sdi",
+     "label": "3G-SDI",
+     "dir": "in",
+     "type": "sdi",
+     "count": 1
+    },
+    {
+     "id": "in-dvi",
+     "label": "DVI-I",
+     "dir": "in",
+     "type": "dvi",
+     "count": 1
+    },
+    {
+     "id": "out-led",
+     "label": "Ethernet 1G",
+     "dir": "out",
+     "type": "led",
+     "count": 4
+    }
+   ],
+   "led": {
+    "ethPorts": 4,
+    "optPorts": 0,
+    "maxPixels": 2000000,
+    "pxPerPort8": 525000,
+    "pxPerPort10": 262000,
+    "maxWidth": null,
+    "maxHeight": null
+   },
+   "verified": "secundario",
+   "note": "2 MP nominais em 4 portas de 1G, com processamento e escala na frente. 525 000 px por porta a 8 bit / 60 Hz.",
+   "src": [
+    "bromptonS4Manual"
+   ]
+  },
+  {
+   "id": "colorlight-x20",
+   "brand": "Colorlight",
+   "model": "X20",
+   "category": "Controladora LED",
+   "ports": [
+    {
+     "id": "in-dp",
+     "label": "DP 1.4",
+     "dir": "in",
+     "type": "dp",
+     "count": 1
+    },
+    {
+     "id": "in-hdmi",
+     "label": "HDMI 2.0",
+     "dir": "in",
+     "type": "hdmi",
+     "count": 1
+    },
+    {
+     "id": "out-led",
+     "label": "Ethernet 1G",
+     "dir": "out",
+     "type": "led",
+     "count": 20
+    },
+    {
+     "id": "out-opt",
+     "label": "Fibra 10G",
+     "dir": "out",
+     "type": "fiber",
+     "count": 2
+    }
+   ],
+   "led": {
+    "ethPorts": 20,
+    "optPorts": 2,
+    "maxPixels": 13000000,
+    "pxPerPort8": 650000,
+    "pxPerPort10": 325000,
+    "maxWidth": 16384,
+    "maxHeight": 8192
+   },
+   "verified": "secundario",
+   "note": "20 portas de 1G (650 000 px cada) e 2 fibras de 10G (FIBER 1 = portas 1–10, FIBER 2 = 11–20; não em simultâneo com as Ethernet). Cerca de 13 MP. Dados de revendedores: confirmar na ficha da Colorlight.",
+   "src": [
+    "colorlightX20"
+   ]
+  },
+  {
+   "id": "colorlight-x16e",
+   "brand": "Colorlight",
+   "model": "X16E",
+   "category": "Controladora LED",
+   "ports": [
+    {
+     "id": "in-dp",
+     "label": "DP",
+     "dir": "in",
+     "type": "dp",
+     "count": 1
+    },
+    {
+     "id": "in-hdmi",
+     "label": "HDMI 2.0",
+     "dir": "in",
+     "type": "hdmi",
+     "count": 1
+    },
+    {
+     "id": "in-hdmi14",
+     "label": "HDMI 1.4",
+     "dir": "in",
+     "type": "hdmi",
+     "count": 2
+    },
+    {
+     "id": "in-dvi",
+     "label": "DVI",
+     "dir": "in",
+     "type": "dvi",
+     "count": 2
+    },
+    {
+     "id": "out-led",
+     "label": "Ethernet 1G",
+     "dir": "out",
+     "type": "led",
+     "count": 16
+    }
+   ],
+   "led": {
+    "ethPorts": 16,
+    "optPorts": 0,
+    "maxPixels": 10480000,
+    "pxPerPort8": 650000,
+    "pxPerPort10": 325000,
+    "maxWidth": 16384,
+    "maxHeight": 8192
+   },
+   "verified": "secundario",
+   "note": "16 portas de 1G, 10,48 MP, até 16 384 px de largura ou 8 192 de altura. Dados de revendedores: confirmar na ficha da Colorlight.",
+   "src": [
+    "colorlightX16e"
    ]
   },
   {

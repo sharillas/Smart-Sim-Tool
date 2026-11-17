@@ -6,6 +6,7 @@ import type { Warp } from './warp';
 import type { Orient } from './orient';
 import type { LedPattern } from './ledpattern';
 import type { LedCanvasCfg } from './ledcanvas';
+import type { PowerCfg } from './power';
 
 export interface Meta {
   name: string;
@@ -106,6 +107,11 @@ export interface LedWiring {
   dataDir: 'v' | 'h';
   /** Cadeias de sinal em modo manual: cada uma é uma porta. */
   data: number[][];
+  /**
+   * Backup do sinal: o cabo de backup entra pelo último painel de cada cadeia (anel).
+   * 'ports' = portas livres da mesma controladora (a seguir às principais); 'processor' = controladora espelho.
+   */
+  backup?: 'none' | 'ports' | 'processor';
   /** Disjuntor de cada circuito de corrente (A). */
   circuitA: number;
   powerMode: 'auto' | 'manual';
@@ -156,6 +162,8 @@ export interface Project {
   measures?: Measure[];
   /** Canvas LED: paredes montadas num raster, sinais em todo o canvas e saída para o media server. */
   ledCanvas?: Partial<LedCanvasCfg>;
+  /** Quadros elétricos e ligação dos circuitos LED às saídas. */
+  power?: Partial<PowerCfg>;
 }
 
 export const PROJECTOR_COLORS = ['#ff8a3d', '#3db8ff', '#7ddc5a', '#e85ad6', '#ffd23d', '#5af0d0', '#ff5a6e', '#a78bfa'];

@@ -31,8 +31,13 @@ export interface WiringResult {
   power: ChainInfo[];
   /** Capacidade de cada circuito em W. */
   circuitW: number;
-  /** Controladoras necessárias para as portas e píxeis usados. */
+  /** Controladoras necessárias para as portas e píxeis usados (só as principais). */
   processorsNeeded: number;
+  /**
+   * Backup: porta (índice global, 0 = porta 1 da unidade 1) que liga ao último painel de cada cadeia, e controladoras
+   * de backup a acrescentar (modo espelho). Sem backup: ports vazio.
+   */
+  backup: { mode: 'none' | 'ports' | 'processor'; ports: number[]; processors: number };
   unassignedData: number[];
   unassignedPower: number[];
   warnings: string[];
@@ -120,7 +125,11 @@ export function analyzeWiring(item: LedWallItem, cat: Catalog, settings: Setting
   const totalPixels = count * tilePixels, resX = cols * panel.res[0], resY = rows * panel.res[1];
   const usedPorts = data.filter((c) => c.tiles.length).length;
   // A cadeia i é a porta i: a n.ª porta do sistema pode estar numa segunda unidade mesmo com portas livres antes dela.
-  const lastPort = data.reduce((m, c, i) => (c.tiles.length ? i + 1 : m), 0);
+  const mainLast = data.reduce((m, c, i) => (c.tiles.length ? i + 1 : m), 0);
+  const backupMode = wiring.backup ?? 'none';
+  // Backup nas portas livres: a porta de backup da cadeia i é a (n.º de portas principais + i).
+  const backupPorts = backupMode === 'none' ? [] : data.map((_, i) => (backupMode === 'ports' ? mainLast + i : i));
+  const lastPort = backupMode === 'ports' ? mainLast * 2 : mainLast;
 
   const warnings: string[] = [];
   let processorsNeeded = 0;
@@ -131,7 +140,7 @@ export function analyzeWiring(item: LedWallItem, cat: Catalog, settings: Setting
     processorsNeeded = Math.max(1, byPorts, Math.ceil(totalPixels / cap.maxPixels));
     if (byPorts > 1)
       warnings.push(usedPorts === lastPort
-        ? `${usedPorts} portas usadas e a ${processor.model} tem ${cap.ethPorts}: são precisas ${byPorts} unidades.`
+        ? `${backupMode === 'ports' ? usedPorts * 2 : usedPorts} portas usadas${backupMode === 'ports' ? ' (com backup)' : ''} e a ${processor.model} tem ${cap.ethPorts}: são precisas ${byPorts} unidades.`
         : `A cablagem usa até à porta ${lastPort} e a ${processor.model} tem ${cap.ethPorts}: são precisas ${byPorts} unidades.`);
     if (totalPixels > cap.maxPixels)
       warnings.push(`${(totalPixels / 1e6).toFixed(2)} MP excede os ${(cap.maxPixels / 1e6).toFixed(2)} MP de uma ${processor.model}.`);
@@ -147,12 +156,30 @@ export function analyzeWiring(item: LedWallItem, cat: Catalog, settings: Setting
     if (c.jumps) warnings.push(`Circuito ${i + 1}: ${c.jumps} salto(s) entre tiles não vizinhos.`);
   });
   if (unassignedData.length) warnings.push(`${unassignedData.length} tile(s) sem sinal.`);
+  if (processor && processor.verified !== 'fabricante')
+    warnings.push(`Dados da ${processor.model} vêm de fontes secundárias: confirma a capacidade na ficha do fabricante.`);
   if (unassignedPower.length) warnings.push(`${unassignedPower.length} tile(s) sem corrente.`);
 
   return {
     id: item.id, name: item.name, cols, rows, wiring, processor, pxPerPort, tilePixels, tileWatts, totalPixels, resX, resY,
     data, power, circuitW, processorsNeeded, unassignedData, unassignedPower, warnings,
+    backup: { mode: backupMode, ports: backupPorts, processors: backupMode === 'processor' ? Math.max(1, processorsNeeded) : 0 },
   };
+}
+
+/** Nome de uma porta pelo índice global: «P3» ou «P3 #2» (unidade 2); `backupUnit` = na controladora de backup. */
+export function portLabel(res: Pick<WiringResult, 'processor' | 'processorsNeeded'>, gi: number, backupUnit = false): string {
+  const ports = res.processor?.led?.ethPorts ?? 0;
+  if (!ports) return `P${gi + 1}${backupUnit ? ' (backup)' : ''}`;
+  const unit = Math.floor(gi / ports);
+  const many = res.processorsNeeded > 1 || unit > 0;
+  return `P${(gi % ports) + 1}${backupUnit ? ` · backup${many ? ` #${unit + 1}` : ''}` : many ? ` #${unit + 1}` : ''}`;
+}
+
+/** Porta de backup de uma cadeia, já com nome (ou null sem backup). */
+export function backupLabel(res: WiringResult, chain: number): string | null {
+  if (res.backup.mode === 'none' || res.backup.ports[chain] === undefined) return null;
+  return portLabel(res, res.backup.ports[chain], res.backup.mode === 'processor');
 }
 
 /** Cores para distinguir cadeias (repetem a partir da 12.ª). */

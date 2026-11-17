@@ -54,6 +54,10 @@ interface Host {
   displays?(): Promise<import('./ledOutput').DisplayInfo[]>;
   autosave?(json: string): Promise<boolean>;
   loadAutosave?(): Promise<string | null>;
+  ndiStatus?(): Promise<{ available: boolean; error: string; runtime?: string }>;
+  ndiStart?(id: string, name: string): Promise<{ ok: boolean; error?: string }>;
+  ndiFrame?(id: string, w: number, h: number, fps: number, data: Uint8Array): Promise<{ ok: boolean; error?: string; connections?: number }>;
+  ndiStop?(id: string): Promise<boolean>;
 }
 export const host: Host | undefined = (window as unknown as { smartsimHost?: Host }).smartsimHost;
 

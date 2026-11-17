@@ -33,6 +33,21 @@ Abre **`dist/SmartSim.html`** com duplo clique (Chrome ou Edge). Não precisa de
   - **Setas movem o objeto selecionado**, relativas à vista: ← → lados, ↑ ↓ altura, Page Up/Down fundo e frente; Shift × 10, Alt fino.
   - **Botão direito na lista:** ver informação (com Copiar texto), duplicar, mudar o nome, focar, ligar/desligar, ocultar, trancar, test pattern / pixel map e apagar.
   - **🖥 3D noutro ecrã:** a vista 3D em ecrã inteiro no outro monitor, a seguir a câmara (L liga/desliga a legenda).
+- **Bloco B — LED de produção:**
+  - **Controladoras Brompton** (Tessera SX40, S8, S4, M2) e **Colorlight** (X20, X16E). Os dados vêm de revendedores e estão marcados como secundários, com aviso.
+  - **Backup do sinal:** anel pelas portas livres da mesma controladora, ou controladora espelho. O cabo de backup liga ao último painel de cada cadeia e aparece no desenho («B»), no CSV, no PDF e na lista de material.
+  - **Quadros elétricos** (Cablagem LED → Corrente):
+    - de 16 A a 400 A, com saídas Socapex (6 vias), CEE 16 A e Schuko;
+    - os circuitos de todas as paredes ligam-se sozinhos à fase mais leve, ou à saída escolhida para cada circuito;
+    - carga por fase, com aviso acima de 80 %;
+    - os quadros e os cabos entram na lista de material.
+  - **PDF:** folhas de montagem grandes por parede:
+    - sinal: porta · ordem, setas, IN e B;
+    - corrente: circuito · ordem, cor da fase, quadro e saída na entrada, amperes;
+    - e uma folha dos quadros, com barras de carga por fase.
+  - **NDI** (só na app instalada): o botão **NDI** nas janelas de pixel map e do Canvas LED cria uma fonte NDI na rede.
+    - Usa o NDI Tools ou o NDI Runtime instalado no PC, carregado com o koffi; não inclui o SDK.
+    - Continua a enviar com a janela fechada, até se parar.
 
 `docs/exemplo-desenho-tecnico.pdf` é o PDF do projeto de demonstração.
 

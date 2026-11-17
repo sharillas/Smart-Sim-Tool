@@ -168,6 +168,14 @@ app.whenReady().then(() => {
     }));
   });
   ipcMain.on('ss:log', (_e, ...a) => log('app', ...a));
+  // NDI: o módulo só carrega o runtime quando é preciso.
+  let ndiMod = null;
+  const ndi = () => (ndiMod ??= require('./ndi.cjs'));
+  ipcMain.handle('ss:ndi-status', () => { try { return ndi().status(); } catch (e) { return { available: false, error: String(e.message || e) }; } });
+  ipcMain.handle('ss:ndi-start', (_e, id, name) => { try { return ndi().start(id, name); } catch (e) { return { ok: false, error: String(e.message || e) }; } });
+  ipcMain.handle('ss:ndi-frame', (_e, id, w, h, fps, data) => { try { return ndi().frame(id, w, h, fps, data); } catch (e) { return { ok: false, error: String(e.message || e) }; } });
+  ipcMain.handle('ss:ndi-stop', (_e, id) => { try { ndi().stop(id); } catch { /* ignora */ } return true; });
+  app.on('before-quit', () => { try { ndiMod?.stopAll(); } catch { /* ignora */ } });
   // Gravação automática do projeto (escreve num temporário e troca, para nunca ficar meio ficheiro).
   const autoFile = () => path.join(app.getPath('userData'), 'autosave.ssim.json');
   ipcMain.handle('ss:autosave', (_e, json) => {

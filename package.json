@@ -20,6 +20,7 @@
     "dist:mac": "npm run build && electron-builder --mac dmg"
   },
   "dependencies": {
+    "koffi": "3.3.6",
     "pdf-lib": "^1.17.1",
     "three": "0.170.0"
   },
@@ -39,6 +40,9 @@
       "electron/**",
       "dist/**",
       "package.json"
+    ],
+    "asarUnpack": [
+      "**/*.node"
     ],
     "directories": {
       "output": "release",

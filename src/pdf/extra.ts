@@ -1,7 +1,8 @@
 // Folhas adicionais do PDF: cablagem de cada parede LED e diagrama de sinal.
 import type { Catalog, Signal } from '../core/db';
 import type { Project } from '../core/model';
-import { CHAIN_COLORS, ChainInfo, WiringResult } from '../core/wiring';
+import { CHAIN_COLORS, ChainInfo, WiringResult, backupLabel } from '../core/wiring';
+import type { PowerPlan } from '../core/power';
 import { NODE_HEAD, NODE_ROW, NODE_W, SIGNALS, linkSignal, nodeHeight, nodeRows, nodeSubtitle, portPosition } from '../core/diagram';
 import { BLACK, FRAME, GREY, LIGHT, MM, Sheet, TB, hex, int, num } from './sheet';
 import { rgb } from 'pdf-lib';
@@ -72,7 +73,7 @@ function chainTable(s: Sheet, x: number, top: number, title: string, heads: [str
   if (shown.length < rows.length) s.text(`… e mais ${rows.length - shown.length} (ver ficheiro do projeto)`, x + 5, y - H + 1.4, 6, { color: GREY });
 }
 
-export function drawWiringSheet(s: Sheet, project: Project, cat: Catalog, r: WiringResult): void {
+export function drawWiringSheet(s: Sheet, project: Project, cat: Catalog, r: WiringResult, plan?: PowerPlan): void {
   const wall = project.items.find((i) => i.id === r.id);
   const panel = wall?.type === 'ledwall' ? cat.led(wall.panel) : undefined;
   const aspect = panel ? panel.panel.h / panel.panel.w : 1;
@@ -90,16 +91,23 @@ export function drawWiringSheet(s: Sheet, project: Project, cat: Catalog, r: Wir
   s.rect(FRAME.x0, FRAME.y0, TB.x - FRAME.x0, split - FRAME.y0, 0.35);
   const ports = r.processor?.led?.ethPorts ?? 0, volts = project.settings.mainsVoltage;
   const maxRows = Math.floor((split - FRAME.y0 - 14) / 4.6);
-  chainTable(s, FRAME.x0 + 4, split - 6, 'PORTAS DE SINAL', [['Porta', 22], ['Ctrl.', 12], ['Tiles', 14], ['Píxeis', 26], ['Carga', 16]],
+  const bk = r.backup.mode !== 'none';
+  chainTable(s, FRAME.x0 + 4, split - 6, 'PORTAS DE SINAL', [['Porta', 20], ['Ctrl.', 10], ['Tiles', 10], ['Píxeis', 20], ['Carga', 12], ...(bk ? [['Backup', 20] as [string, number]] : [])],
     r.data.map((c, i) => ({
       color: CHAIN_COLORS[i % CHAIN_COLORS.length], over: c.usage > 1.0001,
-      cells: [`P${i + 1}${ports ? ` · porta ${(i % ports) + 1}` : ''}`, ports ? `#${Math.floor(i / ports) + 1}` : '—', String(c.tiles.length), int(c.load), `${Math.round(c.usage * 100)} %`],
+      cells: [`P${i + 1}${ports ? ` · porta ${(i % ports) + 1}` : ''}`, ports ? `#${Math.floor(i / ports) + 1}` : '—', String(c.tiles.length), int(c.load), `${Math.round(c.usage * 100)} %`, ...(bk ? [backupLabel(r, i) ?? ''] : [])],
     })), maxRows);
-  chainTable(s, FRAME.x0 + 104, split - 6, 'CIRCUITOS DE CORRENTE', [['Circuito', 22], ['Tiles', 14], ['Potência (W)', 24], ['Corrente (A)', 24], ['Carga', 16]],
-    r.power.map((c, i) => ({
-      color: CHAIN_COLORS[i % CHAIN_COLORS.length], over: c.usage > 1.0001,
-      cells: [`C${i + 1}`, String(c.tiles.length), int(c.load), num(c.load / volts, 1), `${Math.round(c.usage * 100)} %`],
-    })), maxRows);
+  const slotOf = (i: number) => plan?.circuits.find((c) => c.key === `${r.id}:${i}`)?.slot;
+  const withSlots = !!plan?.boards.length;
+  chainTable(s, FRAME.x0 + (bk ? 98 : 80), split - 6, 'CIRCUITOS DE CORRENTE', [['Circuito', 14], ['Tiles', 10], ['W', 14], ['A', 12], ['Carga', 12], ...(withSlots ? [['Saída · fase', 36] as [string, number]] : [])],
+    r.power.map((c, i) => {
+      const sl = slotOf(i);
+      return {
+        color: CHAIN_COLORS[i % CHAIN_COLORS.length], over: c.usage > 1.0001,
+        cells: [`C${i + 1}`, String(c.tiles.length), int(c.load), num(c.load / volts, 1), `${Math.round(c.usage * 100)} %`,
+          ...(withSlots ? [sl ? `${sl.boardName} ${sl.kind === 'soca' ? `Soca ${sl.outlet}/${sl.via}` : sl.kind === 'cee16' ? `CEE ${sl.outlet}` : `Schuko ${sl.outlet}`} L${sl.phase}` : 'sem saída'] : [])],
+      };
+    }), maxRows);
 
   // Resumo por cima do carimbo.
   const bx = TB.x, by = TB.y + TB.h, bh = split - by;
@@ -109,7 +117,8 @@ export function drawWiringSheet(s: Sheet, project: Project, cat: Catalog, r: Wir
   const lines: [string, string][] = [
     ['Painel', panel ? `${panel.brand} ${panel.model}` : '—'],
     ['Matriz / resolução', `${r.cols} × ${r.rows} tiles · ${r.resX} × ${r.resY} px (${num(r.totalPixels / 1e6, 2)} MP)`],
-    ['Controladora', r.processor ? `${r.processorsNeeded} × ${r.processor.brand} ${r.processor.model}` : 'por escolher'],
+    ['Controladora', r.processor ? `${r.processorsNeeded} × ${r.processor.brand} ${r.processor.model}${r.backup.processors ? ` + ${r.backup.processors} de backup` : ''}` : 'por escolher'],
+    ['Backup', r.backup.mode === 'none' ? 'sem backup' : r.backup.mode === 'ports' ? 'anel — portas livres, cabo ao último painel' : 'controladora espelho, cabo ao último painel'],
     ['Capacidade por porta', `${int(r.pxPerPort)} px a ${r.wiring.fps} Hz, ${r.wiring.bitDepth} bit`],
     ['Portas usadas', ports ? `${r.data.length} de ${ports * Math.max(1, r.processorsNeeded)}` : String(r.data.length)],
     ['Potência máxima', `${int(totalW)} W · ${r.power.length} circuitos de ${r.wiring.circuitA} A`],

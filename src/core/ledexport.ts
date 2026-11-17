@@ -1,7 +1,7 @@
 // Folha de ligação para o software da controladora LED (NovaLCT / SmartLCT, Brompton Tessera, Colorlight
 // LEDVISION / iSet): uma linha por painel, pela ordem do cabo de cada porta, com a posição em píxeis no canvas.
 // É a informação que se introduz no «Screen Connection» / mapa de painéis; os nomes das colunas seguem cada marca.
-import type { WiringResult } from './wiring';
+import { WiringResult, backupLabel } from './wiring';
 import { tileRect } from './ledpattern';
 
 export type CsvFlavour = 'novastar' | 'brompton' | 'colorlight' | 'generic';
@@ -20,10 +20,10 @@ export function flavourOf(brand: string | undefined): CsvFlavour {
 }
 
 const HEAD: Record<CsvFlavour, string[]> = {
-  novastar: ['Controladora', 'Porta Ethernet', 'Receiving card n.º', 'Cabinet (col,lin)', 'X', 'Y', 'Largura', 'Altura'],
-  brompton: ['Processador', 'Saída (Output)', 'Painel n.º na cadeia', 'Painel (col,lin)', 'X', 'Y', 'Largura', 'Altura'],
-  colorlight: ['Controlador', 'Porta', 'Receiver n.º', 'Cabinet (col,lin)', 'X', 'Y', 'Largura', 'Altura'],
-  generic: ['Controladora', 'Porta', 'Ordem', 'Painel (col,lin)', 'X', 'Y', 'Largura', 'Altura'],
+  novastar: ['Controladora', 'Porta Ethernet', 'Receiving card n.º', 'Cabinet (col,lin)', 'X', 'Y', 'Largura', 'Altura', 'Backup'],
+  brompton: ['Processador', 'Saída (Output)', 'Painel n.º na cadeia', 'Painel (col,lin)', 'X', 'Y', 'Largura', 'Altura', 'Backup'],
+  colorlight: ['Controlador', 'Porta', 'Receiver n.º', 'Cabinet (col,lin)', 'X', 'Y', 'Largura', 'Altura', 'Backup'],
+  generic: ['Controladora', 'Porta', 'Ordem', 'Painel (col,lin)', 'X', 'Y', 'Largura', 'Altura', 'Backup'],
 };
 
 const cell = (v: string | number) => {
@@ -45,12 +45,14 @@ export function controllerCsv(res: WiringResult, tileRes: [number, number], flav
     const name = res.processorsNeeded > 1 ? `${proc} #${unit + 1}` : proc;
     ch.tiles.forEach((t, i) => {
       const r = tileRect(t, res.cols, res.rows, tileRes);
-      rows.push([name, flavour === 'brompton' ? `Output ${port}` : `P${port}`, i + 1, label(t), r.x, r.y, r.w, r.h]);
+      // A porta de backup entra pelo último painel: fica indicada nessa linha.
+      const bk = i === ch.tiles.length - 1 ? backupLabel(res, ci) ?? '' : '';
+      rows.push([name, flavour === 'brompton' ? `Output ${port}` : `P${port}`, i + 1, label(t), r.x, r.y, r.w, r.h, bk]);
     });
   });
   for (const t of res.unassignedData) {
     const r = tileRect(t, res.cols, res.rows, tileRes);
-    rows.push([proc, 'sem cabo', '', label(t), r.x, r.y, r.w, r.h]);
+    rows.push([proc, 'sem cabo', '', label(t), r.x, r.y, r.w, r.h, '']);
   }
   const lines = [
     `# ${res.name} · ${res.resX} × ${res.resY} px · ${res.cols} × ${res.rows} painéis de ${tileRes[0]} × ${tileRes[1]} px · ${res.wiring.fps} Hz ${res.wiring.bitDepth} bit`,

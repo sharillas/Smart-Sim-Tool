@@ -61,10 +61,10 @@ test('CSV da controladora: uma linha por painel pela ordem do cabo', () => {
   const csv = controllerCsv(r, [192, 192], 'novastar');
   assert.ok(csv.startsWith('﻿#'), 'BOM para o Excel');
   const lines = csv.trim().split('\r\n');
-  assert.equal(lines[1], 'Controladora;Porta Ethernet;Receiving card n.º;Cabinet (col,lin);X;Y;Largura;Altura');
+  assert.equal(lines[1], 'Controladora;Porta Ethernet;Receiving card n.º;Cabinet (col,lin);X;Y;Largura;Altura;Backup');
   assert.equal(lines.length, 2 + 12);
   // Cablagem automática começa em baixo à esquerda: painel 1,3 em x 0, y 384.
-  assert.equal(lines[2], 'NovaStar MCTRL R5;P1;1;1,3;0;384;192;192');
+  assert.equal(lines[2], 'NovaStar MCTRL R5;P1;1;1,3;0;384;192;192;');
   assert.match(controllerCsv(r, [192, 192], 'brompton').split('\r\n')[2], /;Output 1;1;/);
 });
 

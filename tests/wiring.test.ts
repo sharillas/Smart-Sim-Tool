@@ -15,9 +15,10 @@ const wall = (over: Partial<LedWallItem> = {}): LedWallItem => ({
   pos: [0, 0, 0], rot: [0, 0, 0], wiring: { ...defaultWiring(), processor: 'novastar-mctrl-r5' }, ...over,
 });
 
-test('BD: controladoras NovaStar e painéis Traulux', () => {
+test('BD: controladoras NovaStar, Brompton e Colorlight e painéis Traulux', () => {
   const ids = cat.ledProcessors().map((d) => d.id);
-  assert.deepEqual(ids.sort(), ['novastar-mctrl-r5', 'novastar-mctrl4k', 'novastar-mx40-pro']);
+  assert.deepEqual(ids.sort(), ['brompton-tessera-m2', 'brompton-tessera-s4', 'brompton-tessera-s8', 'brompton-tessera-sx40',
+    'colorlight-x16e', 'colorlight-x20', 'novastar-mctrl-r5', 'novastar-mctrl4k', 'novastar-mx40-pro']);
   assert.equal(cat.device('novastar-mctrl4k')!.led!.ethPorts, 16);
   assert.equal(cat.device('novastar-mx40-pro')!.led!.ethPorts, 20);
   for (const id of ['traulux-trent-26-reto', 'traulux-trent-26-flex', 'traulux-trent-26-canto']) assert.ok(cat.led(id), id);

@@ -14,7 +14,7 @@ import { meshBounds, parseObj } from '../core/mesh';
 import { zip } from '../core/zip';
 import { canvasPng, patternFileName, renderAlignGrid, renderPattern } from './pattern';
 import { LedAnimator, ledPatternFileName, renderLedPattern } from './ledPattern';
-import { DisplayInfo, openLedOutput, recordLed, videoMime, wallLoop, wallSource } from './ledOutput';
+import { DisplayInfo, OutputSource, ndiAvailable, ndiSession, openLedOutput, recordLed, startNdi, stopNdi, videoMime, wallLoop, wallSource } from './ledOutput';
 import { CanvasAnimator, canvasSource } from './ledCanvas';
 import { openViewOutput } from './viewOutput';
 import { LedCanvasCfg, defaultLedCanvas, ledCanvasOf, overlaps as canvasOverlaps, resolumeXml, snapPlace } from '../core/ledcanvas';
@@ -217,7 +217,7 @@ async function restoreAutosave(): Promise<void> {
     const txt = host?.loadAutosave ? await host.loadAutosave() : localStorage.getItem(AUTOSAVE_KEY);
     if (!txt) return;
     const p = parseProject(txt);
-    autoLast = txt;
+    autoLast = JSON.stringify(p);
     project = p;
     selected = null;
     update(true);
@@ -935,11 +935,33 @@ function openLedPatterns(id: string | null): void {
       h('span', { class: 'spacer' }),
       outSel,
       h('button', { title: 'Abre a saída píxel a píxel (canto superior esquerdo) para ligar ao processador LED', onclick: openOut }, 'Saída em ecrã inteiro'),
+      ndiButton(() => wallSource(cur, cat, () => project.settings)),
       recBtn,
       h('button', { onclick: close }, 'Fechar'))));
   document.body.append(back);
   buildOpts();
   draw();
+}
+
+/** Botão NDI de uma saída: liga/desliga a fonte NDI na rede (só na app instalada). */
+function ndiButton(src: () => OutputSource): HTMLButtonElement {
+  const b = h('button', { hidden: !ndiAvailable(), title: 'Envia o sinal como fonte NDI na rede (Resolume, vMix, OBS, NDI Studio Monitor…). Precisa do NDI Tools ou NDI Runtime instalado.' });
+  const show = () => {
+    const sess = ndiSession(src().key);
+    b.textContent = sess ? `NDI ● ${sess.connections ? `${sess.connections} recetor${sess.connections > 1 ? 'es' : ''}` : 'a enviar'}` : 'NDI';
+    b.classList.toggle('primary', !!sess);
+  };
+  b.addEventListener('click', async () => {
+    const s = src();
+    if (ndiSession(s.key)) { stopNdi(s.key); show(); return toast(`NDI «Smart Sim — ${s.title}» parado.`); }
+    b.disabled = true;
+    const err = await startNdi(s, `Smart Sim — ${s.title}`, 30, 3840, () => { if (b.isConnected) show(); });
+    b.disabled = false;
+    show();
+    toast(err ?? `Fonte NDI «Smart Sim — ${s.title}» ativa na rede. Continua a enviar com esta janela fechada; carrega outra vez para parar.`, !!err);
+  });
+  show();
+  return b;
 }
 
 /** Selector de monitor para as saídas (só aparece com mais de um ecrã na app instalada). */
@@ -1154,6 +1176,7 @@ function openLedCanvas(): void {
       h('span', { class: 'spacer' }),
       out.el,
       h('button', { title: 'Abre o canvas píxel a píxel (canto superior esquerdo) para ligar à saída de vídeo', onclick: openOut }, 'Saída em ecrã inteiro'),
+      ndiButton(() => src),
       recBtn,
       h('button', { onclick: close }, 'Fechar'))));
   document.body.append(back);

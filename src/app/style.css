@@ -268,3 +268,9 @@ small.note { display: block; color: var(--dim); margin: -4px 0 8px; }
 #tree .row.hid .name { opacity: .45; font-style: italic; }
 #tree .row .flag { font-size: 11px; opacity: .7; }
 .modal .infobody { display: block; max-width: 560px; }
+#wiring .board { border: 1px solid var(--line, #333); border-radius: 4px; padding: 6px; margin-bottom: 8px; display: grid; gap: 4px; }
+#wiring .board .bhead { display: grid; grid-template-columns: 52px 1fr 24px; gap: 4px; align-items: center; }
+#wiring .board .phases { display: flex; gap: 4px; flex-wrap: wrap; }
+#wiring .board .ph { border-left: 4px solid; padding: 1px 6px; font-size: 11px; background: rgba(255,255,255,.04); border-radius: 2px; }
+#wiring .board .ph.bad { color: #ff6b5e; }
+#wiring .chain select.outlet { grid-column: 1 / -1; font-size: 11px; padding: 1px 4px; margin-top: 2px; }

@@ -10,6 +10,10 @@ contextBridge.exposeInMainWorld('smartsimHost', {
   openLogs: () => ipcRenderer.invoke('ss:open-logs'),
   displays: () => ipcRenderer.invoke('ss:displays'),
   autosave: (json) => ipcRenderer.invoke('ss:autosave', json),
+  ndiStatus: () => ipcRenderer.invoke('ss:ndi-status'),
+  ndiStart: (id, name) => ipcRenderer.invoke('ss:ndi-start', id, name),
+  ndiFrame: (id, w, h, fps, data) => ipcRenderer.invoke('ss:ndi-frame', id, w, h, fps, data),
+  ndiStop: (id) => ipcRenderer.invoke('ss:ndi-stop', id),
   loadAutosave: () => ipcRenderer.invoke('ss:autosave-load'),
   log: (...a) => ipcRenderer.send('ss:log', ...a),
 });
