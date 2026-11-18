@@ -111,6 +111,7 @@ Abre **`dist/SmartSim.html`** com duplo clique (Chrome ou Edge). Não precisa de
     - painéis laterais que se alargam a arrastar (duplo clique repõe);
     - reordenar a lista da cena a arrastar;
     - destaque e etiqueta ao passar o rato na vista 3D.
+- **1.0.1:** o diagrama de sinal gerado mostra o backup. A parede ganha as entradas «Backup» (último painel de cada cadeia), ligadas às controladoras espelho («(backup)») ou às portas de backup da mesma controladora.
 
 `docs/exemplo-desenho-tecnico.pdf` é o PDF do projeto de demonstração.
 

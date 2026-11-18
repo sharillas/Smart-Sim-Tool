@@ -30,7 +30,11 @@ export function nodePorts(node: DiagNode, project: Project, cat: Catalog): PortG
   if (node.kind === 'ledwall') {
     const wall = project.items.find((i) => i.id === node.ref);
     const res = wall?.type === 'ledwall' ? analyzeWiring(wall, cat, project.settings) : null;
-    return [{ id: 'in-led', label: 'Porta', dir: 'in', type: 'led', count: Math.max(1, res?.data.length ?? 1) }];
+    const groups: PortGroup[] = [{ id: 'in-led', label: 'Porta', dir: 'in', type: 'led', count: Math.max(1, res?.data.length ?? 1) }];
+    // Backup: o cabo entra pelo último painel de cada cadeia (anel ou controladora espelho).
+    if (res && res.backup.mode !== 'none' && res.backup.ports.length)
+      groups.push({ id: 'in-led-b', label: 'Backup', dir: 'in', type: 'led', count: res.backup.ports.length });
+    return groups;
   }
   return (node.ports ?? []) as PortGroup[];
 }
@@ -140,7 +144,7 @@ export function pruneDiagram(project: Project, cat: Catalog): void {
 export function generateDiagram(project: Project, cat: Catalog): Diagram {
   const d: Diagram = { nodes: [], links: [] };
   const node = (n: Omit<DiagNode, 'id'>): DiagNode => { const x = { ...n, id: newId('n') }; d.nodes.push(x); return x; };
-  const link = (from: DiagPort, to: DiagPort) => d.links.push({ id: newId('k'), from, to });
+  const link = (from: DiagPort, to: DiagPort, label?: string) => d.links.push({ id: newId('k'), from, to, ...(label ? { label } : {}) });
   const source = node({ kind: 'device', device: 'generic-media-server', label: 'Media server', x: 40, y: 40 });
   const outUsed: Record<string, number> = {};
   /** Liga a fonte a um destino, pela primeira saída livre de um tipo que o destino aceite. */
@@ -184,6 +188,22 @@ export function generateDiagram(project: Project, cat: Catalog): Diagram {
         const u = Math.floor(i / proc.led.ethPorts);
         if (units[u]) link({ node: units[u].id, port: ledOut, index: i % proc.led.ethPorts }, { node: wall.id, port: 'in-led', index: i });
       }
+      // Backup: controladoras espelho (com a mesma fonte) ou portas livres das principais.
+      const eth = proc.led.ethPorts;
+      const mirrors: DiagNode[] = [];
+      if (res.backup.mode === 'processor')
+        for (let u = 0; u < res.processorsNeeded; u++) {
+          const used = Math.max(0, Math.min(eth, res.backup.ports.length - u * eth));
+          const p = node({ kind: 'device', device: proc.id, label: `${proc.model}${res.processorsNeeded > 1 ? ` #${u + 1}` : ''} (backup) — ${item.name}`, x: 360, y: yProc });
+          yProc += NODE_HEAD + Math.max(4, used + 2) * NODE_ROW + NODE_PAD + 24;
+          mirrors.push(p);
+          feed(p);
+        }
+      res.backup.ports.forEach((gi, i) => {
+        const owner = res.backup.mode === 'processor' ? mirrors : units;
+        const u = Math.floor(gi / eth);
+        if (owner[u]) link({ node: owner[u].id, port: ledOut, index: gi % eth }, { node: wall.id, port: 'in-led-b', index: i });
+      });
     }
     y = Math.max(y + NODE_HEAD + ports * NODE_ROW + NODE_PAD + 24, yProc);
   }
