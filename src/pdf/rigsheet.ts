@@ -1,0 +1,131 @@
+// Folha de estrutura de uma parede LED: vista de lado e de frente com pontos / stacks, números, veredicto e material.
+import type { Catalog } from '../core/db';
+import type { LedWallItem, Project } from '../core/model';
+import { RIG_NOTE, RigResult, VERDICT_LABEL, rigOf } from '../core/rigging';
+import { BLACK, FRAME, GREY, LIGHT, Sheet, TB, hex, num } from './sheet';
+import { rgb } from 'pdf-lib';
+
+const RED = rgb(0.75, 0.1, 0.1), GREEN = rgb(0.1, 0.5, 0.25), AMBER = rgb(0.7, 0.45, 0.05);
+
+export function drawRigSheet(s: Sheet, project: Project, cat: Catalog, r: RigResult): void {
+  const w = project.items.find((i): i is LedWallItem => i.type === 'ledwall' && i.id === r.id)!;
+  const panel = cat.led(w.panel)!;
+  const rig = rigOf(w);
+  const cols = Math.round(w.cols), rows = Math.round(w.rows);
+  const pw = panel.panel.w / 1000, W = cols * pw, H = rows * (panel.panel.h / 1000);
+  const flown = r.mode === 'flown';
+
+  // Desenhos à esquerda (frente) e ao meio (lado), na mesma escala.
+  const ay = TB.y + TB.h + 14, ah = FRAME.y1 - ay - 16;
+  const extraUp = flown ? 1.8 : 0.3, extraBack = flown ? 0.6 : rig.baseM + rig.stackM + 0.4;
+  const k = Math.min(200 / (W + 1), ah / (H + extraUp + 0.5), 110 / (extraBack + 0.6));
+  const gy = ay + (flown ? 8 : 22); // chão / base
+  const fx = FRAME.x0 + 10, fw = W * k;
+  s.text('VISTA DE FRENTE', fx, FRAME.y1 - 8, 7.5, { bold: true });
+  // Painéis.
+  const wy = flown ? gy + 0.4 * k : gy;
+  for (let c = 0; c < cols; c++) for (let j = 0; j < rows; j++) s.rect(fx + c * pw * k, wy + j * (H / rows) * k, pw * k, (H / rows) * k, 0.1, LIGHT);
+  s.rect(fx, wy, fw, H * k, 0.35);
+  s.text(`${num(W, 2)} m · ${cols} painéis`, fx + fw / 2, flown ? wy - 5 : gy - 17, 6.5, { anchor: 'c' });
+  s.text(`${num(H, 2)} m`, fx - 2, wy + (H * k) / 2, 6.5, { anchor: 'r' });
+  if (flown) {
+    const per = Math.max(1, Math.round(rig.barM / pw)), bars = Math.ceil(cols / per);
+    const top = wy + H * k;
+    for (let b = 0; b < bars; b++) {
+      const c0 = b * per, c1 = Math.min(cols, c0 + per), cx = fx + ((c0 + c1) / 2) * pw * k;
+      s.rect(fx + c0 * pw * k + 0.5, top, (c1 - c0) * pw * k - 1, 1.6, 0.2, hex('#9aa1ab'));
+      s.line(cx, top + 1.6, cx, top + 1.3 * k, 0.3);
+      s.text(`${b + 1}`, cx, top + 1.3 * k + 1.5, 6, { anchor: 'c', bold: true });
+    }
+    s.text(`${bars} pontos · ${num(r.pointKg, 1)} kg cada`, fx + fw / 2, top + 1.3 * k + 6, 6.5, { anchor: 'c', color: GREY });
+    if (r.trussName) { s.line(fx - 3, top + 1.3 * k, fx + fw + 3, top + 1.3 * k, 1.2, GREY); s.text(r.trussName, fx + fw + 4, top + 1.3 * k - 1, 6.5); }
+  } else {
+    s.line(fx - 4, gy, fx + fw + 4, gy, 0.3, GREY);
+    for (let i = 0; i < r.stacks; i++) {
+      const x = fx + (W * i * k) / Math.max(1, r.stacks - 1);
+      s.line(x, gy - 1, x, gy - 4, 0.6, hex('#8a7a2a'));
+      s.text(`S${i + 1}`, x, gy - 6.5, 5.5, { anchor: 'c', bold: true });
+    }
+    s.text(`${r.stacks} stacks · troço ${num(r.spanM, 2)} m · ${r.bases} base plates de ${num(rig.baseM, 1)} m`, fx + fw / 2, gy - 11.5, 6.5, { anchor: 'c', color: GREY });
+  }
+
+  // Vista de lado (frente da parede à esquerda).
+  const sx = fx + fw + 26, sd = (panel.panel.d / 1000) * k;
+  s.text('VISTA DE LADO', sx, FRAME.y1 - 8, 7.5, { bold: true });
+  s.rect(sx, wy, Math.max(0.8, sd), H * k, 0.35, LIGHT);
+  if (flown) {
+    s.rect(sx - 1, wy + H * k, sd + 2, 1.6, 0.2, hex('#9aa1ab'));
+    s.line(sx + sd / 2, wy + H * k + 1.6, sx + sd / 2, wy + H * k + 1.3 * k, 0.3);
+    if (!r.trussName) s.rect(sx + sd / 2 - 1.5, wy + H * k + 1.3 * k, 3, 4, 0.2, hex('#2b2f36'));
+  } else {
+    const half = (rig.baseM / 2) * k, back = sx + sd / 2 + half, end = back + rig.stackM * k;
+    s.line(sx - 6, gy, end + 8, gy, 0.3, GREY);
+    s.rect(sx + sd / 2 - half, gy - 0.8, rig.baseM * k, 0.8, 0.2, hex('#9aa1ab'));
+    s.line(sx + sd, gy + H * k * 0.8, end, gy, 0.5, hex('#6b7280'));
+    s.line(back, gy, end, gy, 0.5, hex('#6b7280'));
+    if (rig.ballastKg > 0) { s.rect(end - 4, gy, 4, 3, 0.2, hex('#c9b458')); s.text(`${rig.ballastKg} kg`, end - 2, gy + 4.5, 6, { anchor: 'c' }); }
+    s.text(`base ${num(rig.baseM, 1)} m + stack ${num(rig.stackM, 2)} m`, sx, gy - 5, 6.5, { color: GREY });
+    // Carga horizontal a meia altura.
+    s.line(sx - 14, gy + (H * k) / 2, sx - 2, gy + (H * k) / 2, 0.5, RED);
+    s.text(`${rig.hLoadKgM2} kg/m² × 1,5`, sx - 15, gy + (H * k) / 2 + 2, 6, { anchor: 'r', color: RED });
+  }
+
+  // Números, veredicto e material à direita.
+  const tx = FRAME.x1 - 150, tw = 146;
+  let y = FRAME.y1 - 8;
+  const col = r.verdict === 'ok' ? GREEN : r.verdict === 'unsafe' ? RED : AMBER;
+  s.rect(tx, y - 10, tw, 10, 0.5, r.verdict === 'ok' ? rgb(0.88, 0.96, 0.9) : r.verdict === 'unsafe' ? rgb(0.99, 0.88, 0.87) : rgb(1, 0.95, 0.85));
+  s.text(VERDICT_LABEL[r.verdict].toUpperCase(), tx + tw / 2, y - 7, 9, { anchor: 'c', bold: true, color: col });
+  y -= 15;
+  const rowsT: [string, string][] = [
+    ['Montagem', flown ? `Suspensa${r.trussName ? ` na ${r.trussName}` : ' (pontos livres)'}` : 'No chão (ground stack)'],
+    ['Painel', `${panel.brand} ${panel.model} · ${num(panel.kg, 1)} kg`],
+    ['Peso do LED', `${num(r.ledKg, 0)} kg (${num(r.columnKg, 1)} kg/coluna)`],
+    ['Ferragens', `${num(r.hardwareKg, 1)} kg`],
+    ...(flown ? [
+      ['Pontos', `${r.points} × ${num(r.pointKg, 1)} kg (WLL ${r.pointWLL} kg)`],
+      ['Motores', `${r.motors} × ${rig.motorWLL} kg · ~${num(r.motorKg, 0)} kg cada (× 1,2)`],
+      ['Máx. suspensos', panel.maxHang ? `${panel.maxHang} painéis` : rig.maxHang ? `${rig.maxHang} (manual)` : 'desconhecido'],
+    ] as [string, string][] : [
+      ['Lastro', `${num(r.ballastKg, 0)} kg (mín. ${r.ballastNeedKg} kg/stack)`],
+      ['Derrube × 1,5', `${num(r.overturnKgm, 0)} kg·m`],
+      ['Estabilizador', `${num(r.restoreKgm, 0)} kg·m`],
+      ['Carga por pé', `${num(r.footKg, 0)} kg · ${num(r.floorKgM2, 0)} kg/m²`],
+      ['Máx. empilhados', rig.maxStack ? `${rig.maxStack} (manual)` : 'desconhecido'],
+    ] as [string, string][]),
+  ];
+  for (const [a, b] of rowsT) {
+    s.line(tx, y - 5, tx + tw, y - 5, 0.08, GREY);
+    s.text(a, tx + 1, y - 3.6, 6.5, { color: GREY });
+    s.text(s.fit(b, 6.5, tw - 44), tx + tw - 1, y - 3.6, 6.5, { anchor: 'r', bold: true });
+    y -= 5;
+  }
+  y -= 4;
+  for (const p of [...r.problems, ...r.warnings].slice(0, 9)) {
+    const lines = wrap(s, `${r.problems.includes(p) ? 'X' : '!'} ${p}`, 6, tw);
+    for (const l of lines) { s.text(l, tx, y - 3, 6, { color: r.problems.includes(p) ? RED : GREY }); y -= 3.8; }
+    y -= 0.8;
+  }
+  y -= 3;
+  s.text('MATERIAL DE ESTRUTURA', tx, y - 3, 7, { bold: true });
+  y -= 7;
+  for (const l of r.bom) { if (y < TB.y + TB.h + 6) break; s.text(s.fit(`${l.qty} × ${l.name}`, 6.2, tw), tx, y - 3, 6.2); y -= 4.2; }
+
+  // Legenda à esquerda do carimbo.
+  const lx = FRAME.x0, ly = FRAME.y0, lw = TB.x - FRAME.x0;
+  s.rect(lx, ly, lw, TB.h, 0.35);
+  s.text(`ESTRUTURA — ${w.name}`, lx + 4, ly + TB.h - 6, 8.5, { bold: true });
+  wrap(s, RIG_NOTE, 6.5, lw - 8).forEach((l, i) => s.text(l, lx + 4, ly + TB.h - 13 - i * 4.6, 6.5, { color: BLACK }));
+  s.text('Fator dinâmico 1,2 nos pontos e motores; derrube com a carga horizontal × 1,5; troço máximo sem stack 2 m; lastro >= peso do LED.', lx + 4, ly + 6, 6, { color: GREY });
+}
+
+function wrap(s: Sheet, text: string, size: number, max: number): string[] {
+  const out: string[] = [];
+  let cur = '';
+  for (const word of text.split(' ')) {
+    const t = cur ? `${cur} ${word}` : word;
+    if (s.fit(t, size, max) !== t && cur) { out.push(cur); cur = word; } else cur = t;
+  }
+  if (cur) out.push(cur);
+  return out;
+}

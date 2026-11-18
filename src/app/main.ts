@@ -7,6 +7,7 @@ import {
   PROJECTOR_COLORS, demoProject, emptyProject, newId, newLedWall, newProjector, newSurface, newTruss, parseProject,
 } from '../core/model';
 import { TRUSS_NOTE, TRUSS_TYPES, trussArcDeg, trussType } from '../core/truss';
+import { LedRig, RIG_NOTE, VERDICT_LABEL, defaultRig, rigOf } from '../core/rigging';
 import { ArrayOpts, applyFit, fitTruss, planArray } from '../core/arrays';
 import { mpcdiFile } from '../core/mpcdi';
 import { PIXERA_PORT, PixeraConv, defaultConv, matchByName, projectorCalls } from '../core/pixera';
@@ -665,10 +666,60 @@ function ledForm(box: HTMLElement, w: LedWallItem): void {
       h('div', { class: 'actions' }, h('button', { onclick: () => { const [c, r] = calc(); commit(); w.cols = c; w.rows = r; update(true); } }, 'Aplicar painéis'))));
   }
   box.append(h('div', { class: 'actions' }, h('button', { onclick: () => { if (!panel) return; commit(); w.pos[1] = (Math.round(w.rows) * panel.panel.h) / 2000; update(true); } }, 'Pousar no chão')));
+  rigSection(box, w);
   if (panel?.note) box.append(h('p', { class: 'note' }, panel.note));
   box.append(h('div', { class: 'actions wrap' },
     h('button', { class: 'primary', onclick: () => openLedPatterns(w.id) }, 'Pixel map / test pattern…'),
     h('button', { onclick: () => ($('tabs').querySelector('[data-v=wiring]') as HTMLElement).click() }, 'Cablagem e controladora…')));
+}
+
+/** Estrutura da parede: suspensa (fly bars, fixação, motores) ou no chão (base plates, stacks, lastro). */
+function rigSection(box: HTMLElement, w: LedWallItem): void {
+  const rig = () => { if (!w.rig) w.rig = {}; return w.rig as Partial<LedRig>; };
+  const cur = rigOf(w);
+  const panel = cat.led(w.panel);
+  box.append(h('h3', { class: 'sub' }, 'Estrutura'));
+  const sel = <T extends string | number>(label: string, opts: [T, string][], get: () => T, set: (v: T) => void) =>
+    field(label, selectInput(opts.map(([v, t]) => ({ value: String(v), label: t })), () => String(get()), (v) => set((typeof get() === 'number' ? +v : v) as T)));
+  box.append(sel('Montagem', [['none', 'Sem estrutura'], ['flown', 'Suspensa (fly bars)'], ['stack', 'No chão (ground stack)']], () => cur.mode, (v) => { rig().mode = v; }));
+  const num = (label: string, get: () => number, set: (v: number) => void, step: number, hint?: string) => field(label, numInput(get, set, step, true), hint);
+  if (cur.mode === 'flown') {
+    const trusses = project.items.filter((i): i is TrussItem => i.type === 'truss');
+    box.append(h('div', { class: 'inline' },
+      sel('Fly bar', [[1, '1 m (2 painéis)'], [0.5, '0,5 m (1 painel)']], () => cur.barM, (v) => { rig().barM = v as LedRig['barM']; }),
+      sel('Fixação', [['clamp', 'Clamp de truss'], ['adapter', 'Adaptador do fabricante'], ['eyebolt', 'Olhal + manilha + estropo']], () => cur.attach, (v) => { rig().attach = v as LedRig['attach']; })));
+    box.append(h('div', { class: 'inline' },
+      sel('Pendurada em', [['', 'Pontos livres (um motor cada)'], ...trusses.map((t) => [t.id, t.name] as [string, string])], () => cur.truss, (v) => { rig().truss = v; }),
+      sel('Motores', [[250, '250 kg'], [500, '500 kg'], [1000, '1000 kg'], [2000, '2000 kg']], () => cur.motorWLL, (v) => { rig().motorWLL = v as LedRig['motorWLL']; })));
+    box.append(h('div', { class: 'inline' },
+      num('N.º de motores (0 = auto)', () => cur.motors, (v) => { rig().motors = Math.max(0, Math.round(v)); }, 1),
+      panel?.maxHang ? field('Máx. suspensos', h('input', { type: 'text', value: `${panel.maxHang} (base de dados)`, disabled: true }))
+        : num('Máx. suspensos (manual)', () => cur.maxHang, (v) => { rig().maxHang = Math.max(0, Math.round(v)); }, 1, '0 = desconhecido')));
+  } else if (cur.mode === 'stack') {
+    box.append(h('div', { class: 'inline' },
+      sel('Base plate', [[1, '1 m'], [0.5, '0,5 m']], () => cur.baseM, (v) => { rig().baseM = v as LedRig['baseM']; }),
+      num('Stack para trás (m)', () => cur.stackM, (v) => { rig().stackM = Math.max(0.3, v); }, 0.25)));
+    box.append(h('div', { class: 'inline' },
+      num('Lastro por stack (kg)', () => cur.ballastKg, (v) => { rig().ballastKg = Math.max(0, v); }, 10),
+      num('Carga horizontal (kg/m²)', () => cur.hLoadKgM2, (v) => { rig().hLoadKgM2 = Math.max(0, v); }, 1, 'Interior ~10; exterior: valor de vento do engenheiro')));
+    box.append(num('Máx. empilhados (manual)', () => cur.maxStack, (v) => { rig().maxStack = Math.max(0, Math.round(v)); }, 1, '0 = desconhecido'));
+  }
+  const r = analysis.rigs.find((x) => x.id === w.id);
+  if (!r || cur.mode === 'none') return;
+  box.append(h('div', { class: `verdict v-${r.verdict}` }, VERDICT_LABEL[r.verdict]));
+  const rows: [string, string][] = [['Peso do LED', `${big(r.ledKg)} kg (${n(r.columnKg, 1)} kg por coluna)`], ['Ferragens', `${n(r.hardwareKg, 1)} kg`]];
+  if (r.mode === 'flown') rows.push(['Pontos de suspensão', `${r.points} × ${n(r.pointKg, 1)} kg (WLL ${r.pointWLL} kg)`],
+    ['Motores', `${r.motors} × ~${n(r.motorKg, 0)} kg com × 1,2${r.trussName ? ` · na ${r.trussName}` : ''}`]);
+  else rows.push(['Base plates · stacks', `${r.bases} · ${r.stacks} (troço ${n(r.spanM, 2)} m)`],
+    ['Lastro', `${big(r.ballastKg)} kg (mínimo ${r.ballastNeedKg} kg por stack)`],
+    ['Derrube (× 1,5)', `${n(r.overturnKgm, 0)} kg·m contra ${n(r.restoreKgm, 0)} kg·m`],
+    ['Carga por pé · no chão', `${n(r.footKg, 0)} kg · ${n(r.floorKgM2, 0)} kg/m²`]);
+  box.append(kv(rows));
+  for (const p of r.problems) box.append(h('p', { class: 'warning' }, p));
+  for (const x of r.warnings) box.append(h('p', { class: 'note' }, x));
+  if (r.mode === 'stack' && r.ballastNeedKg > cur.ballastKg)
+    box.append(h('div', { class: 'actions' }, h('button', { onclick: () => { commit(); rig().ballastKg = Math.ceil(r.ballastNeedKg / 10) * 10; update(true); } }, `Pôr ${Math.ceil(r.ballastNeedKg / 10) * 10} kg por stack`)));
+  box.append(h('p', { class: 'note' }, RIG_NOTE));
 }
 
 function renderProjectForm(box: HTMLElement): void {

@@ -84,6 +84,19 @@ Abre **`dist/SmartSim.html`** com duplo clique (Chrome ou Edge). Não precisa de
     - MP4 H.264 (ou WebM se o sistema não tiver H.264), de HD a 4K, 25/30/60 fps, com qualidade escolhida;
     - câmara atual ou órbita automática, e legenda;
     - grava em tempo real, por isso a janela tem de estar visível.
+- **Bloco E — estrutura das paredes LED** (formulário da parede → Estrutura):
+  - **Suspensa:**
+    - fly bars de 0,5 ou 1 m (um ponto cada) e fixação com clamp, adaptador do fabricante ou olhal + manilha + estropo;
+    - pontos livres ou pendurada numa truss, que passa a contar com a carga do LED;
+    - motores automáticos (no máximo 4 m entre eles na truss) ou à mão.
+    - Verifica o máximo de painéis suspensos, a WLL do elo mais fraco e a carga por motor (fator dinâmico 1,2).
+  - **No chão (ground stack):**
+    - base plates de 0,5 ou 1 m e stacks (escoras) a cada 2 m no máximo, com lastro;
+    - verifica o derrube com a carga horizontal × 1,5 (10 kg/m² no interior por omissão) e o lastro ≥ peso do LED;
+    - sugere o lastro mínimo e dá a carga por pé e por m² no chão.
+  - **Veredicto:** «Estável (cálculo indicativo)», «NÃO SEGURO» ou «Por confirmar» (quando faltam os máximos do fabricante, que se escrevem à mão).
+  - **Desenho e documentação:** fly bars, estropos, motores, base plates, escoras e lastro na vista 3D; folha «Estrutura» por parede no PDF; ferragens na lista de material.
+  - **Aviso:** ferragens genéricas, com pesos e WLL típicos. É uma verificação indicativa, que não substitui o manual do fabricante, um rigger certificado / engenheiro nem as regras do local.
 
 `docs/exemplo-desenho-tecnico.pdf` é o PDF do projeto de demonstração.
 

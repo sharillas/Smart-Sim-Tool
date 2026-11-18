@@ -349,6 +349,26 @@ Núcleo de cálculo testado · base de dados · protótipo 3D · PDF A3 · shell
   - `MediaRecorder` grava em MP4 (avc1) se existir, senão em WebM;
   - a órbita roda a câmara à volta do alvo.
 
+### Bloco E — estrutura das paredes LED
+
+- **`core/rigging.ts`** (`LedWallItem.rig`):
+  - **Ferragens (`HW`):** genéricas, com peso e WLL (manilha 3,25 t, estropo 1 t, olhal M12 340 kg, clamp 500 kg, adaptador 500 kg).
+  - **Suspensa:**
+    - cada fly bar leva round(largura da bar / largura do painel) colunas e tem um ponto;
+    - carga do ponto = colunas × linhas × peso do painel + ferragens; × 1,2 tem de ficar ≤ WLL do elo mais fraco;
+    - linhas ≤ `maxHang` (da base de dados ou escrito à mão);
+    - **numa truss:** carga = LED + ferragens + truss + projetores pendurados; motores automáticos = máx(2, ⌈vão/4⌉ + 1, ⌈carga × 1,2 / WLL⌉); carga por motor uniforme;
+    - **com pontos livres:** um motor por ponto;
+    - `analysis.trusses[].loadKg` soma o LED pendurado.
+  - **No chão:**
+    - stacks = máx(2, ⌈largura/2⌉ + 1), por isso o troço sem stack fica ≤ 2 m;
+    - derrubador = 1,5 × q × largura × altura × (altura da base + altura/2);
+    - estabilizador = o menor entre rodar para a frente (sobre a frente da base plate: LED e base a meia base, lastro no fim do stack) e para trás (sobre o fim dos stacks);
+    - lastro mínimo por stack = máx(o que falta para a frente, peso do LED) / stacks;
+    - carga por pé: 2 pés por base plate e 1 por stack.
+  - **Veredicto:** 'unsafe' se houver algum problema; 'unknown' se faltarem os máximos do fabricante; senão 'ok'.
+- **PDF (`pdf/rigsheet.ts`):** vista de frente com pontos ou stacks, vista de lado, quadro com o veredicto, números, problemas e material de estrutura.
+
 ### Fase 3b — Diagrama de sinal
 - **Entregue na v0.2:** aba de diagrama com equipamento da base de dados, elementos da cena, ligações por tipo de sinal, geração a partir da cena e folha no PDF.
 - **Entregue na v0.3:** ligações arrastadas de porta para porta (e mudança de ponta), editor de equipamento com biblioteca do utilizador guardada também nos projetos.

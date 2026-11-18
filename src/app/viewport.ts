@@ -7,6 +7,7 @@ import type { Catalog } from '../core/db';
 import { DEG, Vec3 } from '../core/math';
 import type { Item, LedWallItem, Project, ProjectorItem, Settings, SurfaceItem, TrussItem } from '../core/model';
 import { chordOffsets, trussType, trussWorld } from '../core/truss';
+import { rigOf } from '../core/rigging';
 import type { Analysis } from '../core/report';
 import { LuxMap, castRay, imageToRaster, surfacesOf } from '../core/coverage';
 import { ledColumns } from '../core/led';
@@ -768,14 +769,16 @@ export class Viewport {
       h.rotation.set(item.rot[1] * DEG, item.rot[0] * DEG, item.rot[2] * DEG);
       const { pos: _p, rot: _r, name: _n, wiring: _w, mesh: _m, color: _c, on: _o, warp: _wp, orient: _or, hidden: _hd, locked: _lk, ...shape } = item as Item & Record<string, unknown>;
       // O pixel map da parede LED mostra o nome e pode mostrar as portas da cablagem.
-      const led = item.type === 'ledwall' ? [item.name, item.wiring, project.settings.mainsVoltage] : 0;
+      // A estrutura suspensa numa truss depende da altura dessa truss.
+      const tr = item.type === 'ledwall' && item.rig?.truss ? project.items.find((i) => i.id === item.rig!.truss) : undefined;
+      const led = item.type === 'ledwall' ? [item.name, item.wiring, project.settings.mainsVoltage, tr ? [tr.pos, (tr as TrussItem).model] : 0] : 0;
       const sig = JSON.stringify({ ...shape, mesh: item.type === 'surface' ? meshId(item.mesh) : 0, led });
       if (h.userData.sig !== sig) {
         for (const c of [...h.children]) { h.remove(c); disposeTree(c); }
         if (item.type === 'surface') this.buildSurface(h, item);
         else if (item.type === 'projector') this.buildProjector(h, item);
         else if (item.type === 'truss') this.buildTruss(h, item);
-        else this.buildLedWall(h, item, project.settings);
+        else { this.buildLedWall(h, item, project.settings); this.buildRig(h, item, project); }
         h.userData.sig = sig;
         h.userData.mode = undefined;
       }
@@ -1022,6 +1025,55 @@ export class Viewport {
       pivot.add(m);
       h.add(pivot);
     });
+  }
+
+  /** Estrutura da parede LED: fly bars, estropos e motores, ou base plates, stacks e lastro (coordenadas locais). */
+  private buildRig(h: THREE.Group, w: LedWallItem, project: Project): void {
+    const panel = this.cat.led(w.panel);
+    const rig = rigOf(w);
+    if (!panel || rig.mode === 'none') return;
+    const cols = Math.max(1, Math.round(w.cols)), rows = Math.max(1, Math.round(w.rows));
+    const pw = panel.panel.w / 1000, pd = panel.panel.d / 1000, H = rows * (panel.panel.h / 1000), W = cols * pw;
+    const steel = new THREE.MeshLambertMaterial({ color: 0x9aa1ab });
+    const box = (sx: number, sy: number, sz: number, x: number, y: number, z: number, mat: THREE.Material = steel, yaw = 0) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+      m.position.set(x, y, z); m.rotation.y = yaw;
+      h.add(m);
+      return m;
+    };
+    const lines: THREE.Vector3[] = [];
+    const frames = ledColumns({ ...w, cols }, panel);
+    if (rig.mode === 'flown') {
+      const per = Math.max(1, Math.round(rig.barM / pw));
+      const t = rig.truss ? project.items.find((i): i is TrussItem => i.type === 'truss' && i.id === rig.truss) : undefined;
+      // Altura do fundo da truss em coordenadas da parede (sem pitch/roll).
+      const topY = t ? t.pos[1] - trussType(t.model).size / 2 - w.pos[1] : H / 2 + 1.6;
+      for (let b = 0; b < Math.ceil(cols / per); b++) {
+        const fs = frames.slice(b * per, b * per + per);
+        const cx = fs.reduce((a, f) => a + f.center[0], 0) / fs.length, cz = fs.reduce((a, f) => a + f.center[2], 0) / fs.length - pd / 2;
+        box(fs.length * pw * 0.98, 0.06, 0.1, cx, H / 2 + 0.03, cz, steel, fs[0].yawDeg * DEG);
+        lines.push(new THREE.Vector3(cx, H / 2 + 0.06, cz), new THREE.Vector3(cx, topY, cz));
+        if (!t) box(0.26, 0.38, 0.26, cx, topY + 0.19, cz, new THREE.MeshLambertMaterial({ color: 0x2b2f36 }));
+      }
+    } else {
+      const per = Math.max(1, Math.round(rig.baseM / pw));
+      const y0 = -H / 2;
+      for (let b = 0; b < Math.ceil(cols / per); b++) {
+        const fs = frames.slice(b * per, b * per + per);
+        const cx = fs.reduce((a, f) => a + f.center[0], 0) / fs.length, cz = fs.reduce((a, f) => a + f.center[2], 0) / fs.length - pd / 2;
+        box(fs.length * pw * 0.96, 0.03, rig.baseM, cx, y0 - 0.015, cz, steel, fs[0].yawDeg * DEG);
+      }
+      const n = Math.max(2, Math.ceil(W / 2) + 1);
+      const back = -pd / 2 - rig.baseM / 2;
+      for (let i = 0; i < n; i++) {
+        const x = -W / 2 + (W * i) / (n - 1);
+        // Escora: do topo (a 80 % da altura) até ao chão atrás, mais a barra no chão.
+        lines.push(new THREE.Vector3(x, y0 + H * 0.8, -pd), new THREE.Vector3(x, y0, back - rig.stackM),
+          new THREE.Vector3(x, y0, back), new THREE.Vector3(x, y0, back - rig.stackM));
+        if (rig.ballastKg > 0) box(0.4, 0.25, 0.3, x, y0 + 0.125, back - rig.stackM + 0.15, new THREE.MeshLambertMaterial({ color: 0x8a7a2a }));
+      }
+    }
+    if (lines.length) h.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lines), new THREE.LineBasicMaterial({ color: 0xc3c9d2 })));
   }
 
   /** Truss: tubos principais e diagonais em zigue-zague, em coordenadas locais do grupo. */

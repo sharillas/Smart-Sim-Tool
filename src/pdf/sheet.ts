@@ -6,6 +6,7 @@ import { Analysis, analyzeProject } from '../core/report';
 import { Layer, P2, Prim, ViewDrawing, buildView } from '../core/drawing';
 import { drawDiagramSheet, drawWiringSheet } from './extra';
 import { drawAssemblySheet, drawBoardsSheet } from './assembly';
+import { drawRigSheet } from './rigsheet';
 
 export const MM = 72 / 25.4;
 const PAGE = { w: 420, h: 297 };
@@ -297,6 +298,7 @@ export async function buildPdf(project: Project, cat: Catalog, analysis?: Analys
     drawAssemblySheet(newSheet(`Montagem — sinal — ${w.name}`, '—'), project, cat, w, 'data', a.power);
     drawAssemblySheet(newSheet(`Montagem — corrente — ${w.name}`, '—'), project, cat, w, 'power', a.power);
   }
+  for (const r of a.rigs) if (r.mode !== 'none') drawRigSheet(newSheet(`Estrutura — ${r.name}`, '—'), project, cat, r);
   if (a.power.boards.length) drawBoardsSheet(newSheet('Quadros elétricos — paredes LED', '—'), project, a.power);
   if (project.diagram.nodes.length) drawDiagramSheet(newSheet('Diagrama de sinal', '—'), project, cat);
 

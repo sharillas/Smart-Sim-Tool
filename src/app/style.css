@@ -304,3 +304,8 @@ small.note { display: block; color: var(--dim); margin: -4px 0 8px; }
 #showPanel .grid3 input, #showPanel .grid3 select { width: 100%; }
 #showBtn.on { background: var(--accent, #ff8a3d); color: #111; }
 @media (max-width: 760px) { #showPanel .sbody { grid-template-columns: 1fr; } #showPanel .stracks { border-right: 0; max-height: 140px; } }
+/* Estrutura LED: veredicto indicativo */
+.verdict { margin: 8px 0 6px; padding: 6px 10px; border-radius: 4px; font-weight: 700; text-align: center; letter-spacing: 0.02em; }
+.verdict.v-ok { background: rgba(40, 170, 90, 0.18); color: #6fe09a; border: 1px solid #2f9a5c; }
+.verdict.v-unsafe { background: rgba(230, 60, 50, 0.2); color: #ff8075; border: 1px solid #d84a3f; }
+.verdict.v-unknown { background: rgba(255, 190, 60, 0.15); color: #ffd07a; border: 1px solid #c99630; }

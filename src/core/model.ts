@@ -8,6 +8,7 @@ import type { LedPattern } from './ledpattern';
 import type { LedCanvasCfg } from './ledcanvas';
 import type { PowerCfg } from './power';
 import type { ShowCfg } from './show';
+import type { LedRig } from './rigging';
 
 export interface Meta {
   name: string;
@@ -107,6 +108,8 @@ export interface LedWallItem extends Base {
   wiring?: LedWiring;
   /** Pixel map / test pattern da parede (também o que se vê na vista 3D). */
   pattern?: Partial<LedPattern>;
+  /** Estrutura: suspensa ou no chão (ground stack). */
+  rig?: Partial<LedRig>;
 }
 
 export type Corner = 'bl' | 'br' | 'tl' | 'tr';
