@@ -18,7 +18,8 @@ export interface LedPattern {
   /** No xadrez: pinta os painéis pela porta de dados ou pelo circuito de corrente em vez das cores escolhidas. */
   colorBy: 'pattern' | 'port' | 'circuit';
   /** Etiqueta de cada painel. */
-  labels: 'none' | 'colrow' | 'port';
+  /** 'colrow' = «coluna,linha» com a linha 1 em cima; 'colrowUp' = «coluna.linha» com 1.1 em baixo à esquerda. */
+  labels: 'none' | 'colrow' | 'colrowUp' | 'port';
   /** Desenha o percurso do cabo de dados por cima. */
   path: boolean;
   guides: {
@@ -164,6 +165,7 @@ export function tileLabel(t: number, cols: number, rows: number, kind: LedPatter
     const c = chains?.[t];
     return c && c.chain >= 0 ? `P${c.chain + 1}·${c.index + 1}` : '—';
   }
+  if (kind === 'colrowUp') return `${col + 1}.${row + 1}`;
   return `${col + 1},${rows - row}`;
 }
 

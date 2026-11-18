@@ -97,6 +97,20 @@ Abre **`dist/SmartSim.html`** com duplo clique (Chrome ou Edge). Não precisa de
   - **Veredicto:** «Estável (cálculo indicativo)», «NÃO SEGURO» ou «Por confirmar» (quando faltam os máximos do fabricante, que se escrevem à mão).
   - **Desenho e documentação:** fly bars, estropos, motores, base plates, escoras e lastro na vista 3D; folha «Estrutura» por parede no PDF; ferragens na lista de material.
   - **Aviso:** ferragens genéricas, com pesos e WLL típicos. É uma verificação indicativa, que não substitui o manual do fabricante, um rigger certificado / engenheiro nem as regras do local.
+- **Extras (1.0):**
+  - **Projeção:**
+    - **Filtro de projetores:** por texto, marca, fluxo mínimo e resolução.
+    - **Resolume (projeção):** um ecrã por projetor, à sua resolução, com a slice da parte do conteúdo que ilumina e um warper 5×5 calculado da simulação.
+    - **Superfícies prontas:** **Sala imersiva…** (paredes, chão e teto virados para dentro) e **Fachada…** (uma superfície por andar ou uma só).
+  - **LED:**
+    - **Vista de frente 2D:** cotas em m e px, altura ao chão, numeração e o painel por baixo do rato (coluna, linha, intervalo de píxeis, porta).
+    - **Controladoras…:** todas as controladoras do projeto, cada uma com a sua cor, e as portas pintadas pela cadeia.
+    - **Biblioteca de quadros elétricos:** ★ guarda um quadro; acrescenta-se a outro projeto; exporta e importa em JSON.
+    - **Numeração a partir de baixo:** «1.1 em baixo à esquerda» no pixel map.
+  - **Interface:**
+    - painéis laterais que se alargam a arrastar (duplo clique repõe);
+    - reordenar a lista da cena a arrastar;
+    - destaque e etiqueta ao passar o rato na vista 3D.
 
 `docs/exemplo-desenho-tecnico.pdf` é o PDF do projeto de demonstração.
 

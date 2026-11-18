@@ -64,6 +64,8 @@ export interface ViewportEvents {
   onDeleteMeasure?(id: string): void;
   /** A placa gráfica perdeu (true) ou recuperou (false) o contexto WebGL. */
   onContextLost?(lost: boolean): void;
+  /** Texto da etiqueta ao passar o rato por um objeto (null = sem etiqueta). */
+  onHoverInfo?(id: string): string | null;
 }
 
 const BASE: [number, number, number] = [44, 49, 58];
@@ -334,6 +336,7 @@ export class Viewport {
       this.animateLed(t);
       if (this.lightDirty && (this.mapMode === 'luz' || this.hasMesh())) this.updateLight();
       this.tickMedia(t);
+      this.hoverBox?.update();
       this.renderer.render(this.scene, this.camera);
       this.updateLabels();
       this.afterRender?.();
@@ -443,7 +446,11 @@ export class Viewport {
       down = { x: e.clientX, y: e.clientY };
       this.gizmoBusy = this.gizmo.dragging || this.gizmo.axis !== null;
     });
-    dom.addEventListener('pointermove', (e) => { if (this.measureMode === 'ruler' && this.measureA) this.rulerPreview(e); });
+    dom.addEventListener('pointermove', (e) => {
+      if (this.measureMode === 'ruler' && this.measureA) this.rulerPreview(e);
+      this.hover(e);
+    });
+    dom.addEventListener('pointerleave', () => this.setHover(null));
     dom.addEventListener('pointerup', (e) => {
       if (!down || this.gizmoBusy || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return;
       if (this.measureMode !== 'off') return this.measureClick(e);
@@ -456,6 +463,53 @@ export class Viewport {
       while (o && !o.userData.id) o = o.parent;
       this.events.onSelect(o ? o.userData.id : null);
     });
+  }
+
+  // ── Destaque ao passar o rato ──────────────────────────────────────────
+  private hoverId: string | null = null;
+  private hoverBox: THREE.BoxHelper | null = null;
+  private hoverTip: HTMLDivElement | null = null;
+  private hoverAt = 0;
+
+  private hover(e: PointerEvent): void {
+    if (e.buttons || this.gizmo.dragging || this.measureMode !== 'off') return this.setHover(null);
+    const now = performance.now();
+    if (now - this.hoverAt < 40) { this.moveTip(e); return; }
+    this.hoverAt = now;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.camera);
+    const hit = ray.intersectObjects([...this.handles.values()].filter((g) => g.visible), true).find((x) => (x.object as THREE.Mesh).isMesh);
+    let o: THREE.Object3D | null = hit?.object ?? null;
+    while (o && !o.userData.id) o = o.parent;
+    this.setHover(o ? (o.userData.id as string) : null);
+    this.moveTip(e);
+  }
+
+  private setHover(id: string | null): void {
+    if (id === this.hoverId) return;
+    this.hoverId = id;
+    if (this.hoverBox) { this.scene.remove(this.hoverBox); this.hoverBox.geometry.dispose(); this.hoverBox = null; }
+    const g = id ? this.handles.get(id) : undefined;
+    const text = id ? this.events.onHoverInfo?.(id) ?? null : null;
+    if (g && id !== this.selected) {
+      this.hoverBox = new THREE.BoxHelper(g, 0x7fd1ff);
+      (this.hoverBox.material as THREE.LineBasicMaterial).depthTest = false;
+      this.hoverBox.renderOrder = 10;
+      this.scene.add(this.hoverBox);
+    }
+    if (!this.hoverTip) { this.hoverTip = document.createElement('div'); this.hoverTip.className = 'hovertip'; this.labels.appendChild(this.hoverTip); }
+    this.hoverTip.style.display = g && text ? '' : 'none';
+    if (text) this.hoverTip.textContent = text;
+    this.renderer.domElement.style.cursor = g ? 'pointer' : '';
+  }
+
+  private moveTip(e: PointerEvent): void {
+    if (!this.hoverTip || this.hoverTip.style.display === 'none') return;
+    const r = this.host.getBoundingClientRect();
+    const x = e.clientX - r.left + 14, y = e.clientY - r.top + 16;
+    this.hoverTip.style.transform = `translate(${Math.min(x, r.width - this.hoverTip.offsetWidth - 6)}px, ${Math.min(y, r.height - this.hoverTip.offsetHeight - 6)}px)`;
   }
 
   private resize(): void {

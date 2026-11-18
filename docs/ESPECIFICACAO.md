@@ -369,6 +369,23 @@ Núcleo de cálculo testado · base de dados · protótipo 3D · PDF A3 · shell
   - **Veredicto:** 'unsafe' se houver algum problema; 'unknown' se faltarem os máximos do fabricante; senão 'ok'.
 - **PDF (`pdf/rigsheet.ts`):** vista de frente com pontos ou stacks, vista de lado, quadro com o veredicto, números, problemas e material de estrutura.
 
+### Extras da 1.0
+
+- **`core/resolumeproj.ts`:**
+  - **Composição:** as superfícies iluminadas lado a lado, à densidade do projetor mais fino (≤ 16384 px).
+  - **Ecrãs:** cada projetor ligado é um `Screen` com uma `OutputDeviceVirtual` à resolução dele.
+  - **Slice:** `InputRect` = caixa UV da parte da superfície que o projetor ilumina; `OutputRect` = raster inteiro.
+  - **Warper:** `BezierWarper` 5×5 com a posição no raster (`pointToRaster`) de cada ponto da caixa, em linear.
+- **`core/presets.ts`:**
+  - **Sala:** `immersiveRoom` cria planos virados para dentro (yaw ±90/180, pitch ∓90).
+  - **Fachada:** `facade` empilha planos por andar em z = −distância.
+- **Pixel map:** a etiqueta `colrowUp` dá «coluna.linha» a contar de baixo.
+- **Biblioteca de quadros:** `localStorage['smartsim.boards.v1']`; exporta como `{ format: 'smartsim-boards', boards }`.
+- **Interface:**
+  - **Painéis:** `--lw`/`--rw` no grid de `#app`, guardados em `smartsim.panels.v1`.
+  - **Lista da cena:** arrastar dentro do mesmo tipo muda a ordem em `project.items`.
+  - **Vista 3D:** `onHoverInfo` dá o texto da etiqueta, com `BoxHelper` à volta do objeto.
+
 ### Fase 3b — Diagrama de sinal
 - **Entregue na v0.2:** aba de diagrama com equipamento da base de dados, elementos da cena, ligações por tipo de sinal, geração a partir da cena e folha no PDF.
 - **Entregue na v0.3:** ligações arrastadas de porta para porta (e mudança de ponta), editor de equipamento com biblioteca do utilizador guardada também nos projetos.

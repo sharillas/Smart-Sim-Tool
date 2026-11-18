@@ -3,7 +3,15 @@
 import { Corner, LedWallItem, LedWiring, wiringOf } from '../core/model';
 import { CHAIN_COLORS, ChainInfo, WiringResult, backupLabel, removeTile, strokeStart, strokeTo, trimChains } from '../core/wiring';
 import { CSV_FLAVOURS, CsvFlavour, controllerCsv, flavourOf } from '../core/ledexport';
-import { BOARD_TYPES, OUTLETS, OutletKind, PHASE_COLORS, PowerCfg, newBoard, powerOf, slotsOf } from '../core/power';
+import { BOARD_TYPES, OUTLETS, OutletKind, PHASE_COLORS, PowerBoard, PowerCfg, newBoard, powerOf, slotsOf } from '../core/power';
+
+// Biblioteca de quadros da empresa: guardada neste computador e exportável/importável em JSON.
+const BOARD_LIB = 'smartsim.boards.v1';
+type BoardTpl = Omit<PowerBoard, 'id'>;
+const readLib = (): BoardTpl[] => { try { const v = JSON.parse(localStorage.getItem(BOARD_LIB) ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+const writeLib = (l: BoardTpl[]) => { try { localStorage.setItem(BOARD_LIB, JSON.stringify(l)); } catch { /* sem armazenamento */ } };
+const validTpl = (x: unknown): x is BoardTpl => !!x && typeof (x as BoardTpl).name === 'string' && typeof (x as BoardTpl).amps === 'number'
+  && ((x as BoardTpl).phases === 1 || (x as BoardTpl).phases === 3) && typeof (x as BoardTpl).outs === 'object';
 import { AppCtx, Tab, big, h, labelled, n, pick, s, toggle } from './dom';
 
 type Layer = 'data' | 'power';
@@ -133,6 +141,14 @@ export function createWiringTab(host: HTMLElement, ctx: AppCtx): Tab {
           pick(Object.entries(BOARD_TYPES).map(([k, t]): [string, string] => [k, t.name]), b.type, (v) => editP((c) => {
             const t = BOARD_TYPES[v]; Object.assign(c.boards[bi], { type: v, phases: t.phases, amps: t.amps, outs: { ...t.outs } });
           })),
+          h('button', { class: 'mini', title: 'Guardar este quadro na biblioteca (neste computador)', onclick: () => {
+            const lib = readLib().filter((x) => x.name !== b.name);
+            const { id: _id, ...tpl } = b;
+            lib.push(structuredClone(tpl));
+            writeLib(lib);
+            ctx.toast(`«${b.name}» guardado na biblioteca de quadros.`);
+            render();
+          } }, '★'),
           h('button', { class: 'mini', title: 'Apagar quadro (os circuitos escolhidos para ele ficam sem saída)', onclick: () => editP((c) => {
             c.boards.splice(bi, 1);
             for (const k of Object.keys(c.pins)) if (c.pins[k].startsWith(`${b.id}:`)) delete c.pins[k];
@@ -143,11 +159,40 @@ export function createWiringTab(host: HTMLElement, ctx: AppCtx): Tab {
         h('div', { class: 'phases' }, ...phases));
     });
     let addType = 'b63';
+    const lib = readLib();
+    let libPick = 0;
+    const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true });
+    file.addEventListener('change', async () => {
+      const f = file.files?.[0];
+      file.value = '';
+      if (!f) return;
+      try {
+        const data = JSON.parse(await f.text());
+        const list = (Array.isArray(data) ? data : data?.boards ?? []).filter(validTpl) as BoardTpl[];
+        if (!list.length) throw new Error('o ficheiro não tem quadros.');
+        const cur = readLib().filter((x) => !list.some((y) => y.name === x.name));
+        writeLib([...cur, ...list]);
+        ctx.toast(`${list.length} quadro(s) importados para a biblioteca.`);
+        render();
+      } catch (e) { ctx.toast(`Não foi possível importar: ${(e as Error).message}`, true); }
+    });
     return h('div', {},
       ...cards,
       h('div', { class: 'inline' },
         pick(Object.entries(BOARD_TYPES).map(([k, t]): [string, string] => [k, t.name]), addType, (v) => { addType = v; }),
         h('button', { onclick: () => editP((c) => { c.boards.push(newBoard(addType, c.boards.length + 1)); }) }, '+ Quadro')),
+      h('div', { class: 'inline' },
+        lib.length ? pick(lib.map((t, i): [string, string] => [String(i), `${t.name} — ${t.amps} A ${t.phases === 3 ? '3F' : '1F'}`]), '0', (v) => { libPick = +v; })
+          : h('small', { class: 'note' }, 'Biblioteca vazia: ★ num quadro guarda-o.'),
+        lib.length ? h('button', { title: 'Acrescenta ao projeto um quadro da biblioteca', onclick: () => editP((c) => {
+          const t = lib[libPick];
+          c.boards.push({ ...structuredClone(t), id: newBoard(t.type, c.boards.length + 1).id });
+        }) }, '+ Da biblioteca') : null),
+      h('div', { class: 'actions wrap' },
+        h('button', { title: 'Guarda a biblioteca de quadros num ficheiro (para outro computador ou para a equipa)', disabled: !lib.length, onclick: () => ctx.download('quadros_smartsim.json', JSON.stringify({ format: 'smartsim-boards', boards: lib }, null, 1), 'application/json') }, 'Exportar biblioteca'),
+        h('button', { onclick: () => file.click() }, 'Importar biblioteca…'),
+        lib.length ? h('button', { class: 'danger', title: 'Esvazia a biblioteca deste computador', onclick: () => { writeLib([]); render(); } }, 'Limpar') : null,
+        file),
       plan.boards.length ? h('p', { class: 'note' },
         `Total: L1 ${n(plan.totalA[0], 1)} A · L2 ${n(plan.totalA[1], 1)} A · L3 ${n(plan.totalA[2], 1)} A a ${V} V. `
         + 'Os circuitos ligam-se sozinhos à fase mais leve; escolhe uma saída na lista à direita para a fixar.') :

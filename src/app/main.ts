@@ -37,6 +37,8 @@ import { AppCtx, big, h, labelled, n } from './dom';
 import { createWiringTab } from './wiringTab';
 import { createDiagramTab } from './diagramTab';
 import { createShowPanel } from './showPanel';
+import { openFacade, openLedFront, openProcessors, openRoom } from './extras';
+import { resolumeProjection, resolumeProjectionXml } from '../core/resolumeproj';
 import { ambientLux, showOf } from '../core/show';
 
 const cat = new Catalog(equipment as unknown as EquipmentDb);
@@ -81,6 +83,7 @@ const view = new Viewport($('viewport'), cat, {
   },
   onDeleteMeasure: (id) => { commit(); project.measures = (project.measures ?? []).filter((m) => m.id !== id); update(true); },
   onPoint: (pt) => showPoint(pt),
+  onHoverInfo: (id) => hoverInfo(id),
   onContextLost: (lost) => {
     $('glLost').hidden = !lost;
     host?.log(lost ? 'webglcontextlost' : 'webglcontextrestored');
@@ -254,7 +257,30 @@ function select(id: string | null): void {
   update(true);
 }
 
+/** Etiqueta curta ao passar o rato por um objeto na vista 3D. */
+function hoverInfo(id: string): string | null {
+  const it = project.items.find((i) => i.id === id);
+  if (!it) return null;
+  const warn = analysis.warnings.filter((w) => w.item === it.name).length;
+  const tail = warn ? ` · ${warn} aviso${warn > 1 ? 's' : ''}` : '';
+  if (it.type === 'projector') {
+    const r = analysis.projectors.find((x) => x.id === id);
+    return `${it.name} — ${r?.model ?? it.model}${r?.lensModel && r.lensModel !== '—' ? ` · ${r.lensModel}` : ''} · ${r ? `${big(r.lumens)} lm · TR ${n(r.tr)}:1` : ''}${r?.imageWidth ? ` · imagem ${n(r.imageWidth)} m` : ''}${it.on ? '' : ' · desligado'}${tail}`;
+  }
+  if (it.type === 'ledwall') {
+    const r = analysis.ledWalls.find((x) => x.id === id);
+    return `${it.name} — ${r ? `${r.cols}×${r.rows} painéis · ${n(r.widthM)} × ${n(r.heightM)} m · ${r.resX}×${r.resY} px · ${big(r.weightKg)} kg` : it.panel}${tail}`;
+  }
+  if (it.type === 'truss') {
+    const r = analysis.trusses.find((x) => x.id === id);
+    return `${it.name} — ${r ? `${r.type.brand} ${r.type.model} · ${n(r.length)} m · ${n(r.weightKg + r.loadKg, 0)} kg com carga` : ''}${tail}`;
+  }
+  const r = analysis.surfaces.find((x) => x.id === id);
+  return `${it.name} — ${r ? `${n(r.w)} × ${n(r.h)} m · cobertura ${n(r.map.coverage * 100, 0)} %${r.map.luxAvg ? ` · ${big(r.map.luxAvg)} lux` : ''}` : ''}${tail}`;
+}
+
 // ── Árvore da cena ────────────────────────────────────────────────────────
+let dragId: string | null = null;
 const ICON: Record<Item['type'], string> = { projector: '◣', surface: '▭', ledwall: '▦', truss: '⊟' };
 const TYPE_NAME: Record<Item['type'], string> = { projector: 'Projetor', surface: 'Superfície', ledwall: 'Parede LED', truss: 'Truss' };
 
@@ -271,6 +297,30 @@ function renderTree(): void {
       list.append(h('div', {
         class: `row${item.id === selected ? ' sel' : ''}${item.hidden ? ' hid' : ''}`, onclick: () => select(item.id),
         oncontextmenu: (e: MouseEvent) => { e.preventDefault(); itemMenu(item, e.clientX, e.clientY); },
+        // Arrastar para reordenar dentro do grupo (a ordem conta: nomes, PDF, camadas).
+        draggable: 'true',
+        ondragstart: (e: DragEvent) => { dragId = item.id; e.dataTransfer?.setData('text/plain', item.id); e.dataTransfer!.effectAllowed = 'move'; },
+        ondragover: (e: DragEvent) => {
+          const src = project.items.find((i) => i.id === dragId);
+          if (!src || src.type !== item.type || src.id === item.id) return;
+          e.preventDefault();
+          const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+          (e.currentTarget as HTMLElement).classList.toggle('dropafter', e.clientY > r.top + r.height / 2);
+          (e.currentTarget as HTMLElement).classList.toggle('dropbefore', e.clientY <= r.top + r.height / 2);
+        },
+        ondragleave: (e: DragEvent) => (e.currentTarget as HTMLElement).classList.remove('dropafter', 'dropbefore'),
+        ondrop: (e: DragEvent) => {
+          e.preventDefault();
+          const after = (e.currentTarget as HTMLElement).classList.contains('dropafter');
+          const src = project.items.find((i) => i.id === dragId);
+          dragId = null;
+          if (!src || src.type !== item.type || src.id === item.id) return;
+          commit();
+          project.items.splice(project.items.indexOf(src), 1);
+          project.items.splice(project.items.indexOf(item) + (after ? 1 : 0), 0, src);
+          update(true);
+        },
+        ondragend: () => { dragId = null; },
       },
         h('span', { class: 'ico', style: item.type === 'projector' ? `color:${item.color}` : '' }, ICON[item.type]),
         h('span', { class: 'name' }, item.name),
@@ -304,6 +354,7 @@ function itemMenu(item: Item, x: number, y: number): void {
     act(item.locked ? 'Destrancar' : 'Trancar (não se move)', () => set(() => { item.locked = !item.locked || undefined; })),
     item.type === 'projector' ? act('Test pattern…', () => openPatterns(item.id)) : null,
     item.type === 'ledwall' ? act('Pixel map…', () => openLedPatterns(item.id)) : null,
+    item.type === 'ledwall' ? act('Vista de frente 2D…', () => openLedFront(item, cat, analysis)) : null,
     act('Apagar', () => removeItem(item.id), 'danger'));
   document.body.append(menu);
   const r = menu.getBoundingClientRect();
@@ -475,17 +526,55 @@ function renderForm(): void {
     h('button', { title: 'Volta à origem (0, 0, 0)', onclick: () => { commit(); item.pos = [0, item.type === 'surface' && item.shape === 'mesh' ? 0 : item.pos[1], 0]; update(true); } }, 'Centrar em X/Z')));
 }
 
+/** Filtro da lista de projetores (fica entre seleções). */
+const projFilter = { q: '', brand: '', minLm: 0, res: '' };
+const RES_CLASSES: [string, string, (r: [number, number]) => boolean][] = [
+  ['', 'Qualquer resolução', () => true],
+  ['hd', 'Até WUXGA (1920×1200)', (r) => r[0] <= 1920],
+  ['wqxga', '2.5K / WQXGA', (r) => r[0] > 1920 && r[0] < 3840],
+  ['4k', '4K e acima', (r) => r[0] >= 3840],
+];
+
 function projectorForm(box: HTMLElement, p: ProjectorItem): void {
   const model = cat.projector(p.model);
-  box.append(field('Modelo', selectInput(
-    cat.db.projectors.map((x) => ({ value: x.id, label: `${x.model} — ${big(x.lumens)} lm, ${x.res[0]}×${x.res[1]}`, group: x.brand })),
-    () => p.model,
-    (v) => {
-      p.model = v;
-      const m = cat.projector(v)!;
-      if (!cat.lensesFor(m).some((l) => l.id === p.lens)) p.lens = cat.lensesFor(m)[Math.floor(cat.lensesFor(m).length / 2)]?.id ?? '';
-      shiftToast(lockShift(p));
-    })));
+  const modelSel = h('select');
+  const count = h('small', {});
+  const fill = () => {
+    const q = projFilter.q.trim().toLowerCase(), rc = RES_CLASSES.find((x) => x[0] === projFilter.res)!;
+    const list = cat.db.projectors.filter((x) => x.id === p.model || (
+      (!q || `${x.brand} ${x.model} ${x.series ?? ''}`.toLowerCase().includes(q)) && (!projFilter.brand || x.brand === projFilter.brand)
+      && x.lumens >= projFilter.minLm && rc[2](x.res)));
+    const groups = new Map<string, HTMLOptGroupElement>();
+    modelSel.replaceChildren();
+    for (const x of list) {
+      if (!groups.has(x.brand)) { const g = h('optgroup', { label: x.brand }); groups.set(x.brand, g); modelSel.append(g); }
+      groups.get(x.brand)!.append(h('option', { value: x.id }, `${x.model} — ${big(x.lumens)} lm, ${x.res[0]}×${x.res[1]}`));
+    }
+    modelSel.value = p.model;
+    count.textContent = `${list.length} de ${cat.db.projectors.length} projetores`;
+  };
+  modelSel.addEventListener('change', () => {
+    commit();
+    p.model = modelSel.value;
+    const m = cat.projector(p.model)!;
+    if (!cat.lensesFor(m).some((l) => l.id === p.lens)) p.lens = cat.lensesFor(m)[Math.floor(cat.lensesFor(m).length / 2)]?.id ?? '';
+    shiftToast(lockShift(p));
+    update(true);
+  });
+  const qIn = h('input', { type: 'search', placeholder: 'Procurar marca ou modelo', value: projFilter.q });
+  qIn.addEventListener('input', () => { projFilter.q = qIn.value; fill(); });
+  const brands = [...new Set(cat.db.projectors.map((x) => x.brand))];
+  const brandSel = h('select', {}, h('option', { value: '' }, 'Todas as marcas'), ...brands.map((b) => h('option', { value: b }, b)));
+  brandSel.value = projFilter.brand;
+  brandSel.addEventListener('change', () => { projFilter.brand = brandSel.value; fill(); });
+  const lmSel = h('select', {}, ...[0, 10000, 15000, 20000, 25000, 30000, 40000].map((v) => h('option', { value: v }, v ? `≥ ${big(v)} lm` : 'Qualquer fluxo')));
+  lmSel.value = String(projFilter.minLm);
+  lmSel.addEventListener('change', () => { projFilter.minLm = +lmSel.value; fill(); });
+  const resSel = h('select', {}, ...RES_CLASSES.map(([v, t]) => h('option', { value: v }, t)));
+  resSel.value = projFilter.res;
+  resSel.addEventListener('change', () => { projFilter.res = resSel.value; fill(); });
+  fill();
+  box.append(h('div', { class: 'field pfilter' }, h('span', {}, 'Modelo'), qIn, h('div', { class: 'triple' }, brandSel, lmSel, resSel), modelSel, count));
   if (!model) return;
   const lenses = cat.lensesFor(model);
   box.append(field('Lente', selectInput(
@@ -670,6 +759,7 @@ function ledForm(box: HTMLElement, w: LedWallItem): void {
   if (panel?.note) box.append(h('p', { class: 'note' }, panel.note));
   box.append(h('div', { class: 'actions wrap' },
     h('button', { class: 'primary', onclick: () => openLedPatterns(w.id) }, 'Pixel map / test pattern…'),
+    h('button', { title: 'Cotas em metros e píxeis, altura ao chão, numeração e o painel por baixo do rato', onclick: () => openLedFront(w, cat, analysis) }, 'Vista de frente 2D…'),
     h('button', { onclick: () => ($('tabs').querySelector('[data-v=wiring]') as HTMLElement).click() }, 'Cablagem e controladora…')));
 }
 
@@ -736,12 +826,14 @@ function renderProjectForm(box: HTMLElement): void {
     box.append(h('div', { class: 'actions' }, h('button', { onclick: () => openPatterns(null) }, 'Test patterns de todos os projetores…')));
   if (project.items.some((i) => i.type === 'ledwall'))
     box.append(h('div', { class: 'actions' }, h('button', { onclick: () => openLedPatterns(null) }, 'Pixel maps das paredes LED…'),
-      h('button', { onclick: () => openLedCanvas() }, 'Canvas LED / Resolume…')));
+      h('button', { onclick: () => openLedCanvas() }, 'Canvas LED / Resolume…'),
+      h('button', { title: 'Todas as controladoras LED, com as portas usadas por cada parede', onclick: () => openProcessors(project, analysis) }, 'Controladoras…')));
   if (project.items.length)
     box.append(h('h3', { class: 'sub' }, 'Exportar para media servers'), h('div', { class: 'actions wrap' },
       h('button', { title: 'Superfícies e paredes LED em OBJ (metros, Y para cima), com UV — disguise, PIXERA, WATCHOUT…', onclick: () => download(`${fileName()}_cena.obj`, sceneObj(project, cat), 'model/obj') }, 'Cena 3D (OBJ)'),
       project.items.some((i) => i.type === 'projector') ? h('button', { title: 'Posição, rotação, lente, throw ratio, shift e imagem de cada projetor', onclick: () => download(`${fileName()}_projetores.csv`, projectorsCsv(project, cat, analysis), 'text/csv') }, 'Projetores (CSV)') : null,
       project.items.some((i) => i.type === 'projector') ? h('button', { title: 'MPCDI v2 (2D Media): warp e blend de cada projetor — WATCHOUT 7 e outros', onclick: () => exportMpcdi() }, 'WATCHOUT (MPCDI)') : null,
+      project.items.some((i) => i.type === 'projector') ? h('button', { title: 'Advanced Output do Resolume Arena 7: um ecrã por projetor, com a slice e o warper', onclick: () => exportResolumeProj() }, 'Resolume (projeção)') : null,
       project.items.some((i) => i.type === 'projector') && host?.pixeraCall ? h('button', { title: 'Envia posição, rotação, throw ratio, shift e resolução para o PIXERA pela rede', onclick: () => openPixera() }, 'PIXERA ao vivo…') : null));
   const ms = project.measures ?? [];
   box.append(h('h3', { class: 'sub' }, `Medidas da régua (${ms.length})`));
@@ -877,6 +969,13 @@ function exportMpcdi(): void {
   download(`${fileName()}.mpcdi`, r.data.buffer as ArrayBuffer, 'application/zip');
   const nReg = r.buffers.reduce((a, b) => a + b.regions.length, 0);
   toast(`MPCDI: ${r.buffers.length} superfície(s), ${nReg} projetor(es).${r.warnings.length ? ' ' + r.warnings.join(' ') : ''} Confirma o warp e o blend no WATCHOUT antes do espetáculo.`, r.warnings.length > 0);
+}
+
+function exportResolumeProj(): void {
+  const r = resolumeProjection(project, cat);
+  if (!r.slices.length) return toast(r.warnings.join(' ') || 'Nada para exportar.', true);
+  download(`${fileName()}_projecao_resolume.xml`, resolumeProjectionXml(project.meta.name || 'Smart Sim', r), 'application/xml');
+  toast(`Resolume: composição ${r.size[0]}×${r.size[1]} (${r.surfaces.map((x) => x.name).join(' | ')}), ${r.slices.length} ecrãs. Importa em Output › Advanced Output › Presets e confirma o warper com uma grelha.${r.warnings.length ? ' ' + r.warnings.join(' ') : ''}`, r.warnings.length > 0);
 }
 
 const PIXERA_KEY = 'smartsim.pixera.v1';
@@ -1116,7 +1215,7 @@ function openLedPatterns(id: string | null): void {
     const rest: HTMLElement[] = P.mode === 'solid' ? [] : [
       h('div', { class: 'grid2' },
         P.mode !== 'checker' ? h('span') : labelled('Pintar painéis por', sel([['pattern', 'Padrão escolhido'], ['port', 'Porta de dados (cablagem)'], ['circuit', 'Circuito de corrente']], () => P.colorBy, (v) => { P.colorBy = v as LedPattern['colorBy']; }, true)),
-        labelled('Etiqueta de cada painel', sel([['colrow', 'Coluna, linha'], ['port', 'Porta · n.º na cadeia'], ['none', 'Nenhuma']], () => P.labels, (v) => { P.labels = v as LedPattern['labels']; }))),
+        labelled('Etiqueta de cada painel', sel([['colrow', 'Coluna, linha (linha 1 em cima)'], ['colrowUp', 'Coluna.linha de baixo (1.1 em baixo à esquerda)'], ['port', 'Porta · n.º na cadeia'], ['none', 'Nenhuma']], () => P.labels, (v) => { P.labels = v as LedPattern['labels']; }))),
       chk('Percurso do cabo de dados, com o número da porta', () => P.path, (v) => { P.path = v; }),
       h('h3', {}, 'Guias'),
       h('div', { class: 'grid2' },
@@ -1690,6 +1789,36 @@ $('importObj').onclick = () => { importTarget = null; $('fileObj').click(); };
 $<HTMLInputElement>('fileObj').onchange = (e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) importObj(f); (e.target as HTMLInputElement).value = ''; };
 document.querySelectorAll<HTMLButtonElement>('[data-add]').forEach((b) => { b.onclick = () => addItem(b.dataset.add as never); });
 $('addArray').onclick = () => openArray();
+
+// ── Painéis laterais redimensionáveis (a largura fica guardada neste computador) ──
+(() => {
+  const app = $('app'), KEY = 'smartsim.panels.v1';
+  const W = { l: 224, r: 316 };
+  try { Object.assign(W, JSON.parse(localStorage.getItem(KEY) ?? '{}')); } catch { /* sem armazenamento */ }
+  const apply = () => { app.style.setProperty('--lw', `${W.l}px`); app.style.setProperty('--rw', `${W.r}px`); };
+  apply();
+  for (const side of ['l', 'r'] as const) {
+    const g = h('div', { class: `splitter ${side}`, title: 'Arrasta para alargar o painel (duplo clique repõe)' });
+    g.addEventListener('dblclick', () => { W[side] = side === 'l' ? 224 : 316; apply(); try { localStorage.setItem(KEY, JSON.stringify(W)); } catch { /* ignora */ } });
+    g.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      g.setPointerCapture(e.pointerId);
+      const x0 = e.clientX, w0 = W[side];
+      const move = (ev: PointerEvent) => {
+        const d = ev.clientX - x0;
+        W[side] = Math.round(Math.min(Math.max(side === 'l' ? w0 + d : w0 - d, 170), Math.min(640, innerWidth * 0.4)));
+        apply();
+      };
+      const up = () => { g.removeEventListener('pointermove', move); g.removeEventListener('pointerup', up); try { localStorage.setItem(KEY, JSON.stringify(W)); } catch { /* ignora */ } };
+      g.addEventListener('pointermove', move);
+      g.addEventListener('pointerup', up);
+    });
+    app.append(g);
+  }
+})();
+const addSurfaces = (items: SurfaceItem[]) => { commit(); project.items.push(...items); selected = items[0]?.id ?? null; update(true); view.frame(); toast(`${items.length} superfícies criadas.`); };
+$('addRoom').onclick = () => openRoom(addSurfaces);
+$('addFacade').onclick = () => openFacade(addSurfaces);
 $('legendBar').style.background = RAMP_CSS;
 
 window.addEventListener('keydown', (e) => {
