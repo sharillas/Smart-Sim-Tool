@@ -1,6 +1,6 @@
 # Smart Sim Tool — Especificação e arquitetura
 
-Versão 0.9 · 2026-11-18
+Versão 1.0 · 2026-11-18
 
 ## 1. O que é
 
