@@ -21,7 +21,10 @@ import { LedAnimator } from './ledPattern';
 
 export type ViewMode = 'persp' | 'plan' | 'front' | 'side';
 export type MapMode = 'cor' | 'lux' | 'luz' | 'foco';
-export type LightContent = 'pattern' | 'grid' | 'white' | 'color';
+export type LightContent = 'pattern' | 'grid' | 'white' | 'color' | 'media';
+
+/** Fonte do conteúdo do show (canvases por superfície). */
+export interface MediaSource { tick(now: number, surfaces: SurfaceItem[]): boolean; canvasFor(s: SurfaceItem): HTMLCanvasElement }
 export type MeasureMode = 'off' | 'ruler' | 'point';
 export type Units = 'm' | 'cm' | 'mm';
 export type Quality = 'low' | 'med' | 'high';
@@ -119,13 +122,14 @@ const NEAR = 0.05, FAR = 400;
 const OCCLUDER = 1;
 
 const LIGHT_VERT = /* glsl */ `
-  varying vec3 vW; varying vec3 vN;
-  void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal);
+  varying vec3 vW; varying vec3 vN; varying vec2 vUv;
+  void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal);
     gl_Position = projectionMatrix * viewMatrix * w; }`;
 
 const LIGHT_FRAG = /* glsl */ `
   precision highp sampler2DArray;
-  varying vec3 vW; varying vec3 vN;
+  varying vec3 vW; varying vec3 vN; varying vec2 vUv;
+  uniform sampler2D uMedia; uniform float uHasMedia; uniform float uAmb;
   uniform int uCount; uniform int uContent; uniform float uRef; uniform float uBlend; uniform float uTwoSided; uniform float uGain;
   uniform int uMode; uniform float uMax;
   uniform mat4 uPV[${MAXP}]; uniform vec3 uPos[${MAXP}]; uniform vec4 uPrm[${MAXP}]; uniform mat3 uH[${MAXP}]; uniform vec3 uCol[${MAXP}];
@@ -159,7 +163,7 @@ const LIGHT_FRAG = /* glsl */ `
       if (d > stored + 0.03 + 0.004 * d) continue;
       float z = cp.w; float cosA = z / d;
       float lux = uPrm[i].z / (uPrm[i].x * uPrm[i].y * z * z) * cosT / cosA;
-      vec3 c = uContent == 0 ? texture(uPat, vec3(cu, float(i))).rgb : uContent == 1 ? vec3(1.0) : uCol[i];
+      vec3 c = uContent == 0 ? texture(uPat, vec3(cu, float(i))).rgb : uContent == 1 ? vec3(1.0) : uContent == 3 ? (uHasMedia > 0.5 ? texture(uMedia, vUv).rgb : vec3(0.0)) : uCol[i];
       vec3 e = c * lux;
       vec2 m = min(cu, 1.0 - cu) * 2.0; float w = pow(max(min(m.x, m.y), 1e-4), 1.5);
       acc += e * w; wsum += w; sum += e; n += 1.0; luxT += lux; csum += pow(uCol[i], vec3(1.0));
@@ -175,7 +179,8 @@ const LIGHT_FRAG = /* glsl */ `
     }
     vec3 L = n < 0.5 ? vec3(0.0) : (uBlend > 0.5 ? acc / wsum : sum);
     vec3 base = vec3(0.035, 0.038, 0.045) * (0.6 + 0.4 * abs(N.y));
-    vec3 o = base + (1.0 - exp(-L * uGain / uRef * 1.6));
+    // Luz ambiente (noite / penumbra / dia): ilumina a tela de branco e tira contraste à projeção.
+    vec3 o = base + (1.0 - exp(-(L + vec3(uAmb)) * uGain / uRef * 1.6));
     gl_FragColor = vec4(o, 1.0);
     #include <colorspace_fragment>
   }`;
@@ -293,6 +298,7 @@ export class Viewport {
       uH: { value: [...Array(MAXP)].map(() => new THREE.Matrix3()) },
       uCol: { value: [...Array(MAXP)].map(() => new THREE.Color()) },
       uDepth: { value: null }, uAtlas: { value: new THREE.Vector2(1, 1) }, uPat: { value: null },
+      uMedia: { value: null }, uHasMedia: { value: 0 }, uAmb: { value: 0 },
     };
     this.lightMat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: LIGHT_VERT, fragmentShader: LIGHT_FRAG, side: THREE.DoubleSide });
 
@@ -326,10 +332,84 @@ export class Viewport {
       this.orbit.update();
       this.animateLed(t);
       if (this.lightDirty && (this.mapMode === 'luz' || this.hasMesh())) this.updateLight();
+      this.tickMedia(t);
       this.renderer.render(this.scene, this.camera);
       this.updateLabels();
+      this.afterRender?.();
     };
     requestAnimationFrame(loop);
+  }
+
+  // ── Conteúdo do show, ambiente e captura de vídeo ─────────────────────
+  private media: MediaSource | null = null;
+  private mediaTex = new Map<string, THREE.CanvasTexture>();
+  private ambLux = 0;
+  /** Chamado depois de cada frame desenhado (gravação de vídeo). */
+  afterRender: (() => void) | null = null;
+
+  setMediaSource(src: MediaSource | null): void { this.media = src; }
+
+  /** Luz ambiente na superfície (lux) para o modo Luz; muda também o fundo da cena. */
+  setAmbient(lux: number): void {
+    this.ambLux = Math.max(0, lux);
+    this.lightMat.uniforms.uAmb.value = this.ambLux;
+  }
+
+  private tickMedia(t: number): void {
+    if (!this.media || !this.last || this.mapMode !== 'luz' || this.light.content !== 'media') return;
+    const surfaces = this.last.project.items.filter((i): i is SurfaceItem => i.type === 'surface');
+    const changed = this.media.tick(t, surfaces);
+    for (const s of surfaces) {
+      const h = this.handles.get(s.id);
+      const mat = (h?.userData.surf as THREE.Mesh | undefined)?.material as THREE.ShaderMaterial | undefined;
+      if (!mat?.uniforms?.uMedia) continue;
+      const c = this.media.canvasFor(s);
+      let tex = this.mediaTex.get(s.id);
+      if (tex && (tex.image !== c || tex.userData.w !== c.width || tex.userData.h !== c.height)) { tex.dispose(); tex = undefined; }
+      if (!tex) {
+        tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.minFilter = THREE.LinearFilter;
+        tex.generateMipmaps = false;
+        tex.userData = { w: c.width, h: c.height };
+        this.mediaTex.set(s.id, tex);
+      }
+      if (mat.uniforms.uMedia.value !== tex) { mat.uniforms.uMedia.value = tex; mat.uniforms.uHasMedia.value = 1; }
+      if (changed) tex.needsUpdate = true;
+    }
+  }
+
+  /**
+   * Prepara a gravação: o canvas do 3D passa a desenhar a w×h (o ecrã mostra-o esticado) até `end()`.
+   * Devolve o canvas a capturar.
+   */
+  beginCapture(w: number, h: number): { canvas: HTMLCanvasElement; end(): void } {
+    const ratio = this.renderer.getPixelRatio();
+    // A órbita automática mexe na câmara: no fim volta a onde estava.
+    const camPos = this.camera.position.clone(), camQ = this.camera.quaternion.clone(), target = this.orbit.target.clone();
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(w, h, false);
+    this.persp.aspect = w / h;
+    this.persp.updateProjectionMatrix();
+    const half = (this.ortho.top - this.ortho.bottom) / 2;
+    this.ortho.left = -half * (w / h); this.ortho.right = half * (w / h);
+    this.ortho.updateProjectionMatrix();
+    return {
+      canvas: this.renderer.domElement,
+      end: () => {
+        this.renderer.setPixelRatio(ratio);
+        this.resize();
+        this.camera.position.copy(camPos); this.camera.quaternion.copy(camQ); this.orbit.target.copy(target); this.orbit.update();
+      },
+    };
+  }
+
+  /** Roda a câmara à volta do ponto de órbita (graus, eixo vertical). */
+  orbitBy(deg: number): void {
+    const tg = this.orbit.target, p = this.camera.position.clone().sub(tg);
+    p.applyAxisAngle(new THREE.Vector3(0, 1, 0), deg * DEG);
+    this.camera.position.copy(tg).add(p);
+    this.camera.lookAt(tg);
   }
 
   private lastLedFrame = 0;
@@ -648,8 +728,10 @@ export class Viewport {
     const modeChanged = this.mapMode !== mapMode;
     this.mapMode = mapMode;
     const dark = mapMode === 'luz';
-    this.renderer.setClearColor(dark ? 0x07080a : 0x14171c);
-    this.hemi.intensity = dark ? 0.35 : 1.6;
+    // No modo Luz o fundo e a luz da sala seguem o ambiente (noite escuro, dia claro).
+    const amb = dark ? Math.min(1, Math.log10(1 + this.ambLux) / 3.2) : 0;
+    this.renderer.setClearColor(dark ? new THREE.Color(0x07080a).lerp(new THREE.Color(0x9aa3ad), amb) : new THREE.Color(0x14171c));
+    this.hemi.intensity = dark ? 0.35 + 1.4 * amb : 1.6;
     this.sun.intensity = dark ? 0.25 : 1.4;
     (this.grid.material as THREE.Material).opacity = dark ? 0.35 : 1;
     (this.grid.material as THREE.Material).transparent = dark;
@@ -816,9 +898,15 @@ export class Viewport {
         nor[o] = nx; nor[o + 1] = ny; nor[o + 2] = nz;
       });
     }
+    // UV planar de frente pela caixa envolvente (o conteúdo do show cobre o modelo inteiro, como no OBJ exportado).
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let i = 0; i < V.length; i += 3) { x0 = Math.min(x0, V[i]); x1 = Math.max(x1, V[i]); y0 = Math.min(y0, V[i + 1]); y1 = Math.max(y1, V[i + 1]); }
+    const uvs = new Float32Array(nt * 6);
+    for (let k = 0; k < nt * 3; k++) { uvs[k * 2] = (pos[k * 3] - x0) / (x1 - x0 || 1); uvs[k * 2 + 1] = (pos[k * 3 + 1] - y0) / (y1 - y0 || 1); }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
     // Os modelos são pintados sempre pelo shader de luz (cobertura, lux ou luz real, com sombras).
     const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x2c313a, side: THREE.DoubleSide }));
     mesh.scale.setScalar(s.scale ?? 1);
@@ -842,6 +930,7 @@ export class Viewport {
       m.uniforms = {
         ...this.lightMat.uniforms, uTwoSided: { value: s.twoSided || s.shape === 'mesh' ? 1 : 0 }, uGain: { value: s.gain },
         uMode: { value: { luz: 0, cor: 1, lux: 2, foco: 1 }[this.mapMode] }, uMax: { value: 300 },
+        uMedia: { value: this.mediaTex.get(s.id) ?? null }, uHasMedia: { value: this.mediaTex.has(s.id) ? 1 : 0 },
       };
       if (mesh.material !== h.userData.basic) (mesh.material as THREE.Material).dispose();
       mesh.material = m;
@@ -1106,7 +1195,7 @@ export class Viewport {
     U.uDepth.value = this.depthRT.texture;
     (U.uAtlas.value as THREE.Vector2).set(cols, rows);
     U.uPat.value = this.patTex;
-    U.uContent.value = { pattern: 0, grid: 0, white: 1, color: 2 }[this.light.content];
+    U.uContent.value = { pattern: 0, grid: 0, white: 1, color: 2, media: 3 }[this.light.content];
     U.uBlend.value = this.light.blend ? 1 : 0;
     // Exposição automática: o branco corresponde à iluminância média das superfícies iluminadas.
     const avg = this.last.analysis.surfaces.map((s) => s.map.luxAvg).filter((x) => x > 0);
@@ -1117,7 +1206,7 @@ export class Viewport {
   private updatePatterns(project: Project, projs: ProjectorItem[]): void {
     const n = Math.max(1, projs.length);
     const content = this.light.content;
-    if (this.patTex && this.patTex.image.depth === n && (content === 'white' || content === 'color')) return;
+    if (this.patTex && this.patTex.image.depth === n && (content === 'white' || content === 'color' || content === 'media')) return;
     // A zona de overlap desenhada no conteúdo depende de toda a cena: muda quando qualquer projetor ou superfície muda.
     const scene = JSON.stringify(project.items.map((i) => i.type === 'projector'
       ? [i.pos, i.rot, i.model, i.lens, i.zoom, i.shiftH, i.shiftV, i.warp, i.on, i.orient]

@@ -35,6 +35,8 @@ import { embedLibrary } from '../core/library';
 import { AppCtx, big, h, labelled, n } from './dom';
 import { createWiringTab } from './wiringTab';
 import { createDiagramTab } from './diagramTab';
+import { createShowPanel } from './showPanel';
+import { ambientLux, showOf } from '../core/show';
 
 const cat = new Catalog(equipment as unknown as EquipmentDb);
 // Biblioteca de equipamento do utilizador (edições e equipamento novo), guardada neste computador.
@@ -116,6 +118,18 @@ function restore(from: string[], to: string[]): void {
 const ctx: AppCtx = { cat, project: () => project, analysis: () => analysis, commit, changed: () => update(false), toast, saveLibrary, download: (a, b, c) => download(a, b, c) };
 const wiringTab = createWiringTab($('wiring'), ctx);
 const diagramTab = createDiagramTab($('diagram'), ctx);
+const showPanel = createShowPanel($('showPanel'), {
+  ...ctx, view, fileName: () => fileName(),
+  showMode(on: boolean) {
+    const sel = $<HTMLSelectElement>('lightContent');
+    if (on) {
+      if (mapMode !== 'luz') ($('maps').querySelector('[data-v=luz]') as HTMLElement).click();
+      sel.value = 'media';
+      view.setLight({ content: 'media' });
+    } else if (sel.value === 'media') { sel.value = 'pattern'; view.setLight({ content: 'pattern' }); }
+    $('showBtn').classList.toggle('on', on);
+  },
+});
 let tab: 'scene' | 'wiring' | 'diagram' = 'scene';
 
 // ── Medidas: régua, medir ponto e overlaps ────────────────────────────────
@@ -185,6 +199,7 @@ function update(rebuildForm: boolean): void {
   embedLibrary(project, cat);
   pruneDiagram(project, cat);
   analysis = analyzeProject(project, cat);
+  view.setAmbient(ambientLux(showOf(project.show), project.settings.ambientLux));
   view.sync(project, analysis, selected, mapMode);
   refreshMeasures();
   renderTree();
@@ -1556,6 +1571,7 @@ function replaceProject(p: Project): void {
   if (fixed.length) setTimeout(() => toast(`Lens shift corrigido para a gama da lente: ${fixed.join(', ')}.`, true), 0);
   project = p;
   selected = null;
+  showPanel.reset();
   update(true);
   view.frame();
 }
@@ -1607,6 +1623,7 @@ $('tMeasVis').onclick = () => {
   renderResults();
 };
 $('settings').onclick = () => void sys.open();
+$('showBtn').onclick = () => (showPanel.isOpen ? showPanel.close() : showPanel.open());
 $('view3d').onclick = async () => {
   // Escolhe logo o outro ecrã (o primeiro que não é o principal).
   const ds = (await host?.displays?.().catch(() => [])) ?? [];
@@ -1634,6 +1651,7 @@ window.addEventListener('keydown', (e) => {
   else if ((e.ctrlKey || e.metaKey) && k === ',') { e.preventDefault(); void sys.open(); }
   else if ((k === 'delete' || k === 'backspace') && tab === 'diagram') diagramTab.deleteSelected?.();
   else if (tab !== 'scene') return;
+  else if (k === ' ' && showPanel.isOpen) { e.preventDefault(); showPanel.toggle(); }
   else if ((k === 'delete' || k === 'backspace') && selected) removeItem(selected);
   else if (k === 'escape') {
     if (measureMode === 'ruler' && view.cancelRuler()) return;

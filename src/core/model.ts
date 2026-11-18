@@ -7,6 +7,7 @@ import type { Orient } from './orient';
 import type { LedPattern } from './ledpattern';
 import type { LedCanvasCfg } from './ledcanvas';
 import type { PowerCfg } from './power';
+import type { ShowCfg } from './show';
 
 export interface Meta {
   name: string;
@@ -179,6 +180,8 @@ export interface Project {
   ledCanvas?: Partial<LedCanvasCfg>;
   /** Quadros elétricos e ligação dos circuitos LED às saídas. */
   power?: Partial<PowerCfg>;
+  /** Show para o cliente: timeline de conteúdo nas superfícies e ambiente. */
+  show?: Partial<ShowCfg>;
 }
 
 export const PROJECTOR_COLORS = ['#ff8a3d', '#3db8ff', '#7ddc5a', '#e85ad6', '#ffd23d', '#5af0d0', '#ff5a6e', '#a78bfa'];

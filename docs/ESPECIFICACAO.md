@@ -328,6 +328,27 @@ Núcleo de cálculo testado · base de dados · protótipo 3D · PDF A3 · shell
     - `Pixera.Projectors.Projector.setPosition`, `setRotation`, `setResolution`, `setThrowRatio`, `setHorizontalLensShift` e `setVerticalLensShift`.
   - **Segurança:** o IPC só aceita métodos `Pixera.*` e o anfitrião e a porta escritos pelo utilizador.
 
+### Bloco D — apresentação ao cliente
+
+- **`core/show.ts`** (`Project.show`):
+  - **Clips:** imagem, vídeo, demo ou cor, com início, duração, corte, encaixe, escala, rotação, desvio, opacidade, velocidade, fades, repetição e superfície ('' = todas).
+  - **Camadas:** a ordem da lista é a ordem das camadas.
+  - **Funções:** `clipAlpha` (fades lineares), `mediaTime` (corte + tempo × velocidade, com repetição entre o corte e o fim do ficheiro), `fitSize` e `advance`.
+  - **Limites:** `showLength` ≤ 3600 s e ignora durações infinitas.
+  - **Ambiente:** noite = 1 lux, penumbra = 40, dia = 1500, ou a luz ambiente do projeto.
+- **`app/show.ts` (`ShowPlayer`):**
+  - **Composição:** compõe os clips ativos num canvas por superfície, com a proporção da superfície desenvolvida e o lado maior de 1920 px.
+  - **Vídeos:** são elementos `<video>` sem som. A tocar, corrige-se o tempo quando o atraso passa de 0,3 s; parado, faz-se seek para o frame certo.
+  - **Duração:** num WebM sem duração, pede-se um instante distante para a descobrir.
+- **Vista 3D:**
+  - **Conteúdo:** no modo Luz → «Conteúdo do show», o shader de luz usa a textura da superfície (`uMedia`, pelo UV da superfície; UV planar de frente nos modelos importados) como cor de cada projetor; o blend, as sombras e a vinheta mantêm-se.
+  - **Ambiente:** `uAmb` soma a luz ambiente branca antes da exposição, e o fundo e a luz da sala acompanham.
+- **Gravação:**
+  - `Viewport.beginCapture(w, h)` desenha o 3D a w×h até `end()`, que repõe a câmara;
+  - `afterRender` copia cada frame para um canvas com a legenda;
+  - `MediaRecorder` grava em MP4 (avc1) se existir, senão em WebM;
+  - a órbita roda a câmara à volta do alvo.
+
 ### Fase 3b — Diagrama de sinal
 - **Entregue na v0.2:** aba de diagrama com equipamento da base de dados, elementos da cena, ligações por tipo de sinal, geração a partir da cena e folha no PDF.
 - **Entregue na v0.3:** ligações arrastadas de porta para porta (e mudança de ponta), editor de equipamento com biblioteca do utilizador guardada também nos projetos.

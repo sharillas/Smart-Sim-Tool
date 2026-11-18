@@ -72,6 +72,18 @@ Abre **`dist/SmartSim.html`** com duplo clique (Chrome ou Edge). Não precisa de
     - lê os projetores do PIXERA pela API nativa (JSON-RPC por TCP, porta 1400, `0xPX`);
     - envia posição, rotação, throw ratio, lens shift e resolução aos que têm o mesmo nome;
     - as unidades e os eixos são configuráveis porque ainda não foram confirmados num PIXERA real.
+- **Bloco D — apresentação ao cliente** (botão **🎬 Show**):
+  - **Conteúdo nas superfícies:** imagens, vídeos, uma demo animada ou cores aparecem através dos projetores no modo Luz, com blend, sombras, vinheta e brilho reais.
+  - **Timeline:**
+    - arrastar para mover, puxar as pontas para aparar;
+    - encaixe (encher, caber, esticar), escala, rotação, desvio, opacidade, velocidade, fades, repetição;
+    - camadas (o clip de cima tapa o de baixo) e superfície de cada clip.
+  - **Ambiente:** noite, penumbra, dia ou a luz do projeto; o dia lava o contraste da projeção, como na obra.
+  - **Ficheiros:** as imagens ficam guardadas no projeto (até 2048 px); os vídeos não, e ao reabrir o projeto pede-se o ficheiro outra vez.
+  - **Gravar vídeo:**
+    - MP4 H.264 (ou WebM se o sistema não tiver H.264), de HD a 4K, 25/30/60 fps, com qualidade escolhida;
+    - câmara atual ou órbita automática, e legenda;
+    - grava em tempo real, por isso a janela tem de estar visível.
 
 `docs/exemplo-desenho-tecnico.pdf` é o PDF do projeto de demonstração.
 

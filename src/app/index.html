@@ -40,6 +40,7 @@
       <button id="tRuler" title="Régua — distância entre dois pontos (R)"><svg viewBox="0 0 24 24"><path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg></button><button id="tMeasVis" class="on" title="Mostrar/esconder medidas e cotas de overlap"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button><button id="tPoint" title="Medir ponto (M)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg></button>
     </div>
     <span class="spacer"></span>
+    <button id="showBtn" title="Show para o cliente: imagens, vídeos e timeline nas superfícies, ambiente e gravação em vídeo">🎬 Show</button>
     <button id="view3d" title="Mostra só a vista 3D noutro ecrã, em ecrã inteiro (segue a câmara daqui)">🖥 3D noutro ecrã</button>
     <button id="settings" title="Definições (Ctrl+,)">⚙ Definições</button>
     <button id="pdf" class="primary">Exportar PDF técnico</button>
@@ -66,8 +67,9 @@
 
   <main id="viewport">
     <div id="legend"><span id="legendMin">0</span><i id="legendBar"></i><span id="legendMax"></span></div>
+    <div id="showPanel" hidden></div>
     <div id="lightPanel" hidden>
-      <label>Conteúdo <select id="lightContent"><option value="pattern">Test pattern</option><option value="grid">Grelha de alinhamento</option><option value="white">Branco</option><option value="color">Cor do projetor</option></select></label>
+      <label>Conteúdo <select id="lightContent"><option value="pattern">Test pattern</option><option value="grid">Grelha de alinhamento</option><option value="white">Branco</option><option value="color">Cor do projetor</option><option value="media">Conteúdo do show</option></select></label>
       <label>Exposição <input id="lightExposure" type="range" min="-3" max="3" step="0.1" value="0"></label>
       <label class="check"><input id="lightBlend" type="checkbox" checked> Blend nas zonas partilhadas</label>
       <small>Laranja = overlap · as cotas mostram a largura em píxeis e na superfície</small>

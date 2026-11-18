@@ -278,3 +278,29 @@ small.note { display: block; color: var(--dim); margin: -4px 0 8px; }
 .pxlist { max-height: 220px; overflow: auto; margin-top: 6px; }
 .pxlist .mrow { grid-template-columns: 120px 1fr; }
 .pxlist .mrow.dim { color: var(--dim); }
+/* Show para o cliente (painel em baixo na vista 3D) */
+#showPanel { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; max-height: 46%; display: flex; flex-direction: column; background: rgba(16, 18, 22, 0.95); border-top: 1px solid var(--line); font-size: 11.5px; }
+#showPanel[hidden] { display: none; }
+#showPanel ~ #lightPanel { bottom: calc(12px + var(--show-h, 0px)); }
+#showPanel:not([hidden]) ~ #lightPanel { display: none; }
+#showPanel .shead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+#showPanel .shead input[type=range] { flex: 1 1 140px; min-width: 100px; }
+#showPanel .shead .field, #showPanel .shead label:not(.check) { display: flex; align-items: center; gap: 6px; margin: 0; }
+#showPanel .stime { font: 11px var(--mono); min-width: 96px; text-align: center; }
+#showPanel .smissing .warning { margin: 4px 8px; display: flex; gap: 8px; align-items: center; }
+#showPanel .sbody { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 380px); min-height: 0; flex: 1; overflow: hidden; }
+#showPanel .stracks { position: relative; overflow: auto; padding: 0 8px 8px; border-right: 1px solid var(--line); }
+#showPanel .sruler { position: sticky; top: 0; height: 18px; background: rgba(16, 18, 22, 0.98); border-bottom: 1px solid var(--line); cursor: col-resize; z-index: 1; }
+#showPanel .sruler span { position: absolute; top: 3px; transform: translateX(-50%); color: var(--dim); font: 10px var(--mono); }
+#showPanel .srow { position: relative; height: 24px; margin-top: 4px; background: rgba(255, 255, 255, 0.03); border-radius: 3px; }
+#showPanel .sbar { position: absolute; top: 1px; bottom: 1px; min-width: 6px; border-radius: 3px; background: #2f6fd6; color: #fff; display: flex; align-items: center; cursor: grab; overflow: hidden; user-select: none; }
+#showPanel .sbar.k-video { background: #8a4fd6; } #showPanel .sbar.k-demo { background: #2a9d6f; } #showPanel .sbar.k-image { background: #2f6fd6; }
+#showPanel .sbar.sel { outline: 2px solid #fff; outline-offset: -1px; }
+#showPanel .sbar span { flex: 1; padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px #000; }
+#showPanel .sbar .edge { width: 6px; align-self: stretch; cursor: ew-resize; background: rgba(255, 255, 255, 0.25); }
+#showPanel .splay { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: 8px; background: #ff5a3d; pointer-events: none; }
+#showPanel .sprops { overflow: auto; padding: 8px; }
+#showPanel .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 8px; }
+#showPanel .grid3 input, #showPanel .grid3 select { width: 100%; }
+#showBtn.on { background: var(--accent, #ff8a3d); color: #111; }
+@media (max-width: 760px) { #showPanel .sbody { grid-template-columns: 1fr; } #showPanel .stracks { border-right: 0; max-height: 140px; } }
