@@ -112,6 +112,15 @@ Abre **`dist/SmartSim.html`** com duplo clique (Chrome ou Edge). Não precisa de
     - reordenar a lista da cena a arrastar;
     - destaque e etiqueta ao passar o rato na vista 3D.
 - **1.0.1:** o diagrama de sinal gerado mostra o backup. A parede ganha as entradas «Backup» (último painel de cada cadeia), ligadas às controladoras espelho («(backup)») ou às portas de backup da mesma controladora.
+- **1.0.2:**
+  - **Traulux Spider:** o ground stack das paredes Traulux T-Rent MiniLED (reto e Flex) usa o sistema do fabricante, medido nos desenhos CAD:
+    - base de chão de 120 mm por baixo da 1.ª linha;
+    - por coluna, um pé traseiro de 850 mm (2 tubos Ø50, pé nivelador a 740 mm) e uma torre em escada Ø50 (240 mm entre tubos, módulos de 1040 mm);
+    - um braço por linha e tubos de travamento entre torres;
+    - no 3D, no cálculo de derrube e lastro, no material e no PDF. Os pesos das ferragens são estimativas.
+  - **Traulux Flex:** dados da ficha da Charmex (7,8 kg, 80 mm, 1300 nits, 135 / 40,5 W) e aviso quando o ângulo não é um dos do fecho de curva.
+  - **Interface:** barra de cima com o menu «Ficheiro» e as ferramentas da vista dentro do 3D, sem scroll horizontal; colunas laterais sem scroll horizontal.
+  - **Régua:** snap a vértices, meios, centros, arestas, juntas LED e grelha (Alt = livre).
 
 `docs/exemplo-desenho-tecnico.pdf` é o PDF do projeto de demonstração.
 
