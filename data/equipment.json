@@ -4323,10 +4323,16 @@
     "max": 6
    },
    "verified": "fabricante",
-   "note": "Ficha Charmex: >1500 nits, 180 W máx. / 80 W méd., 8 kg. Fecho de curva em ±3° e ±6°. Refresh 3840 Hz (7680 Hz na versão 7K).",
+   "note": "Ficha Charmex: >1500 nits, 180 W máx. / 80 W méd., 8 kg. Fecho de curva em ±3° e ±6°. Refresh 3840 Hz (7680 Hz na versão 7K). CAD do fabricante: 500×500 mm, corpo de 69,6 mm, 4× M10 atrás a 431,1 × 431,1 mm; stack com o sistema Spider.",
    "src": [
     "trauluxMiniled"
-   ]
+   ],
+   "curveSteps": [
+    0,
+    3,
+    6
+   ],
+   "stack": "traulux-spider"
   },
   {
    "id": "traulux-trent-26-flex",
@@ -4338,28 +4344,37 @@
    "panel": {
     "w": 500,
     "h": 500,
-    "d": 75
+    "d": 80
    },
    "res": [
     192,
     192
    ],
-   "kg": 8,
-   "nits": 1500,
+   "kg": 7.8,
+   "nits": 1300,
    "power": {
-    "max": 180,
-    "avg": 80
+    "max": 135,
+    "avg": 40.5
    },
    "refresh": 7680,
    "curve": {
     "min": -45,
     "max": 45
    },
-   "verified": "parcial",
-   "note": "Do fabricante: 500×500 mm, 192×192 px, 7680 Hz, curva até 45° por cabinet. Peso, consumo, brilho e profundidade copiados do T-Rent 2.6 reto — confirmar na ficha do Flex.",
+   "verified": "fabricante",
+   "note": "Ficha Charmex do T-RENT-2.6-ML-FLEX: 500×500×80 mm, 7,8 kg, 1300 cd/m², máx. 540 W/m² e média 162 W/m² (135 / 40,5 W por cabinet), 3840/7680 Hz, IP20. Curva até 45° por cabinet (visor em 5, 10, 15, 30 e 45°; metade esquerda e direita independentes — a app aplica o ângulo à junta entre colunas). 8 cabinets fecham um círculo de ~1,2 m. CAD: 4× M10 atrás a 430 × 440 mm.",
    "src": [
     "trauluxFlex"
-   ]
+   ],
+   "curveSteps": [
+    0,
+    5,
+    10,
+    15,
+    30,
+    45
+   ],
+   "stack": "traulux-spider"
   },
   {
    "id": "traulux-trent-26-canto",
@@ -4389,7 +4404,7 @@
     "max": 90
    },
    "verified": "fabricante",
-   "note": "Cabinet de canto curvo de 250×500 mm para fazer 90° sem moldura. A app desenha-o plano com 250 mm de largura; a geometria exata do arco não está na ficha. Para um canto, usa uma parede de 1 coluna entre duas paredes retas.",
+   "note": "Cabinet de canto curvo de 250×500 mm para fazer 90° sem moldura. CAD do fabricante: arco de 90° com ~160 mm de raio (corda 225,8 mm), entre duas faces de 500 mm. A app desenha-o plano com 250 mm de largura. Para um canto, usa uma parede de 1 coluna entre duas paredes retas.",
    "src": [
     "trauluxVr",
     "trauluxVrPage"

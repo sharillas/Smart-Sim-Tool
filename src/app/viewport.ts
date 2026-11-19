@@ -3,11 +3,12 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
-import type { Catalog } from '../core/db';
+import type { Catalog, DbLed } from '../core/db';
 import { DEG, Vec3 } from '../core/math';
 import type { Item, LedWallItem, Project, ProjectorItem, Settings, SurfaceItem, TrussItem } from '../core/model';
-import { chordOffsets, trussType, trussWorld } from '../core/truss';
-import { rigOf } from '../core/rigging';
+import { chordOffsets, trussPath, trussType, trussWorld } from '../core/truss';
+import { rigOf, usesSpider } from '../core/rigging';
+import { SPIDER, spiderLayout } from '../core/traulux';
 import type { Analysis } from '../core/report';
 import { LuxMap, castRay, imageToRaster, surfacesOf } from '../core/coverage';
 import { ledColumns } from '../core/led';
@@ -44,6 +45,11 @@ export interface MeasureState {
 
 /** Ponto escolhido na cena (régua e medir ponto). */
 export interface PickPoint { p: Vec3; n: Vec3 | null; itemId: string | null }
+
+/** Tipo de snap da régua: vértice, meio de aresta, centro, junta de painel, aresta, face, chão (grelha). */
+export type SnapKind = 'vertex' | 'mid' | 'center' | 'grid' | 'edge' | 'face' | 'floor';
+interface SnapPt { p: THREE.Vector3; kind: SnapKind; owner: string | null }
+const SNAP_LABEL: Record<SnapKind, string> = { vertex: 'Vértice', mid: 'Meio', center: 'Centro', grid: 'Junta', edge: 'Aresta', face: 'Face', floor: 'Grelha' };
 
 export interface LightOptions {
   content: LightContent;
@@ -448,9 +454,11 @@ export class Viewport {
     });
     dom.addEventListener('pointermove', (e) => {
       if (this.measureMode === 'ruler' && this.measureA) this.rulerPreview(e);
+      else if (this.measureMode !== 'off' && !e.buttons) this.pick(e);
+      else this.showSnap(null, null);
       this.hover(e);
     });
-    dom.addEventListener('pointerleave', () => this.setHover(null));
+    dom.addEventListener('pointerleave', () => { this.setHover(null); this.showSnap(null, null); });
     dom.addEventListener('pointerup', (e) => {
       if (!down || this.gizmoBusy || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return;
       if (this.measureMode !== 'off') return this.measureClick(e);
@@ -572,6 +580,7 @@ export class Viewport {
     this.measureMode = m;
     this.measureA = null;
     this.clearPreview();
+    this.showSnap(null, null);
     this.renderer.domElement.style.cursor = m === 'off' ? '' : 'crosshair';
     if (m !== 'point') this.setPointMark(null);
   }
@@ -593,16 +602,95 @@ export class Viewport {
     return new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
   }
 
-  /** Pontos a que a régua «cola»: lentes, cantos das telas e pontas das medidas. */
-  private snapPoints(): THREE.Vector3[] {
-    const out: THREE.Vector3[] = [];
-    for (const it of this.last?.project.items ?? []) {
-      if (it.type === 'projector') out.push(new THREE.Vector3(...it.pos));
-      else if (it.type === 'surface' && it.shape === 'plane')
-        for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1], [0.5, 0.5]]) out.push(new THREE.Vector3(...surfaceWorld(it, u, v).p));
+  // ── Snap da régua e do medir ponto ─────────────────────────────────────
+  private snapCache: { key: unknown; n: number; pts: SnapPt[]; segs: [THREE.Vector3, THREE.Vector3][] } | null = null;
+  private snapEl: HTMLDivElement | null = null;
+  lastSnap: SnapKind | null = null;
+
+  /** Pontos (cantos, meios, centros) e arestas de todos os objetos, recalculados só quando o projeto muda. */
+  private snapGeometry(): { pts: SnapPt[]; segs: [THREE.Vector3, THREE.Vector3][] } {
+    // Cada sincronização cria um `last` novo: a cache segue as alterações da cena (mover, redimensionar…).
+    const project = this.last?.project, key = this.last;
+    const n = this.measures.list.length;
+    if (this.snapCache && this.snapCache.key === key && this.snapCache.n === n) return this.snapCache;
+    const pts: SnapPt[] = [], segs: [THREE.Vector3, THREE.Vector3][] = [];
+    const V = (p: Vec3) => new THREE.Vector3(p[0], p[1], p[2]);
+    const pt = (p: Vec3 | THREE.Vector3, kind: SnapKind, owner: string | null) => pts.push({ p: p instanceof THREE.Vector3 ? p : V(p), kind, owner });
+    const poly = (list: THREE.Vector3[], closed: boolean, owner: string | null, mids = true) => {
+      for (let i = 0; i < list.length - (closed ? 0 : 1); i++) {
+        const a = list[i], b = list[(i + 1) % list.length];
+        segs.push([a, b]);
+        if (mids) pts.push({ p: a.clone().add(b).multiplyScalar(0.5), kind: 'mid', owner });
+      }
+    };
+    pt([0, 0, 0], 'center', null);
+    for (const it of project?.items ?? []) {
+      if (it.hidden) continue;
+      if (it.type === 'surface') {
+        const at = (u: number, v: number) => V(surfaceWorld(it, u, v).p);
+        if (it.shape === 'plane') {
+          const c = [at(0, 0), at(1, 0), at(1, 1), at(0, 1)];
+          c.forEach((q) => pt(q, 'vertex', it.id));
+          poly(c, true, it.id);
+          pt(at(0.5, 0.5), 'center', it.id);
+        } else if (it.shape === 'cylinder') {
+          const N = 32;
+          for (const v of [0, 1]) poly(Array.from({ length: N + 1 }, (_, i) => at(i / N, v)), false, it.id, false);
+          for (const u of [0, 1]) poly([at(u, 0), at(u, 1)], false, it.id);
+          for (const u of [0, 0.25, 0.5, 0.75, 1]) for (const v of [0, 0.5, 1]) pt(at(u, v), u === 0 || u === 1 ? (v === 0.5 ? 'mid' : 'vertex') : v === 0.5 && u === 0.5 ? 'center' : 'mid', it.id);
+        } else if (it.shape === 'dome') {
+          const N = 48;
+          poly(Array.from({ length: N + 1 }, (_, i) => at(i / N, 0)), false, it.id, false);
+          for (let k = 0; k < 8; k++) pt(at(k / 8, 0), 'vertex', it.id);
+          pt(at(0, 1), 'center', it.id);
+        }
+      } else if (it.type === 'projector') {
+        pt(it.pos, 'center', it.id);
+      } else if (it.type === 'truss') {
+        const path = trussPath(it).map(V);
+        poly(path, false, it.id, false);
+        pt(path[0], 'vertex', it.id); pt(path[path.length - 1], 'vertex', it.id);
+        pt(V(trussWorld(it, 0).p), 'mid', it.id);
+      } else if (it.type === 'ledwall') {
+        const panel = this.cat.led(it.panel);
+        if (!panel) continue;
+        const cols = Math.max(1, Math.round(it.cols)), rows = Math.max(1, Math.round(it.rows));
+        const pw = panel.panel.w / 1000, H = rows * (panel.panel.h / 1000);
+        const M = new THREE.Matrix4().compose(V(it.pos), new THREE.Quaternion().setFromEuler(new THREE.Euler(it.rot[1] * DEG, it.rot[0] * DEG, it.rot[2] * DEG, 'YXZ')), new THREE.Vector3(1, 1, 1));
+        // Cantos dos painéis na face da frente (juntas de coluna × juntas de linha).
+        const frames = ledColumns({ ...it, cols }, panel);
+        const joint = (c: number, y: number) => {
+          const f = frames[Math.min(c, cols - 1)], side = c === cols ? 1 : -1;
+          const yaw = f.yawDeg * DEG;
+          return new THREE.Vector3(f.center[0] + Math.cos(yaw) * side * pw / 2, y, f.center[2] - Math.sin(yaw) * side * pw / 2).applyMatrix4(M);
+        };
+        const ys = Array.from({ length: rows + 1 }, (_, r) => -H / 2 + (H * r) / rows);
+        for (let c = 0; c <= cols; c++) {
+          const colPts = ys.map((y) => joint(c, y));
+          colPts.forEach((q, r) => pt(q, (c === 0 || c === cols) && (r === 0 || r === rows) ? 'vertex' : 'grid', it.id));
+          poly(colPts, false, it.id, false);
+        }
+        for (let r = 0; r <= rows; r++) poly(Array.from({ length: cols + 1 }, (_, c) => joint(c, ys[r])), false, it.id, false);
+        pt(new THREE.Vector3(0, 0, 0).applyMatrix4(M), 'center', it.id);
+      }
     }
-    for (const m of this.measures.list) out.push(new THREE.Vector3(...m.a), new THREE.Vector3(...m.b));
-    return out;
+    for (const m of this.measures.list) { pt(m.a, 'vertex', null); pt(m.b, 'vertex', null); }
+    this.snapCache = { key, n, pts, segs };
+    return this.snapCache;
+  }
+
+  /** Marca do snap junto ao cursor (tipo e cor), na camada das etiquetas. */
+  private showSnap(e: PointerEvent | null, kind: SnapKind | null, at?: THREE.Vector3): void {
+    if (!this.snapEl) { this.snapEl = document.createElement('div'); this.snapEl.className = 'snapmark'; this.labels.appendChild(this.snapEl); }
+    this.lastSnap = kind;
+    if (!e || !kind || !at) { this.snapEl.style.display = 'none'; return; }
+    const r = this.host.getBoundingClientRect();
+    const q = at.clone().project(this.camera);
+    const x = ((q.x + 1) / 2) * r.width, y = ((1 - q.y) / 2) * r.height;
+    this.snapEl.style.display = '';
+    this.snapEl.dataset.k = kind;
+    this.snapEl.style.transform = `translate(${x}px, ${y}px)`;
+    this.snapEl.textContent = SNAP_LABEL[kind];
   }
 
   private pick(e: PointerEvent): PickPoint | null {
@@ -613,6 +701,7 @@ export class Viewport {
     const A = this.measureA;
     if (A && (e.shiftKey || e.ctrlKey)) {
       // Shift = na horizontal (mesma altura); Ctrl = na vertical (mesmo X e Z).
+      this.showSnap(null, null);
       if (e.shiftKey) {
         const p = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -A.y), new THREE.Vector3());
         return p ? { p: [p.x, p.y, p.z], n: null, itemId: null } : null;
@@ -621,24 +710,59 @@ export class Viewport {
       ray.ray.distanceSqToSegment(new THREE.Vector3(A.x, -1000, A.z), new THREE.Vector3(A.x, 1000, A.z), undefined, P);
       return { p: [P.x, P.y, P.z], n: null, itemId: null };
     }
-    let best: THREE.Vector3 | null = null, bd = 14;
-    for (const s of this.snapPoints()) {
-      const q = s.clone().project(this.camera);
-      if (q.z < -1 || q.z > 1) continue;
-      const d = Math.hypot(((q.x - ndc.x) / 2) * rect.width, ((q.y - ndc.y) / 2) * rect.height);
-      if (d < bd) { bd = d; best = s; }
+    const toPx = (v: THREE.Vector3) => {
+      const q = v.clone().project(this.camera);
+      if (q.z < -1 || q.z > 1) return Infinity;
+      return Math.hypot(((q.x - ndc.x) / 2) * rect.width, ((q.y - ndc.y) / 2) * rect.height);
+    };
+    const hit = ray.intersectObjects([...this.handles.values()].filter((g) => g.visible), true).find((h) => (h.object as THREE.Mesh).isMesh && (h.object as THREE.Mesh).material && ((h.object as THREE.Mesh).material as THREE.Material).visible !== false);
+    let owner: string | null = null;
+    if (hit) { let o: THREE.Object3D | null = hit.object; while (o && !o.userData.id) o = o.parent; owner = o?.userData.id ?? null; }
+    const normal = hit?.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : null;
+    if (normal && normal.dot(ray.ray.direction) > 0) normal.negate();
+    const nArr = normal ? [normal.x, normal.y, normal.z] as Vec3 : null;
+    // Alt = sem snap (ponto livre na face ou no chão).
+    if (!e.altKey) {
+      const g = this.snapGeometry();
+      const extra: SnapPt[] = [];
+      // Modelos 3D: os vértices do triângulo apontado também colam.
+      if (hit?.face && (hit.object as THREE.Mesh).geometry && owner && this.last?.project.items.find((i) => i.id === owner && i.type === 'surface' && i.shape === 'mesh')) {
+        const pos = (hit.object as THREE.Mesh).geometry.getAttribute('position');
+        for (const k of [hit.face.a, hit.face.b, hit.face.c]) extra.push({ p: new THREE.Vector3().fromBufferAttribute(pos, k).applyMatrix4(hit.object.matrixWorld), kind: 'vertex', owner });
+      }
+      // Pontos primeiro (vértice > meio/centro > junta), depois arestas, com raios em píxeis.
+      const RANK: Record<SnapKind, number> = { vertex: 0, center: 1, mid: 1, grid: 2, edge: 3, face: 4, floor: 5 };
+      let best: { p: THREE.Vector3; kind: SnapKind; owner: string | null; d: number } | null = null;
+      for (const c of [...extra, ...g.pts]) {
+        const d = toPx(c.p);
+        if (d > 13) continue;
+        if (!best || RANK[c.kind] < RANK[best.kind] || (RANK[c.kind] === RANK[best.kind] && d < best.d)) best = { ...c, d };
+      }
+      if (!best) {
+        const P = new THREE.Vector3();
+        for (const [a, b] of g.segs) {
+          ray.ray.distanceSqToSegment(a, b, undefined, P);
+          const d = toPx(P);
+          if (d < 8 && (!best || d < best.d)) best = { p: P.clone(), kind: 'edge', owner: null, d };
+        }
+      }
+      if (best) { this.showSnap(e, best.kind, best.p); return { p: [best.p.x, best.p.y, best.p.z], n: null, itemId: best.owner ?? owner }; }
     }
-    if (best && this.measureMode === 'ruler') return { p: [best.x, best.y, best.z], n: null, itemId: null };
-    const hit = ray.intersectObjects([...this.handles.values()], true).find((h) => (h.object as THREE.Mesh).isMesh);
     if (hit) {
-      let o: THREE.Object3D | null = hit.object;
-      while (o && !o.userData.id) o = o.parent;
-      const n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : null;
-      if (n && n.dot(ray.ray.direction) > 0) n.negate();
-      return { p: [hit.point.x, hit.point.y, hit.point.z], n: n ? [n.x, n.y, n.z] : null, itemId: o?.userData.id ?? null };
+      this.showSnap(e, 'face', hit.point);
+      return { p: [hit.point.x, hit.point.y, hit.point.z], n: nArr, itemId: owner };
     }
     const floor = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
-    return floor ? { p: [floor.x, 0, floor.z], n: [0, 1, 0], itemId: null } : null;
+    if (!floor) { this.showSnap(null, null); return null; }
+    if (!e.altKey) {
+      // Grelha do chão: passo conforme a distância da câmara (10 cm perto, 25 cm, 50 cm longe).
+      const dCam = this.camera.position.distanceTo(floor);
+      const step = dCam < 8 ? 0.1 : dCam < 30 ? 0.25 : 0.5;
+      floor.set(Math.round(floor.x / step) * step, 0, Math.round(floor.z / step) * step);
+      this.showSnap(e, 'floor', floor);
+      this.snapEl!.textContent = `Grelha ${step < 0.25 ? '10 cm' : step < 0.5 ? '25 cm' : '50 cm'}`;
+    } else this.showSnap(e, 'face', floor);
+    return { p: [floor.x, 0, floor.z], n: [0, 1, 0], itemId: null };
   }
 
   private measureClick(e: PointerEvent): void {
@@ -1082,6 +1206,78 @@ export class Viewport {
   }
 
   /** Estrutura da parede LED: fly bars, estropos e motores, ou base plates, stacks e lastro (coordenadas locais). */
+  /**
+   * Sistema Spider da Traulux, à medida dos desenhos do fabricante: base de chão, pé traseiro de 2 tubos Ø50 com pé nivelador,
+   * torre em escada (módulos de 1040 mm), braço por linha e tubos de travamento entre torres. O chão fica 120 mm abaixo da 1.ª linha.
+   */
+  private buildSpider(h: THREE.Group, w: LedWallItem, panel: DbLed, frames: ReturnType<typeof ledColumns>): void {
+    const L = spiderLayout(w, panel);
+    const pw = panel.panel.w / 1000, ph = panel.panel.h / 1000, pd = panel.panel.d / 1000, H = L.rows * ph;
+    const floor = -H / 2 - SPIDER.baseH, R = SPIDER.tube / 2;
+    const alu = new THREE.MeshLambertMaterial({ color: 0xb9c0c9 });
+    const dark = new THREE.MeshLambertMaterial({ color: 0x3a3f47 });
+    const steel = new THREE.MeshLambertMaterial({ color: 0x8a9099 });
+    const cyl = new THREE.CylinderGeometry(1, 1, 1, 14), cube = new THREE.BoxGeometry(1, 1, 1);
+    const box = (g: THREE.Object3D, sx: number, sy: number, sz: number, x: number, y: number, z: number, m: THREE.Material) => {
+      const o = new THREE.Mesh(cube, m); o.scale.set(sx, sy, sz); o.position.set(x, y, z); g.add(o); return o;
+    };
+    // Tubo de a a b (raio r).
+    const tube = (g: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3, r: number, m: THREE.Material) => {
+      const d = b.clone().sub(a), len = d.length();
+      const o = new THREE.Mesh(cyl, m);
+      o.scale.set(r, len, r);
+      o.position.copy(a).addScaledVector(d, 0.5);
+      o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+      g.add(o);
+      return o;
+    };
+    const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+    const zb = -pd / 2, zf = zb - SPIDER.front, zr = zb - SPIDER.rear, foot = zb - SPIDER.footAt;
+    const legX = (SPIDER.legW - SPIDER.tube) / 2, legY = floor + SPIDER.legY;
+    const t0 = floor + SPIDER.towerY, t1 = floor + L.towerTop;
+    for (const f of frames) {
+      const g = new THREE.Group();
+      g.position.set(f.center[0], 0, f.center[2]);
+      g.rotation.y = f.yawDeg * DEG;
+      h.add(g);
+      // Base de chão por baixo da 1.ª linha.
+      box(g, pw * 0.985, SPIDER.baseH - 0.004, pd + 0.008, 0, floor + SPIDER.baseH / 2, 0, dark);
+      // Pé traseiro: 2 tubos, ferragem de ligação à base, pé nivelador.
+      for (const sx of [-legX, legX]) tube(g, V(sx, legY, zb), V(sx, legY, zb - SPIDER.legLen), R, alu);
+      box(g, SPIDER.legW, 0.08, 0.03, 0, legY, zb - 0.015, steel);
+      box(g, SPIDER.legW, 0.012, 0.07, 0, legY - R - 0.006, foot, steel);
+      tube(g, V(0, floor + 0.012, foot), V(0, legY - R - 0.012, foot), 0.008, steel);
+      tube(g, V(0, floor, foot), V(0, floor + 0.012, foot), 0.036, dark);
+      // Encaixes da torre e torre em escada.
+      for (const z of [zf, zr]) {
+        box(g, SPIDER.legW, 0.012, 0.075, 0, legY + R + 0.006, z, steel);
+        tube(g, V(0, t0, z), V(0, t1, z), R, alu);
+        tube(g, V(0, t1, z), V(0, t1 + 0.035, z), 0.018, steel);
+        for (let m = 0; m <= L.modules; m++) tube(g, V(0, t0 + m * SPIDER.module - 0.02, z), V(0, t0 + m * SPIDER.module + 0.02, z), R + 0.004, steel);
+      }
+      for (let m = 0; m < L.modules; m++)
+        for (const ry of SPIDER.rungs) box(g, 0.028, 0.06, SPIDER.rear - SPIDER.front - SPIDER.tube, 0, t0 + m * SPIDER.module + ry, (zf + zr) / 2, alu);
+      // Braços: um por linha, 13 mm acima de cada junta, das costas do cabinet à meia abraçadeira no tubo da frente.
+      for (let j = 1; j <= L.rows; j++) {
+        const y = -H / 2 + j * ph + SPIDER.armDy;
+        box(g, 0.03, 0.03, SPIDER.front - R, 0, y, zb - (SPIDER.front - R) / 2, steel);
+        tube(g, V(0, y - 0.025, zf), V(0, y + 0.025, zf), R + 0.008, dark);
+      }
+    }
+    // Travamento entre torres vizinhas: no tubo de trás, a meio de cada módulo, com abraçadeiras giratórias.
+    const rearOf = (f: (typeof frames)[number], y: number) => {
+      const a = f.yawDeg * DEG;
+      return V(f.center[0] + Math.sin(a) * zr, y, f.center[2] + Math.cos(a) * zr);
+    };
+    for (let i = 0; i + 1 < frames.length; i++)
+      for (let m = 0; m < L.modules; m++) {
+        const y = t0 + m * SPIDER.module + SPIDER.braceAt;
+        const a = rearOf(frames[i], y), b = rearOf(frames[i + 1], y);
+        tube(h, a, b, R * 0.96, alu);
+        for (const p of [a, b]) tube(h, V(p.x, p.y - 0.03, p.z), V(p.x, p.y + 0.03, p.z), R + 0.01, dark);
+      }
+  }
+
   private buildRig(h: THREE.Group, w: LedWallItem, project: Project): void {
     const panel = this.cat.led(w.panel);
     const rig = rigOf(w);
@@ -1097,6 +1293,7 @@ export class Viewport {
     };
     const lines: THREE.Vector3[] = [];
     const frames = ledColumns({ ...w, cols }, panel);
+    if (usesSpider(rig, panel)) return this.buildSpider(h, w, panel, frames);
     if (rig.mode === 'flown') {
       const per = Math.max(1, Math.round(rig.barM / pw));
       const t = rig.truss ? project.items.find((i): i is TrussItem => i.type === 'truss' && i.id === rig.truss) : undefined;

@@ -7,7 +7,8 @@ import {
   PROJECTOR_COLORS, demoProject, emptyProject, newId, newLedWall, newProjector, newSurface, newTruss, parseProject,
 } from '../core/model';
 import { TRUSS_NOTE, TRUSS_TYPES, trussArcDeg, trussType } from '../core/truss';
-import { LedRig, RIG_NOTE, VERDICT_LABEL, defaultRig, rigOf } from '../core/rigging';
+import { LedRig, RIG_NOTE, VERDICT_LABEL, defaultRig, rigOf, usesSpider } from '../core/rigging';
+import { SPIDER, isSpider } from '../core/traulux';
 import { ArrayOpts, applyFit, fitTruss, planArray } from '../core/arrays';
 import { mpcdiFile } from '../core/mpcdi';
 import { PIXERA_PORT, PixeraConv, defaultConv, matchByName, projectorCalls } from '../core/pixera';
@@ -786,11 +787,15 @@ function rigSection(box: HTMLElement, w: LedWallItem): void {
       panel?.maxHang ? field('Máx. suspensos', h('input', { type: 'text', value: `${panel.maxHang} (base de dados)`, disabled: true }))
         : num('Máx. suspensos (manual)', () => cur.maxHang, (v) => { rig().maxHang = Math.max(0, Math.round(v)); }, 1, '0 = desconhecido')));
   } else if (cur.mode === 'stack') {
-    box.append(h('div', { class: 'inline' },
+    if (isSpider(panel))
+      box.append(sel('Sistema', [['auto', `${panel!.brand} Spider (do fabricante)`], ['generic', 'Genérico (base plates + escoras)']], () => cur.system, (v) => { rig().system = v as LedRig['system']; }));
+    if (usesSpider(cur, panel))
+      box.append(h('p', { class: 'note' }, `Spider: base de chão (1.ª linha a ${Math.round(SPIDER.baseH * 100)} cm do chão), um pé traseiro de ${Math.round(SPIDER.legLen * 1000)} mm e uma torre em escada Ø50 por coluna, um braço por linha e travamento entre torres — medidas dos desenhos CAD da Traulux.`));
+    else box.append(h('div', { class: 'inline' },
       sel('Base plate', [[1, '1 m'], [0.5, '0,5 m']], () => cur.baseM, (v) => { rig().baseM = v as LedRig['baseM']; }),
       num('Stack para trás (m)', () => cur.stackM, (v) => { rig().stackM = Math.max(0.3, v); }, 0.25)));
     box.append(h('div', { class: 'inline' },
-      num('Lastro por stack (kg)', () => cur.ballastKg, (v) => { rig().ballastKg = Math.max(0, v); }, 10),
+      num(usesSpider(cur, panel) ? 'Lastro por pé (kg)' : 'Lastro por stack (kg)', () => cur.ballastKg, (v) => { rig().ballastKg = Math.max(0, v); }, 10),
       num('Carga horizontal (kg/m²)', () => cur.hLoadKgM2, (v) => { rig().hLoadKgM2 = Math.max(0, v); }, 1, 'Interior ~10; exterior: valor de vento do engenheiro')));
     box.append(num('Máx. empilhados (manual)', () => cur.maxStack, (v) => { rig().maxStack = Math.max(0, Math.round(v)); }, 1, '0 = desconhecido'));
   }
@@ -800,6 +805,10 @@ function rigSection(box: HTMLElement, w: LedWallItem): void {
   const rows: [string, string][] = [['Peso do LED', `${big(r.ledKg)} kg (${n(r.columnKg, 1)} kg por coluna)`], ['Ferragens', `${n(r.hardwareKg, 1)} kg`]];
   if (r.mode === 'flown') rows.push(['Pontos de suspensão', `${r.points} × ${n(r.pointKg, 1)} kg (WLL ${r.pointWLL} kg)`],
     ['Motores', `${r.motors} × ~${n(r.motorKg, 0)} kg com × 1,2${r.trussName ? ` · na ${r.trussName}` : ''}`]);
+  else if (r.system === 'spider') rows.push(['Pés · torres', `${r.stacks} pés de ${n(SPIDER.legLen, 2)} m · ${r.modules} módulo(s) de torre por coluna (topo a ${n(r.towerTop, 2)} m)`],
+    ['Lastro', `${big(r.ballastKg)} kg (mínimo ${r.ballastNeedKg} kg por pé)`],
+    ['Derrube (× 1,5)', `${n(r.overturnKgm, 0)} kg·m contra ${n(r.restoreKgm, 0)} kg·m`],
+    ['Carga por apoio · no chão', `${n(r.footKg, 0)} kg · ${n(r.floorKgM2, 0)} kg/m²`]);
   else rows.push(['Base plates · stacks', `${r.bases} · ${r.stacks} (troço ${n(r.spanM, 2)} m)`],
     ['Lastro', `${big(r.ballastKg)} kg (mínimo ${r.ballastNeedKg} kg por stack)`],
     ['Derrube (× 1,5)', `${n(r.overturnKgm, 0)} kg·m contra ${n(r.restoreKgm, 0)} kg·m`],
@@ -807,6 +816,11 @@ function rigSection(box: HTMLElement, w: LedWallItem): void {
   box.append(kv(rows));
   for (const p of r.problems) box.append(h('p', { class: 'warning' }, p));
   for (const x of r.warnings) box.append(h('p', { class: 'note' }, x));
+  if (r.system === 'spider' && panel) {
+    const H = Math.round(w.rows) * (panel.panel.h / 1000), y = SPIDER.baseH + H / 2;
+    if (Math.abs(w.pos[1] - y) > 0.005)
+      box.append(h('div', { class: 'actions' }, h('button', { title: 'Põe a 1.ª linha em cima da base de chão do Spider', onclick: () => { commit(); w.pos[1] = y; update(true); } }, `Pousar na base Spider (${Math.round(SPIDER.baseH * 100)} cm)`)));
+  }
   if (r.mode === 'stack' && r.ballastNeedKg > cur.ballastKg)
     box.append(h('div', { class: 'actions' }, h('button', { onclick: () => { commit(); rig().ballastKg = Math.ceil(r.ballastNeedKg / 10) * 10; update(true); } }, `Pôr ${Math.ceil(r.ballastNeedKg / 10) * 10} kg por stack`)));
   box.append(h('p', { class: 'note' }, RIG_NOTE));
@@ -1737,6 +1751,14 @@ function segmented(id: string, onPick: (v: string) => void): void {
   });
 }
 
+// Menu «Ficheiro»: abre e fecha com o clique; fecha ao escolher ou ao clicar fora.
+(() => {
+  const m = $('fileMenu');
+  m.querySelector('.menubtn')!.addEventListener('click', (e) => { e.stopPropagation(); m.classList.toggle('open'); });
+  m.querySelector('.menupop')!.addEventListener('click', () => m.classList.remove('open'));
+  window.addEventListener('pointerdown', (e) => { if (!m.contains(e.target as Node)) m.classList.remove('open'); });
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') m.classList.remove('open'); });
+})();
 $('new').onclick = () => {
   const p = emptyProject();
   p.settings.ambientLux = sys.settings.defAmbientLux;

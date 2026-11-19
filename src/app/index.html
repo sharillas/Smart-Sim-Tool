@@ -10,40 +10,25 @@
 <div id="app" data-tab="scene">
   <header id="bar">
     <div class="brand"><b>SMART SIM</b><span>TOOL</span></div>
-    <div class="grp">
-      <button id="new" title="Projeto vazio">Novo</button>
-      <button id="demo" title="Carregar o projeto de demonstração">Demo</button>
-      <button id="open" title="Abrir um ficheiro .ssim.json">Abrir</button>
-      <button id="save" title="Guardar (Ctrl+S)">Guardar</button>
+    <div class="menu" id="fileMenu">
+      <button class="menubtn" title="Novo, demo, abrir e guardar">Ficheiro ▾</button>
+      <div class="menupop">
+        <button id="new" title="Projeto vazio">Novo projeto</button>
+        <button id="demo" title="Carregar o projeto de demonstração">Projeto de demonstração</button>
+        <button id="open" title="Abrir um ficheiro .ssim.json">Abrir…</button>
+        <button id="save" title="Guardar (Ctrl+S)">Guardar <kbd>Ctrl+S</kbd></button>
+      </div>
     </div>
     <div class="seg tabs" id="tabs">
       <button data-v="scene" class="on">Cena 3D</button><button data-v="wiring">Cablagem LED</button><button data-v="diagram">Diagrama</button>
     </div>
-    <div class="grp">
-      <button id="undo" title="Anular (Ctrl+Z)">Anular</button>
-      <button id="redo" title="Refazer (Ctrl+Y)">Refazer</button>
-    </div>
-    <div class="seg only3d" id="views">
-      <button data-v="persp" class="on">3D</button><button data-v="plan">Planta</button><button data-v="front">Alçado</button><button data-v="side">Corte</button>
-    </div>
-    <button id="frame" class="only3d" title="Enquadrar tudo (F)">Enquadrar</button>
-    <div class="seg only3d" id="gizmo">
-      <button data-v="translate" class="on" title="Mover (W)">Mover</button><button data-v="rotate" title="Rodar (E)">Rodar</button>
-    </div>
-    <div class="seg only3d" id="maps">
-      <button data-v="cor" class="on" title="Cor de cada projetor; mais claro onde há sobreposição">Cobertura</button><button data-v="lux" title="Mapa de iluminância">Lux</button><button data-v="luz" title="Luz real de cada projetor na superfície, com test pattern, sombras e blend">Luz</button><button data-v="foco" title="Desfoque de cada ponto em píxeis: verde = nítido (profundidade de campo)">Foco</button>
-    </div>
-    <div class="seg only3d" id="cone">
-      <button data-v="frustum" class="on" title="Linhas do cone de projeção">Cone</button><button data-v="beam" class="on" title="Feixe de luz emitido pela lente">Feixe</button>
-    </div>
-    <div class="seg only3d icons" id="measureTools">
-      <button id="tRuler" title="Régua — distância entre dois pontos (R)"><svg viewBox="0 0 24 24"><path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg></button><button id="tMeasVis" class="on" title="Mostrar/esconder medidas e cotas de overlap"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button><button id="tPoint" title="Medir ponto (M)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg></button>
+    <div class="seg icons">
+      <button id="undo" title="Anular (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button><button id="redo" title="Refazer (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
     </div>
     <span class="spacer"></span>
-    <button id="showBtn" title="Show para o cliente: imagens, vídeos e timeline nas superfícies, ambiente e gravação em vídeo">🎬 Show</button>
-    <button id="view3d" title="Mostra só a vista 3D noutro ecrã, em ecrã inteiro (segue a câmara daqui)">🖥 3D noutro ecrã</button>
-    <button id="settings" title="Definições (Ctrl+,)">⚙ Definições</button>
-    <button id="pdf" class="primary">Exportar PDF técnico</button>
+    <button id="showBtn" title="Show para o cliente: imagens, vídeos e timeline nas superfícies, ambiente e gravação em vídeo">🎬 <span class="lbl">Show</span></button>
+    <button id="settings" title="Definições (Ctrl+,)">⚙ <span class="lbl">Definições</span></button>
+    <button id="pdf" class="primary" title="Exportar o PDF técnico do projeto">PDF <span class="lbl">técnico</span></button>
   </header>
 
   <aside id="left">
@@ -68,6 +53,25 @@
   </aside>
 
   <main id="viewport">
+    <div id="vtools">
+      <div class="seg" id="views">
+      <button data-v="persp" class="on">3D</button><button data-v="plan">Planta</button><button data-v="front">Alçado</button><button data-v="side">Corte</button>
+    </div>
+      <button id="frame" title="Enquadrar tudo (F)">Enquadrar</button>
+      <div class="seg" id="gizmo">
+      <button data-v="translate" class="on" title="Mover (W)">Mover</button><button data-v="rotate" title="Rodar (E)">Rodar</button>
+    </div>
+      <div class="seg" id="maps">
+      <button data-v="cor" class="on" title="Cor de cada projetor; mais claro onde há sobreposição">Cobertura</button><button data-v="lux" title="Mapa de iluminância">Lux</button><button data-v="luz" title="Luz real de cada projetor na superfície, com test pattern, sombras e blend">Luz</button><button data-v="foco" title="Desfoque de cada ponto em píxeis: verde = nítido (profundidade de campo)">Foco</button>
+    </div>
+      <div class="seg" id="cone">
+      <button data-v="frustum" class="on" title="Linhas do cone de projeção">Cone</button><button data-v="beam" class="on" title="Feixe de luz emitido pela lente">Feixe</button>
+    </div>
+      <div class="seg icons" id="measureTools">
+      <button id="tRuler" title="Régua — distância entre dois pontos (R)"><svg viewBox="0 0 24 24"><path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg></button><button id="tMeasVis" class="on" title="Mostrar/esconder medidas e cotas de overlap"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button><button id="tPoint" title="Medir ponto (M)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg></button>
+    </div>
+      <button id="view3d" title="Mostra só a vista 3D noutro ecrã, em ecrã inteiro (segue a câmara daqui)">🖥 <span class="lbl">Outro ecrã</span></button>
+    </div>
     <div id="legend"><span id="legendMin">0</span><i id="legendBar"></i><span id="legendMax"></span></div>
     <div id="showPanel" hidden></div>
     <div id="lightPanel" hidden>

@@ -142,6 +142,8 @@ export function analyzeLedWall(item: LedWallItem, cat: Catalog, settings: Settin
     if (!panel.curve) warnings.push('Este painel não tem curvatura publicada.');
     else if (item.curveDeg < panel.curve.min || item.curveDeg > panel.curve.max)
       warnings.push(`Curvatura ${item.curveDeg}° fora da gama do painel (${panel.curve.min}° a ${panel.curve.max}°).`);
+    else if (panel.curveSteps && !panel.curveSteps.some((a) => Math.abs(Math.abs(item.curveDeg) - a) < 0.01))
+      warnings.push(`O fecho de curva do ${panel.model} só trava em ${panel.curveSteps.filter((a) => a > 0).map((a) => `±${a}°`).join(', ')}: ${item.curveDeg}° não existe.`);
   }
   if (panel.maxHang && rows * (panel.panel.h / 500) > panel.maxHang)
     warnings.push(`${rows} linhas excede o máximo suspenso do fabricante (${panel.maxHang} painéis de 500 mm).`);

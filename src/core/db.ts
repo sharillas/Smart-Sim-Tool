@@ -66,8 +66,12 @@ export interface DbLed {
   ip?: string;
   /** Curvatura por junta em graus (negativo = convexo). */
   curve?: { min: number; max: number } | null;
+  /** Ângulos que o fecho de curva permite (graus, positivos; vale para côncavo e convexo). */
+  curveSteps?: number[];
   /** N.º máximo de painéis suspensos na vertical. */
   maxHang?: number;
+  /** Sistema de stack do fabricante modelado na app (ex.: 'traulux-spider'). */
+  stack?: 'traulux-spider';
   transparency?: number;
   /** 'fabricante' | 'secundario' | 'parcial'. */
   verified: string;

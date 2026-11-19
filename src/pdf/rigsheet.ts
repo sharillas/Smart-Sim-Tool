@@ -2,6 +2,7 @@
 import type { Catalog } from '../core/db';
 import type { LedWallItem, Project } from '../core/model';
 import { RIG_NOTE, RigResult, VERDICT_LABEL, rigOf } from '../core/rigging';
+import { SPIDER } from '../core/traulux';
 import { BLACK, FRAME, GREY, LIGHT, Sheet, TB, hex, num } from './sheet';
 import { rgb } from 'pdf-lib';
 
@@ -13,17 +14,17 @@ export function drawRigSheet(s: Sheet, project: Project, cat: Catalog, r: RigRes
   const rig = rigOf(w);
   const cols = Math.round(w.cols), rows = Math.round(w.rows);
   const pw = panel.panel.w / 1000, W = cols * pw, H = rows * (panel.panel.h / 1000);
-  const flown = r.mode === 'flown';
+  const flown = r.mode === 'flown', spider = r.system === 'spider';
 
   // Desenhos à esquerda (frente) e ao meio (lado), na mesma escala.
   const ay = TB.y + TB.h + 14, ah = FRAME.y1 - ay - 16;
-  const extraUp = flown ? 1.8 : 0.3, extraBack = flown ? 0.6 : rig.baseM + rig.stackM + 0.4;
+  const extraUp = flown ? 1.8 : spider ? Math.max(0.3, r.towerTop - H) : 0.3, extraBack = flown ? 0.6 : spider ? SPIDER.legLen + 0.4 : rig.baseM + rig.stackM + 0.4;
   const k = Math.min(200 / (W + 1), ah / (H + extraUp + 0.5), 110 / (extraBack + 0.6));
   const gy = ay + (flown ? 8 : 22); // chão / base
   const fx = FRAME.x0 + 10, fw = W * k;
   s.text('VISTA DE FRENTE', fx, FRAME.y1 - 8, 7.5, { bold: true });
   // Painéis.
-  const wy = flown ? gy + 0.4 * k : gy;
+  const wy = flown ? gy + 0.4 * k : spider ? gy + SPIDER.baseH * k : gy;
   for (let c = 0; c < cols; c++) for (let j = 0; j < rows; j++) s.rect(fx + c * pw * k, wy + j * (H / rows) * k, pw * k, (H / rows) * k, 0.1, LIGHT);
   s.rect(fx, wy, fw, H * k, 0.35);
   s.text(`${num(W, 2)} m · ${cols} painéis`, fx + fw / 2, flown ? wy - 5 : gy - 17, 6.5, { anchor: 'c' });
@@ -39,6 +40,15 @@ export function drawRigSheet(s: Sheet, project: Project, cat: Catalog, r: RigRes
     }
     s.text(`${bars} pontos · ${num(r.pointKg, 1)} kg cada`, fx + fw / 2, top + 1.3 * k + 6, 6.5, { anchor: 'c', color: GREY });
     if (r.trussName) { s.line(fx - 3, top + 1.3 * k, fx + fw + 3, top + 1.3 * k, 1.2, GREY); s.text(r.trussName, fx + fw + 4, top + 1.3 * k - 1, 6.5); }
+  } else if (spider) {
+    s.line(fx - 4, gy, fx + fw + 4, gy, 0.3, GREY);
+    s.rect(fx, gy, fw, SPIDER.baseH * k, 0.2, hex('#3a3f47'));
+    for (let c = 0; c < cols; c++) {
+      const x = fx + (c + 0.5) * pw * k;
+      s.line(x, gy - 1, x, gy - 4, 0.6, hex('#8a7a2a'));
+      if (cols <= 24 || c % 2 === 0) s.text(`${c + 1}`, x, gy - 6.5, 5.5, { anchor: 'c', bold: true });
+    }
+    s.text(`Traulux Spider: ${cols} pés + torres (1 por coluna) · ${r.modules} módulo(s) de 1040 mm`, fx + fw / 2, gy - 11.5, 6.5, { anchor: 'c', color: GREY });
   } else {
     s.line(fx - 4, gy, fx + fw + 4, gy, 0.3, GREY);
     for (let i = 0; i < r.stacks; i++) {
@@ -57,6 +67,32 @@ export function drawRigSheet(s: Sheet, project: Project, cat: Catalog, r: RigRes
     s.rect(sx - 1, wy + H * k, sd + 2, 1.6, 0.2, hex('#9aa1ab'));
     s.line(sx + sd / 2, wy + H * k + 1.6, sx + sd / 2, wy + H * k + 1.3 * k, 0.3);
     if (!r.trussName) s.rect(sx + sd / 2 - 1.5, wy + H * k + 1.3 * k, 3, 4, 0.2, hex('#2b2f36'));
+  } else if (spider) {
+    const bx = sx + sd, M = (m: number) => m * k, al = hex('#9aa1ab'), st = hex('#6b7280');
+    s.line(sx - 6, gy, bx + M(SPIDER.legLen) + 8, gy, 0.3, GREY);
+    s.rect(sx, gy, sd, M(SPIDER.baseH), 0.2, hex('#3a3f47'));
+    // Pé traseiro (tubo Ø50) e pé nivelador.
+    s.rect(bx, gy + M(SPIDER.legY - SPIDER.tube / 2), M(SPIDER.legLen), Math.max(0.4, M(SPIDER.tube)), 0.2, al);
+    s.rect(bx + M(SPIDER.footAt) - 1.2, gy, 2.4, Math.max(0.5, M(SPIDER.legY - SPIDER.tube / 2)), 0.2, st);
+    // Torre em escada.
+    const t0 = gy + M(SPIDER.towerY), t1 = gy + M(r.towerTop);
+    for (const z of [SPIDER.front, SPIDER.rear]) s.rect(bx + M(z - SPIDER.tube / 2), t0, Math.max(0.4, M(SPIDER.tube)), t1 - t0, 0.2, al);
+    for (let m = 0; m < r.modules; m++) {
+      const y0 = t0 + M(m * SPIDER.module);
+      s.line(bx + M(SPIDER.front) - 1.5, y0, bx + M(SPIDER.rear) + 1.5, y0, 0.25, st);
+      for (const ry of SPIDER.rungs) s.line(bx + M(SPIDER.front), y0 + M(ry), bx + M(SPIDER.rear), y0 + M(ry), 0.5, al);
+    }
+    // Braços: um por linha.
+    for (let j = 1; j <= rows; j++) { const y = wy + M(j * (panel.panel.h / 1000) + SPIDER.armDy); s.line(sx + sd, y, bx + M(SPIDER.front), y, 0.5, st); }
+    // Cotas.
+    const dy = gy - 4;
+    s.line(bx, dy, bx + M(SPIDER.legLen), dy, 0.15, GREY);
+    s.text('850', bx + M(SPIDER.legLen) / 2, dy - 3, 5.5, { anchor: 'c', color: GREY });
+    s.text(`140 / 240 · torre ${num(r.towerTop, 2)} m`, bx + M(SPIDER.rear) + 2, t1 - 2, 5.5, { color: GREY });
+    s.text(`${Math.round(SPIDER.baseH * 1000)}`, sx - 1, gy + M(SPIDER.baseH) / 2 - 1, 5.5, { anchor: 'r', color: GREY });
+    if (rig.ballastKg > 0) { s.rect(bx + M(SPIDER.footAt) - 4, gy + M(SPIDER.legY + SPIDER.tube / 2), 6, 3, 0.2, hex('#c9b458')); s.text(`${rig.ballastKg} kg`, bx + M(SPIDER.footAt) - 1, gy + M(SPIDER.legY) + 6.5, 6, { anchor: 'c' }); }
+    s.line(sx - 14, wy + (H * k) / 2, sx - 2, wy + (H * k) / 2, 0.5, RED);
+    s.text(`${rig.hLoadKgM2} kg/m² × 1,5`, sx - 15, wy + (H * k) / 2 + 2, 6, { anchor: 'r', color: RED });
   } else {
     const half = (rig.baseM / 2) * k, back = sx + sd / 2 + half, end = back + rig.stackM * k;
     s.line(sx - 6, gy, end + 8, gy, 0.3, GREY);
@@ -78,7 +114,7 @@ export function drawRigSheet(s: Sheet, project: Project, cat: Catalog, r: RigRes
   s.text(VERDICT_LABEL[r.verdict].toUpperCase(), tx + tw / 2, y - 7, 9, { anchor: 'c', bold: true, color: col });
   y -= 15;
   const rowsT: [string, string][] = [
-    ['Montagem', flown ? `Suspensa${r.trussName ? ` na ${r.trussName}` : ' (pontos livres)'}` : 'No chão (ground stack)'],
+    ['Montagem', flown ? `Suspensa${r.trussName ? ` na ${r.trussName}` : ' (pontos livres)'}` : spider ? 'No chão — Traulux Spider' : 'No chão (ground stack)'],
     ['Painel', `${panel.brand} ${panel.model} · ${num(panel.kg, 1)} kg`],
     ['Peso do LED', `${num(r.ledKg, 0)} kg (${num(r.columnKg, 1)} kg/coluna)`],
     ['Ferragens', `${num(r.hardwareKg, 1)} kg`],
@@ -87,7 +123,7 @@ export function drawRigSheet(s: Sheet, project: Project, cat: Catalog, r: RigRes
       ['Motores', `${r.motors} × ${rig.motorWLL} kg · ~${num(r.motorKg, 0)} kg cada (× 1,2)`],
       ['Máx. suspensos', panel.maxHang ? `${panel.maxHang} painéis` : rig.maxHang ? `${rig.maxHang} (manual)` : 'desconhecido'],
     ] as [string, string][] : [
-      ['Lastro', `${num(r.ballastKg, 0)} kg (mín. ${r.ballastNeedKg} kg/stack)`],
+      ['Lastro', `${num(r.ballastKg, 0)} kg (mín. ${r.ballastNeedKg} kg/${spider ? 'pé' : 'stack'})`],
       ['Derrube × 1,5', `${num(r.overturnKgm, 0)} kg·m`],
       ['Estabilizador', `${num(r.restoreKgm, 0)} kg·m`],
       ['Carga por pé', `${num(r.footKg, 0)} kg · ${num(r.floorKgM2, 0)} kg/m²`],
@@ -116,7 +152,8 @@ export function drawRigSheet(s: Sheet, project: Project, cat: Catalog, r: RigRes
   s.rect(lx, ly, lw, TB.h, 0.35);
   s.text(`ESTRUTURA — ${w.name}`, lx + 4, ly + TB.h - 6, 8.5, { bold: true });
   wrap(s, RIG_NOTE, 6.5, lw - 8).forEach((l, i) => s.text(l, lx + 4, ly + TB.h - 13 - i * 4.6, 6.5, { color: BLACK }));
-  s.text('Fator dinâmico 1,2 nos pontos e motores; derrube com a carga horizontal × 1,5; troço máximo sem stack 2 m; lastro >= peso do LED.', lx + 4, ly + 6, 6, { color: GREY });
+  s.text(spider ? 'Spider: medidas dos desenhos CAD da Traulux; pesos das ferragens estimados. Derrube com a carga horizontal × 1,5.'
+    : 'Fator dinâmico 1,2 nos pontos e motores; derrube com a carga horizontal × 1,5; troço máximo sem stack 2 m; lastro >= peso do LED.', lx + 4, ly + 6, 6, { color: GREY });
 }
 
 function wrap(s: Sheet, text: string, size: number, max: number): string[] {
