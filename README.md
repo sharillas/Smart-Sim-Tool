@@ -121,6 +121,12 @@ Abre **`dist/SmartSim.html`** com duplo clique (Chrome ou Edge). Não precisa de
   - **Traulux Flex:** dados da ficha da Charmex (7,8 kg, 80 mm, 1300 nits, 135 / 40,5 W) e aviso quando o ângulo não é um dos do fecho de curva.
   - **Interface:** barra de cima com o menu «Ficheiro» e as ferramentas da vista dentro do 3D, sem scroll horizontal; colunas laterais sem scroll horizontal.
   - **Régua:** snap a vértices, meios, centros, arestas, juntas LED e grelha (Alt = livre).
+- **1.0.3:**
+  - **Prolights OX:** OmegaPix 26BE / 39T e Unilumin Upad III (o mesmo chassis, novo na base de dados) usam as ferragens do fabricante, medidas nos desenhos:
+    - OXHGB01 / OXHGB02 como ground bar (1.ª linha a 163 mm) e como fly bar (um olhal por coluna);
+    - apoios traseiros OXCJB de 1 m com os quadros OXBS21 / OXBS41 empilhados e um ligador OXBSC por linha;
+    - apoios a 1,5 m por defeito (editável: 1 a 3 m).
+  - **Lastro em discos:** discos de ferro de 10 kg (Ø300) no suporte feito na casa, em cima de cada pé traseiro — Prolights, Traulux Spider e genérico. Regra: 1 m de parede = 2 discos, 2 m = 3, 3 m = 4…; editável ou em kg.
 
 `docs/exemplo-desenho-tecnico.pdf` é o PDF do projeto de demonstração.
 
