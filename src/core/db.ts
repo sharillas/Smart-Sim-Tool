@@ -70,8 +70,10 @@ export interface DbLed {
   curveSteps?: number[];
   /** N.º máximo de painéis suspensos na vertical. */
   maxHang?: number;
-  /** Sistema de stack do fabricante modelado na app (ex.: 'traulux-spider'). */
-  stack?: 'traulux-spider';
+  /** N.º máximo de painéis empilhados na vertical (ground stack). */
+  maxStack?: number;
+  /** Sistema de estrutura do fabricante modelado na app. */
+  stack?: 'traulux-spider' | 'prolights-ox';
   transparency?: number;
   /** 'fabricante' | 'secundario' | 'parcial'. */
   verified: string;

@@ -7,7 +7,8 @@ import type { Catalog, DbLed } from '../core/db';
 import { DEG, Vec3 } from '../core/math';
 import type { Item, LedWallItem, Project, ProjectorItem, Settings, SurfaceItem, TrussItem } from '../core/model';
 import { chordOffsets, trussPath, trussType, trussWorld } from '../core/truss';
-import { rigOf, usesSpider } from '../core/rigging';
+import { DISC, discsPerFoot, rigOf, usesDiscs, usesOx, usesSpider } from '../core/rigging';
+import { OX, OX_BASE_H, columnJoints, oxLayout } from '../core/prolightsox';
 import { SPIDER, spiderLayout } from '../core/traulux';
 import type { Analysis } from '../core/report';
 import { LuxMap, castRay, imageToRaster, surfacesOf } from '../core/coverage';
@@ -210,6 +211,40 @@ const BEAM_VERT = /* glsl */ `
   void main(){ vt = t; vec4 w = modelMatrix * vec4(position, 1.0); vd = length(w.xyz - uO); gl_Position = projectionMatrix * viewMatrix * w; }`;
 
 interface ProjRT { cam: THREE.PerspectiveCamera; sig: string }
+
+/** Primitivas para ferragens: tubo entre dois pontos, caixa e discos de lastro. */
+function rigKit(parent: THREE.Object3D) {
+  const cyl = new THREE.CylinderGeometry(1, 1, 1, 16), cube = new THREE.BoxGeometry(1, 1, 1);
+  const mats = {
+    alu: new THREE.MeshLambertMaterial({ color: 0xb9c0c9 }),
+    dark: new THREE.MeshLambertMaterial({ color: 0x3a3f47 }),
+    steel: new THREE.MeshLambertMaterial({ color: 0x8a9099 }),
+    black: new THREE.MeshLambertMaterial({ color: 0x6a717c }),
+    iron: new THREE.MeshLambertMaterial({ color: 0x8b8f96 }),
+  };
+  const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  const box = (g: THREE.Object3D, sx: number, sy: number, sz: number, x: number, y: number, z: number, m: THREE.Material) => {
+    const o = new THREE.Mesh(cube, m); o.scale.set(sx, sy, sz); o.position.set(x, y, z); g.add(o); return o;
+  };
+  const tube = (g: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3, r: number, m: THREE.Material) => {
+    const d = b.clone().sub(a), len = d.length();
+    const o = new THREE.Mesh(cyl, m);
+    o.scale.set(r, len, r);
+    o.position.copy(a).addScaledVector(d, 0.5);
+    o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+    g.add(o);
+    return o;
+  };
+  /** Suporte de pesos (feito na casa) com n discos de ferro de 10 kg (Ø300 × 25), pousado em y0 no ponto (x, z). */
+  const discs = (g: THREE.Object3D, n: number, x: number, y0: number, z: number) => {
+    if (n <= 0) return;
+    box(g, 0.12, 0.008, 0.12, x, y0 + 0.004, z, mats.steel);
+    tube(g, V(x, y0 + 0.008, z), V(x, y0 + 0.02 + n * DISC.t + 0.05, z), 0.015, mats.steel);
+    for (let i = 0; i < n; i++) tube(g, V(x, y0 + 0.01 + i * DISC.t, z), V(x, y0 + 0.01 + (i + 1) * DISC.t - 0.002, z), DISC.d / 2, mats.iron);
+  };
+  void parent;
+  return { mats, V, box, tube, discs };
+}
 
 export class Viewport {
   private renderer: THREE.WebGLRenderer;
@@ -1213,6 +1248,7 @@ export class Viewport {
   private buildSpider(h: THREE.Group, w: LedWallItem, panel: DbLed, frames: ReturnType<typeof ledColumns>): void {
     const L = spiderLayout(w, panel);
     const pw = panel.panel.w / 1000, ph = panel.panel.h / 1000, pd = panel.panel.d / 1000, H = L.rows * ph;
+    const kit = rigKit(h), nDiscs = discsPerFoot(rigOf(w), panel, H);
     const floor = -H / 2 - SPIDER.baseH, R = SPIDER.tube / 2;
     const alu = new THREE.MeshLambertMaterial({ color: 0xb9c0c9 });
     const dark = new THREE.MeshLambertMaterial({ color: 0x3a3f47 });
@@ -1246,6 +1282,7 @@ export class Viewport {
       for (const sx of [-legX, legX]) tube(g, V(sx, legY, zb), V(sx, legY, zb - SPIDER.legLen), R, alu);
       box(g, SPIDER.legW, 0.08, 0.03, 0, legY, zb - 0.015, steel);
       box(g, SPIDER.legW, 0.012, 0.07, 0, legY - R - 0.006, foot, steel);
+      kit.discs(g, nDiscs, 0, legY + R, foot);
       tube(g, V(0, floor + 0.012, foot), V(0, legY - R - 0.012, foot), 0.008, steel);
       tube(g, V(0, floor, foot), V(0, floor + 0.012, foot), 0.036, dark);
       // Encaixes da torre e torre em escada.
@@ -1278,6 +1315,90 @@ export class Viewport {
       }
   }
 
+  /**
+   * Ferragens Prolights OX (OmegaPix / Upad III), à medida dos desenhos do fabricante. Suspensa: OXHGB em cima com um olhal por
+   * coluna. No chão: OXHGB por baixo da 1.ª linha; nos apoios, OXCJB no chão com o quadro OXBS em cima, ligadores OXBSC por linha
+   * e o suporte de pesos com discos no fim do OXCJB.
+   */
+  private buildOx(h: THREE.Group, w: LedWallItem, panel: DbLed, project: Project): void {
+    const rig = rigOf(w);
+    const L = oxLayout(w, panel, rig.supportM);
+    const kit = rigKit(h), { V, box, tube, mats } = kit;
+    const pw = panel.panel.w / 1000, ph = panel.panel.h / 1000, pd = panel.panel.d / 1000, H = L.rows * ph;
+    const frames = ledColumns({ ...w, cols: L.cols }, panel);
+    const flown = rig.mode === 'flown';
+    // Barras OXHGB (no topo se suspensa, por baixo se no chão).
+    for (const b of L.bars) {
+      const fs = frames.slice(b.col0, b.col0 + b.n);
+      const g = new THREE.Group();
+      g.position.set(fs.reduce((a, f) => a + f.center[0], 0) / fs.length, 0, fs.reduce((a, f) => a + f.center[2], 0) / fs.length);
+      g.rotation.y = fs[0].yawDeg * DEG;
+      h.add(g);
+      const len = b.n === 2 ? OX.bar2 : OX.bar1;
+      if (flown) {
+        const y = H / 2 + OX.barH / 2;
+        box(g, len - 0.012, OX.barH, OX.barW, 0, y, 0, mats.black);
+        for (const ex of b.n === 2 ? OX.eyes2 : OX.eyes1) tube(g, V(ex, H / 2 + OX.barH, 0), V(ex, H / 2 + OX.barH + 0.05, 0), 0.02, mats.steel);
+      } else {
+        const y0 = -H / 2 - OX_BASE_H;
+        box(g, len - 0.012, OX.barH, OX.barW, 0, y0 + OX.footH + OX.barH / 2, 0, mats.black);
+        for (const fx of b.n === 2 ? OX.feet2 : OX.feet1) {
+          tube(g, V(fx, y0, 0), V(fx, y0 + 0.008, 0), OX.footD / 2, mats.black);
+          tube(g, V(fx, y0 + 0.008, 0), V(fx, y0 + OX.footH, 0), 0.009, mats.steel);
+        }
+      }
+    }
+    if (flown) {
+      // Estropos até à truss ou a um motor por ponto.
+      const t = rig.truss ? project.items.find((i): i is TrussItem => i.type === 'truss' && i.id === rig.truss) : undefined;
+      const topY = t ? t.pos[1] - trussType(t.model).size / 2 - w.pos[1] : H / 2 + 1.6;
+      const pts: THREE.Vector3[] = [];
+      for (const f of frames) {
+        pts.push(V(f.center[0], H / 2 + OX.barH + 0.05, f.center[2]), V(f.center[0], topY, f.center[2]));
+        if (!t) box(h, 0.26, 0.38, 0.26, f.center[0], topY + 0.19, f.center[2], mats.dark);
+      }
+      h.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xc3c9d2 })));
+      return;
+    }
+    // Apoios traseiros.
+    const joints = columnJoints({ ...w, cols: L.cols }, panel);
+    const floor = -H / 2 - OX_BASE_H;
+    const nDiscs = discsPerFoot(rig, panel, H);
+    for (const k of L.supports) {
+      const j = Number.isInteger(k) ? joints[k] : { x: frames[Math.floor(k)].center[0], z: frames[Math.floor(k)].center[2], yawDeg: frames[Math.floor(k)].yawDeg };
+      const g = new THREE.Group();
+      g.position.set(j.x, 0, j.z);
+      g.rotation.y = j.yawDeg * DEG;
+      h.add(g);
+      const zF = -OX.barW / 2, zEnd = zF - OX.cjbLen;
+      // OXCJB: perfil 50 × 73 com topo a 160 mm, pés Ø100.
+      box(g, OX.cjbW, OX.cjbH, OX.cjbLen, 0, floor + OX.cjbTop - OX.cjbH / 2, (zF + zEnd) / 2, mats.black);
+      for (const fz of OX.cjbFeet) {
+        tube(g, V(0, floor, zF - fz), V(0, floor + 0.008, zF - fz), OX.footD / 2, mats.black);
+        tube(g, V(0, floor + 0.008, zF - fz), V(0, floor + OX.cjbTop - OX.cjbH, zF - fz), 0.009, mats.steel);
+      }
+      box(g, 0.1, 0.012, OX.bsDepth, 0, floor + OX.cjbTop + 0.006, zF - OX.plate0 - OX.bsDepth / 2, mats.steel);
+      // Quadros OXBS empilhados: 2 montantes de 50 mm a 300 mm de fundo, travessas.
+      const zA = zF - OX.plate0 - OX.bsTube / 2, zB = zF - OX.plate0 - OX.bsDepth + OX.bsTube / 2;
+      let y = floor + OX.cjbTop + 0.012;
+      for (const f of L.frames) {
+        const fh = f === 41 ? OX.bs41 : OX.bs21;
+        for (const z of [zA, zB]) box(g, OX.bsTube, fh - 0.004, OX.bsTube, 0, y + fh / 2, z, mats.black);
+        for (const ry of [0.02, ...(f === 41 ? OX.rungs41 : OX.rungs21), fh - 0.02]) box(g, OX.bsTube * 0.9, 0.04, OX.bsDepth - OX.bsTube, 0, y + ry, (zA + zB) / 2, mats.black);
+        y += fh;
+      }
+      // OXBSC: um ligador por linha, das costas do cabinet ao montante da frente do quadro.
+      for (let r = 0; r < L.rows; r++) {
+        const yy = -H / 2 + (r + 0.5) * ph;
+        tube(g, V(0, yy, -pd / 2), V(0, yy, zA + OX.bsTube / 2), 0.0175, mats.steel);
+        tube(g, V(-0.035, yy, zA), V(0.035, yy, zA), 0.032, mats.dark);
+      }
+      // Lastro: suporte de pesos com discos no fim do OXCJB.
+      kit.discs(g, nDiscs, 0, floor + OX.cjbTop, zF - OX.ballastAt);
+    }
+    void pw;
+  }
+
   private buildRig(h: THREE.Group, w: LedWallItem, project: Project): void {
     const panel = this.cat.led(w.panel);
     const rig = rigOf(w);
@@ -1294,6 +1415,7 @@ export class Viewport {
     const lines: THREE.Vector3[] = [];
     const frames = ledColumns({ ...w, cols }, panel);
     if (usesSpider(rig, panel)) return this.buildSpider(h, w, panel, frames);
+    if (usesOx(rig, panel)) return this.buildOx(h, w, panel, project);
     if (rig.mode === 'flown') {
       const per = Math.max(1, Math.round(rig.barM / pw));
       const t = rig.truss ? project.items.find((i): i is TrussItem => i.type === 'truss' && i.id === rig.truss) : undefined;
@@ -1321,7 +1443,8 @@ export class Viewport {
         // Escora: do topo (a 80 % da altura) até ao chão atrás, mais a barra no chão.
         lines.push(new THREE.Vector3(x, y0 + H * 0.8, -pd), new THREE.Vector3(x, y0, back - rig.stackM),
           new THREE.Vector3(x, y0, back), new THREE.Vector3(x, y0, back - rig.stackM));
-        if (rig.ballastKg > 0) box(0.4, 0.25, 0.3, x, y0 + 0.125, back - rig.stackM + 0.15, new THREE.MeshLambertMaterial({ color: 0x8a7a2a }));
+        if (usesDiscs(rig, panel)) rigKit(h).discs(h, discsPerFoot(rig, panel, H), x, y0, back - rig.stackM + 0.2);
+        else if (rig.ballastKg > 0) box(0.4, 0.25, 0.3, x, y0 + 0.125, back - rig.stackM + 0.15, new THREE.MeshLambertMaterial({ color: 0x8a7a2a }));
       }
     }
     if (lines.length) h.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lines), new THREE.LineBasicMaterial({ color: 0xc3c9d2 })));

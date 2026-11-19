@@ -7,7 +7,8 @@ import {
   PROJECTOR_COLORS, demoProject, emptyProject, newId, newLedWall, newProjector, newSurface, newTruss, parseProject,
 } from '../core/model';
 import { TRUSS_NOTE, TRUSS_TYPES, trussArcDeg, trussType } from '../core/truss';
-import { LedRig, RIG_NOTE, VERDICT_LABEL, defaultRig, rigOf, usesSpider } from '../core/rigging';
+import { DISC, LedRig, RIG_NOTE, VERDICT_LABEL, defaultRig, discRule, rigOf, usesDiscs, usesOx, usesSpider } from '../core/rigging';
+import { OX_BASE_H, isOx } from '../core/prolightsox';
 import { SPIDER, isSpider } from '../core/traulux';
 import { ArrayOpts, applyFit, fitTruss, planArray } from '../core/arrays';
 import { mpcdiFile } from '../core/mpcdi';
@@ -774,10 +775,16 @@ function rigSection(box: HTMLElement, w: LedWallItem): void {
     field(label, selectInput(opts.map(([v, t]) => ({ value: String(v), label: t })), () => String(get()), (v) => set((typeof get() === 'number' ? +v : v) as T)));
   box.append(sel('Montagem', [['none', 'Sem estrutura'], ['flown', 'Suspensa (fly bars)'], ['stack', 'No chão (ground stack)']], () => cur.mode, (v) => { rig().mode = v; }));
   const num = (label: string, get: () => number, set: (v: number) => void, step: number, hint?: string) => field(label, numInput(get, set, step, true), hint);
+  // Sistema do fabricante (Traulux Spider no chão; Prolights OX no chão e suspensa) ou genérico.
+  const maker = isOx(panel) ? `Prolights OXHGB / OXCJB / OXBS (do fabricante)` : isSpider(panel) && cur.mode === 'stack' ? `${panel!.brand} Spider (do fabricante)` : '';
+  if (maker && cur.mode !== 'none')
+    box.append(sel('Sistema', [['auto', maker], ['generic', cur.mode === 'stack' ? 'Genérico (base plates + escoras)' : 'Genérico (fly bars)']], () => cur.system, (v) => { rig().system = v as LedRig['system']; }));
+  const H = panel ? Math.round(w.rows) * (panel.panel.h / 1000) : 0;
   if (cur.mode === 'flown') {
     const trusses = project.items.filter((i): i is TrussItem => i.type === 'truss');
+    if (usesOx(cur, panel)) box.append(h('p', { class: 'note' }, 'Fly bars Prolights OXHGB02 (2 colunas) e OXHGB01 (1 coluna, e nas paredes curvas): um olhal por coluna.'));
     box.append(h('div', { class: 'inline' },
-      sel('Fly bar', [[1, '1 m (2 painéis)'], [0.5, '0,5 m (1 painel)']], () => cur.barM, (v) => { rig().barM = v as LedRig['barM']; }),
+      usesOx(cur, panel) ? null : sel('Fly bar', [[1, '1 m (2 painéis)'], [0.5, '0,5 m (1 painel)']], () => cur.barM, (v) => { rig().barM = v as LedRig['barM']; }),
       sel('Fixação', [['clamp', 'Clamp de truss'], ['adapter', 'Adaptador do fabricante'], ['eyebolt', 'Olhal + manilha + estropo']], () => cur.attach, (v) => { rig().attach = v as LedRig['attach']; })));
     box.append(h('div', { class: 'inline' },
       sel('Pendurada em', [['', 'Pontos livres (um motor cada)'], ...trusses.map((t) => [t.id, t.name] as [string, string])], () => cur.truss, (v) => { rig().truss = v; }),
@@ -787,17 +794,23 @@ function rigSection(box: HTMLElement, w: LedWallItem): void {
       panel?.maxHang ? field('Máx. suspensos', h('input', { type: 'text', value: `${panel.maxHang} (base de dados)`, disabled: true }))
         : num('Máx. suspensos (manual)', () => cur.maxHang, (v) => { rig().maxHang = Math.max(0, Math.round(v)); }, 1, '0 = desconhecido')));
   } else if (cur.mode === 'stack') {
-    if (isSpider(panel))
-      box.append(sel('Sistema', [['auto', `${panel!.brand} Spider (do fabricante)`], ['generic', 'Genérico (base plates + escoras)']], () => cur.system, (v) => { rig().system = v as LedRig['system']; }));
-    if (usesSpider(cur, panel))
+    if (usesOx(cur, panel)) {
+      box.append(h('p', { class: 'note' }, `Prolights: ground bars OXHGB por baixo da 1.ª linha (a ${Math.round(OX_BASE_H * 1000)} mm do chão); em cada apoio, OXCJB de 1 m no chão, quadros OXBS21/41 e um ligador OXBSC por linha — medidas dos desenhos do fabricante.`));
+      box.append(sel('Apoios traseiros a cada', [[1, '1 m'], [1.5, '1,5 m (plataforma OXGBMP)'], [2, '2 m'], [2.5, '2,5 m'], [3, '3 m']], () => cur.supportM, (v) => { rig().supportM = v; }));
+    } else if (usesSpider(cur, panel))
       box.append(h('p', { class: 'note' }, `Spider: base de chão (1.ª linha a ${Math.round(SPIDER.baseH * 100)} cm do chão), um pé traseiro de ${Math.round(SPIDER.legLen * 1000)} mm e uma torre em escada Ø50 por coluna, um braço por linha e travamento entre torres — medidas dos desenhos CAD da Traulux.`));
     else box.append(h('div', { class: 'inline' },
       sel('Base plate', [[1, '1 m'], [0.5, '0,5 m']], () => cur.baseM, (v) => { rig().baseM = v as LedRig['baseM']; }),
       num('Stack para trás (m)', () => cur.stackM, (v) => { rig().stackM = Math.max(0.3, v); }, 0.25)));
+    const discs = usesDiscs(cur, panel);
     box.append(h('div', { class: 'inline' },
-      num(usesSpider(cur, panel) ? 'Lastro por pé (kg)' : 'Lastro por stack (kg)', () => cur.ballastKg, (v) => { rig().ballastKg = Math.max(0, v); }, 10),
-      num('Carga horizontal (kg/m²)', () => cur.hLoadKgM2, (v) => { rig().hLoadKgM2 = Math.max(0, v); }, 1, 'Interior ~10; exterior: valor de vento do engenheiro')));
-    box.append(num('Máx. empilhados (manual)', () => cur.maxStack, (v) => { rig().maxStack = Math.max(0, Math.round(v)); }, 1, '0 = desconhecido'));
+      sel('Lastro', [['auto', 'Automático'], ['discs', 'Discos de 10 kg'], ['kg', 'Valor em kg']], () => cur.ballastMode, (v) => { rig().ballastMode = v as LedRig['ballastMode']; }),
+      discs ? num(`Discos por pé (0 = regra: ${discRule(H)})`, () => cur.discs, (v) => { rig().discs = Math.max(0, Math.round(v)); }, 1, `Ferro ${DISC.kg} kg Ø${Math.round(DISC.d * 1000)}; regra da casa: 1 m de parede = 2 discos, 2 m = 3, 3 m = 4…`)
+        : num(usesSpider(cur, panel) || usesOx(cur, panel) ? 'Lastro por pé (kg)' : 'Lastro por stack (kg)', () => cur.ballastKg, (v) => { rig().ballastKg = Math.max(0, v); }, 10)));
+    box.append(h('div', { class: 'inline' },
+      num('Carga horizontal (kg/m²)', () => cur.hLoadKgM2, (v) => { rig().hLoadKgM2 = Math.max(0, v); }, 1, 'Interior ~10; exterior: valor de vento do engenheiro'),
+      panel?.maxStack ? field('Máx. empilhados', h('input', { type: 'text', value: `${panel.maxStack} (base de dados)`, disabled: true }))
+        : num('Máx. empilhados (manual)', () => cur.maxStack, (v) => { rig().maxStack = Math.max(0, Math.round(v)); }, 1, '0 = desconhecido')));
   }
   const r = analysis.rigs.find((x) => x.id === w.id);
   if (!r || cur.mode === 'none') return;
@@ -805,24 +818,33 @@ function rigSection(box: HTMLElement, w: LedWallItem): void {
   const rows: [string, string][] = [['Peso do LED', `${big(r.ledKg)} kg (${n(r.columnKg, 1)} kg por coluna)`], ['Ferragens', `${n(r.hardwareKg, 1)} kg`]];
   if (r.mode === 'flown') rows.push(['Pontos de suspensão', `${r.points} × ${n(r.pointKg, 1)} kg (WLL ${r.pointWLL} kg)`],
     ['Motores', `${r.motors} × ~${n(r.motorKg, 0)} kg com × 1,2${r.trussName ? ` · na ${r.trussName}` : ''}`]);
+  else if (r.system === 'ox') rows.push(['Barras · apoios', `${r.bases} OXHGB · ${r.stacks} apoios OXCJB (a ${n(r.spanM, 2)} m) · quadros ${r.frames.map((f) => `OXBS${f}`).join(' + ')} (topo a ${n(r.towerTop, 2)} m)`],
+    ['Lastro', `${big(r.ballastKg)} kg${r.discs ? ` (${r.discs} discos de 10 kg + suporte por apoio)` : ''} · mínimo ${r.ballastNeedKg} kg por apoio`],
+    ['Derrube (× 1,5)', `${n(r.overturnKgm, 0)} kg·m contra ${n(r.restoreKgm, 0)} kg·m`],
+    ['Carga por pé · no chão', `${n(r.footKg, 0)} kg · ${n(r.floorKgM2, 0)} kg/m²`]);
   else if (r.system === 'spider') rows.push(['Pés · torres', `${r.stacks} pés de ${n(SPIDER.legLen, 2)} m · ${r.modules} módulo(s) de torre por coluna (topo a ${n(r.towerTop, 2)} m)`],
-    ['Lastro', `${big(r.ballastKg)} kg (mínimo ${r.ballastNeedKg} kg por pé)`],
+    ['Lastro', `${big(r.ballastKg)} kg${r.discs ? ` (${r.discs} discos de 10 kg + suporte por pé)` : ''} · mínimo ${r.ballastNeedKg} kg por pé`],
     ['Derrube (× 1,5)', `${n(r.overturnKgm, 0)} kg·m contra ${n(r.restoreKgm, 0)} kg·m`],
     ['Carga por apoio · no chão', `${n(r.footKg, 0)} kg · ${n(r.floorKgM2, 0)} kg/m²`]);
   else rows.push(['Base plates · stacks', `${r.bases} · ${r.stacks} (troço ${n(r.spanM, 2)} m)`],
-    ['Lastro', `${big(r.ballastKg)} kg (mínimo ${r.ballastNeedKg} kg por stack)`],
+    ['Lastro', `${big(r.ballastKg)} kg${r.discs ? ` (${r.discs} discos de 10 kg + suporte por stack)` : ''} · mínimo ${r.ballastNeedKg} kg por stack`],
     ['Derrube (× 1,5)', `${n(r.overturnKgm, 0)} kg·m contra ${n(r.restoreKgm, 0)} kg·m`],
     ['Carga por pé · no chão', `${n(r.footKg, 0)} kg · ${n(r.floorKgM2, 0)} kg/m²`]);
   box.append(kv(rows));
   for (const p of r.problems) box.append(h('p', { class: 'warning' }, p));
   for (const x of r.warnings) box.append(h('p', { class: 'note' }, x));
-  if (r.system === 'spider' && panel) {
-    const H = Math.round(w.rows) * (panel.panel.h / 1000), y = SPIDER.baseH + H / 2;
+  if ((r.system === 'spider' || r.system === 'ox') && panel) {
+    const baseH = r.system === 'ox' ? OX_BASE_H : SPIDER.baseH, y = baseH + H / 2;
     if (Math.abs(w.pos[1] - y) > 0.005)
-      box.append(h('div', { class: 'actions' }, h('button', { title: 'Põe a 1.ª linha em cima da base de chão do Spider', onclick: () => { commit(); w.pos[1] = y; update(true); } }, `Pousar na base Spider (${Math.round(SPIDER.baseH * 100)} cm)`)));
+      box.append(h('div', { class: 'actions' }, h('button', { title: 'Põe a 1.ª linha em cima da base / ground bar do fabricante', onclick: () => { commit(); w.pos[1] = y; update(true); } }, `Pousar na base (${Math.round(baseH * 1000)} mm)`)));
   }
-  if (r.mode === 'stack' && r.ballastNeedKg > cur.ballastKg)
-    box.append(h('div', { class: 'actions' }, h('button', { onclick: () => { commit(); rig().ballastKg = Math.ceil(r.ballastNeedKg / 10) * 10; update(true); } }, `Pôr ${Math.ceil(r.ballastNeedKg / 10) * 10} kg por stack`)));
+  const perFoot = r.stacks ? r.ballastKg / r.stacks : 0;
+  if (r.mode === 'stack' && r.ballastNeedKg > perFoot + 1e-6) {
+    const nd = Math.ceil(Math.max(0, r.ballastNeedKg - 3) / DISC.kg);
+    box.append(h('div', { class: 'actions' }, r.discs
+      ? h('button', { onclick: () => { commit(); rig().discs = nd; update(true); } }, `Pôr ${nd} discos por pé`)
+      : h('button', { onclick: () => { commit(); rig().ballastKg = Math.ceil(r.ballastNeedKg / 10) * 10; update(true); } }, `Pôr ${Math.ceil(r.ballastNeedKg / 10) * 10} kg por stack`)));
+  }
   box.append(h('p', { class: 'note' }, RIG_NOTE));
 }
 

@@ -79,10 +79,10 @@ test('Spider: material, pesos, derrube e aviso de altura', () => {
   assert.ok(!r.warnings.some((x) => /acima do chão/.test(x)), 'pousada na base');
   assert.ok(r.warnings.some((x) => /Spider/.test(x)));
   // Com 15 kg/m² e sem lastro não passa (para a frente); com o lastro mínimo sugerido, o derrube para a frente passa.
-  const big = analyzeRig(wall({ cols: 4, rig: { mode: 'stack', hLoadKgM2: 15, maxStack: 10 } }), panel, emptyProject());
+  const big = analyzeRig(wall({ cols: 4, rig: { mode: 'stack', ballastMode: 'kg', hLoadKgM2: 15, maxStack: 10 } }), panel, emptyProject());
   assert.equal(big.verdict, 'unsafe');
   assert.ok(big.ballastNeedKg > 0);
-  const ok = analyzeRig(wall({ cols: 4, rig: { mode: 'stack', hLoadKgM2: 15, maxStack: 10, ballastKg: big.ballastNeedKg } }), panel, emptyProject());
+  const ok = analyzeRig(wall({ cols: 4, rig: { mode: 'stack', ballastMode: 'kg', hLoadKgM2: 15, maxStack: 10, ballastKg: big.ballastNeedKg } }), panel, emptyProject());
   assert.ok(ok.restoreKgm >= ok.overturnKgm, `${ok.restoreKgm} >= ${ok.overturnKgm}`);
   // Parede no chão em vez de em cima da base: avisa.
   const low = analyzeRig(wall({ pos: [0, 1, 0] }), panel, emptyProject());
@@ -90,7 +90,7 @@ test('Spider: material, pesos, derrube e aviso de altura', () => {
   // Sistema genérico à escolha.
   assert.equal(analyzeRig(wall({ rig: { mode: 'stack', system: 'generic' } }), panel, emptyProject()).system, 'generic');
   // Painéis de outras marcas continuam no genérico.
-  assert.equal(analyzeRig(wall({ panel: 'prolights-omegapix-26be' }), cat.led('prolights-omegapix-26be'), emptyProject()).system, 'generic');
+  assert.equal(analyzeRig(wall({ panel: 'unilumin-upad4-26' }), cat.led('unilumin-upad4-26'), emptyProject()).system, 'generic');
 });
 
 test('Spider: a folha de estrutura entra no PDF', async () => {

@@ -3,6 +3,7 @@ import type { Catalog } from '../core/db';
 import type { LedWallItem, Project } from '../core/model';
 import { RIG_NOTE, RigResult, VERDICT_LABEL, rigOf } from '../core/rigging';
 import { SPIDER } from '../core/traulux';
+import { OX, OX_BASE_H } from '../core/prolightsox';
 import { BLACK, FRAME, GREY, LIGHT, Sheet, TB, hex, num } from './sheet';
 import { rgb } from 'pdf-lib';
 
@@ -14,17 +15,18 @@ export function drawRigSheet(s: Sheet, project: Project, cat: Catalog, r: RigRes
   const rig = rigOf(w);
   const cols = Math.round(w.cols), rows = Math.round(w.rows);
   const pw = panel.panel.w / 1000, W = cols * pw, H = rows * (panel.panel.h / 1000);
-  const flown = r.mode === 'flown', spider = r.system === 'spider';
+  const flown = r.mode === 'flown', spider = r.system === 'spider', ox = r.system === 'ox';
 
   // Desenhos à esquerda (frente) e ao meio (lado), na mesma escala.
   const ay = TB.y + TB.h + 14, ah = FRAME.y1 - ay - 16;
-  const extraUp = flown ? 1.8 : spider ? Math.max(0.3, r.towerTop - H) : 0.3, extraBack = flown ? 0.6 : spider ? SPIDER.legLen + 0.4 : rig.baseM + rig.stackM + 0.4;
+  const extraUp = flown ? 1.8 : spider || ox ? Math.max(0.3, r.towerTop - H) : 0.3;
+  const extraBack = flown ? 0.6 : spider ? SPIDER.legLen + 0.4 : ox ? OX.cjbLen + 0.4 : rig.baseM + rig.stackM + 0.4;
   const k = Math.min(200 / (W + 1), ah / (H + extraUp + 0.5), 110 / (extraBack + 0.6));
   const gy = ay + (flown ? 8 : 22); // chão / base
   const fx = FRAME.x0 + 10, fw = W * k;
   s.text('VISTA DE FRENTE', fx, FRAME.y1 - 8, 7.5, { bold: true });
   // Painéis.
-  const wy = flown ? gy + 0.4 * k : spider ? gy + SPIDER.baseH * k : gy;
+  const wy = flown ? gy + 0.4 * k : spider ? gy + SPIDER.baseH * k : ox ? gy + OX_BASE_H * k : gy;
   for (let c = 0; c < cols; c++) for (let j = 0; j < rows; j++) s.rect(fx + c * pw * k, wy + j * (H / rows) * k, pw * k, (H / rows) * k, 0.1, LIGHT);
   s.rect(fx, wy, fw, H * k, 0.35);
   s.text(`${num(W, 2)} m · ${cols} painéis`, fx + fw / 2, flown ? wy - 5 : gy - 17, 6.5, { anchor: 'c' });
@@ -40,6 +42,15 @@ export function drawRigSheet(s: Sheet, project: Project, cat: Catalog, r: RigRes
     }
     s.text(`${bars} pontos · ${num(r.pointKg, 1)} kg cada`, fx + fw / 2, top + 1.3 * k + 6, 6.5, { anchor: 'c', color: GREY });
     if (r.trussName) { s.line(fx - 3, top + 1.3 * k, fx + fw + 3, top + 1.3 * k, 1.2, GREY); s.text(r.trussName, fx + fw + 4, top + 1.3 * k - 1, 6.5); }
+  } else if (ox) {
+    s.line(fx - 4, gy, fx + fw + 4, gy, 0.3, GREY);
+    s.rect(fx, gy + OX.footH * k, fw, OX.barH * k, 0.2, hex('#24272c'));
+    r.supports.forEach((j, i) => {
+      const x = fx + j * pw * k;
+      s.line(x, gy - 1, x, gy - 4, 0.6, hex('#8a7a2a'));
+      s.text(`A${i + 1}`, x, gy - 6.5, 5.5, { anchor: 'c', bold: true });
+    });
+    s.text(`Prolights: ${r.bases} ground bars OXHGB · ${r.stacks} apoios OXCJB + ${r.frames.map((f) => `OXBS${f}`).join(' + ')} (a ${num(r.spanM, 2)} m)`, fx + fw / 2, gy - 11.5, 6.5, { anchor: 'c', color: GREY });
   } else if (spider) {
     s.line(fx - 4, gy, fx + fw + 4, gy, 0.3, GREY);
     s.rect(fx, gy, fw, SPIDER.baseH * k, 0.2, hex('#3a3f47'));
@@ -67,6 +78,35 @@ export function drawRigSheet(s: Sheet, project: Project, cat: Catalog, r: RigRes
     s.rect(sx - 1, wy + H * k, sd + 2, 1.6, 0.2, hex('#9aa1ab'));
     s.line(sx + sd / 2, wy + H * k + 1.6, sx + sd / 2, wy + H * k + 1.3 * k, 0.3);
     if (!r.trussName) s.rect(sx + sd / 2 - 1.5, wy + H * k + 1.3 * k, 3, 4, 0.2, hex('#2b2f36'));
+  } else if (ox) {
+    const M = (m: number) => m * k, bk = hex('#3a3f47'), st = hex('#6b7280');
+    const zc = sx + sd / 2, zF = zc + M(OX.barW / 2);
+    s.line(sx - 6, gy, zF + M(OX.cjbLen) + 8, gy, 0.3, GREY);
+    s.rect(zc - M(OX.barW / 2), gy + M(OX.footH), M(OX.barW), M(OX.barH), 0.2, bk);
+    s.rect(zF, gy + M(OX.cjbTop - OX.cjbH), M(OX.cjbLen), M(OX.cjbH), 0.2, bk);
+    for (const f of OX.cjbFeet) s.rect(zF + M(f) - 1.2, gy, 2.4, M(OX.cjbTop - OX.cjbH), 0.2, st);
+    let y = gy + M(OX.cjbTop);
+    const a = zF + M(OX.plate0), b = a + M(OX.bsDepth);
+    for (const f of r.frames) {
+      const fh = M(f === 41 ? OX.bs41 : OX.bs21);
+      s.rect(a, y, Math.max(0.4, M(OX.bsTube)), fh, 0.2, bk);
+      s.rect(b - M(OX.bsTube), y, Math.max(0.4, M(OX.bsTube)), fh, 0.2, bk);
+      for (const ry of [0.02, ...(f === 41 ? OX.rungs41 : OX.rungs21)]) s.line(a, y + M(ry), b, y + M(ry), 0.4, bk);
+      s.text(`OXBS${f}`, b + 1.5, y + fh / 2, 5.5, { color: GREY });
+      y += fh;
+    }
+    for (let j = 0; j < rows; j++) { const yy = wy + M((j + 0.5) * (panel.panel.h / 1000)); s.line(sx + sd, yy, a, yy, 0.6, st); }
+    if (r.discs) {
+      const dx = zF + M(OX.ballastAt), dy = gy + M(OX.cjbTop);
+      s.rect(dx - M(0.15), dy, M(0.3), Math.max(1, M(r.discs * 0.025)), 0.2, hex('#4d5158'));
+      s.text(`${r.discs} × 10 kg`, dx, dy + M(r.discs * 0.025) + 2.5, 6, { anchor: 'c' });
+    }
+    const dyy = gy - 4;
+    s.line(zF, dyy, zF + M(OX.cjbLen), dyy, 0.15, GREY);
+    s.text('OXCJB 1000', zF + M(OX.cjbLen) / 2, dyy - 3, 5.5, { anchor: 'c', color: GREY });
+    s.text(`${Math.round(OX_BASE_H * 1000)}`, sx - 1, gy + M(OX_BASE_H) / 2 - 1, 5.5, { anchor: 'r', color: GREY });
+    s.line(sx - 14, wy + (H * k) / 2, sx - 2, wy + (H * k) / 2, 0.5, RED);
+    s.text(`${rig.hLoadKgM2} kg/m² × 1,5`, sx - 15, wy + (H * k) / 2 + 2, 6, { anchor: 'r', color: RED });
   } else if (spider) {
     const bx = sx + sd, M = (m: number) => m * k, al = hex('#9aa1ab'), st = hex('#6b7280');
     s.line(sx - 6, gy, bx + M(SPIDER.legLen) + 8, gy, 0.3, GREY);
@@ -90,7 +130,9 @@ export function drawRigSheet(s: Sheet, project: Project, cat: Catalog, r: RigRes
     s.text('850', bx + M(SPIDER.legLen) / 2, dy - 3, 5.5, { anchor: 'c', color: GREY });
     s.text(`140 / 240 · torre ${num(r.towerTop, 2)} m`, bx + M(SPIDER.rear) + 2, t1 - 2, 5.5, { color: GREY });
     s.text(`${Math.round(SPIDER.baseH * 1000)}`, sx - 1, gy + M(SPIDER.baseH) / 2 - 1, 5.5, { anchor: 'r', color: GREY });
-    if (rig.ballastKg > 0) { s.rect(bx + M(SPIDER.footAt) - 4, gy + M(SPIDER.legY + SPIDER.tube / 2), 6, 3, 0.2, hex('#c9b458')); s.text(`${rig.ballastKg} kg`, bx + M(SPIDER.footAt) - 1, gy + M(SPIDER.legY) + 6.5, 6, { anchor: 'c' }); }
+    const perFoot = r.stacks ? r.ballastKg / r.stacks : 0;
+    if (r.discs) { const dy = gy + M(SPIDER.legY + SPIDER.tube / 2); s.rect(bx + M(SPIDER.footAt - 0.15), dy, M(0.3), Math.max(1, M(r.discs * 0.025)), 0.2, hex('#4d5158')); s.text(`${r.discs} × 10 kg`, bx + M(SPIDER.footAt), dy + M(r.discs * 0.025) + 2.5, 6, { anchor: 'c' }); }
+    else if (perFoot > 0) { s.rect(bx + M(SPIDER.footAt) - 4, gy + M(SPIDER.legY + SPIDER.tube / 2), 6, 3, 0.2, hex('#c9b458')); s.text(`${num(perFoot, 0)} kg`, bx + M(SPIDER.footAt) - 1, gy + M(SPIDER.legY) + 6.5, 6, { anchor: 'c' }); }
     s.line(sx - 14, wy + (H * k) / 2, sx - 2, wy + (H * k) / 2, 0.5, RED);
     s.text(`${rig.hLoadKgM2} kg/m² × 1,5`, sx - 15, wy + (H * k) / 2 + 2, 6, { anchor: 'r', color: RED });
   } else {
@@ -114,7 +156,7 @@ export function drawRigSheet(s: Sheet, project: Project, cat: Catalog, r: RigRes
   s.text(VERDICT_LABEL[r.verdict].toUpperCase(), tx + tw / 2, y - 7, 9, { anchor: 'c', bold: true, color: col });
   y -= 15;
   const rowsT: [string, string][] = [
-    ['Montagem', flown ? `Suspensa${r.trussName ? ` na ${r.trussName}` : ' (pontos livres)'}` : spider ? 'No chão — Traulux Spider' : 'No chão (ground stack)'],
+    ['Montagem', flown ? `Suspensa${r.trussName ? ` na ${r.trussName}` : ' (pontos livres)'}` : spider ? 'No chão — Traulux Spider' : ox ? 'No chão — Prolights OXHGB / OXCJB / OXBS' : 'No chão (ground stack)'],
     ['Painel', `${panel.brand} ${panel.model} · ${num(panel.kg, 1)} kg`],
     ['Peso do LED', `${num(r.ledKg, 0)} kg (${num(r.columnKg, 1)} kg/coluna)`],
     ['Ferragens', `${num(r.hardwareKg, 1)} kg`],
@@ -123,11 +165,11 @@ export function drawRigSheet(s: Sheet, project: Project, cat: Catalog, r: RigRes
       ['Motores', `${r.motors} × ${rig.motorWLL} kg · ~${num(r.motorKg, 0)} kg cada (× 1,2)`],
       ['Máx. suspensos', panel.maxHang ? `${panel.maxHang} painéis` : rig.maxHang ? `${rig.maxHang} (manual)` : 'desconhecido'],
     ] as [string, string][] : [
-      ['Lastro', `${num(r.ballastKg, 0)} kg (mín. ${r.ballastNeedKg} kg/${spider ? 'pé' : 'stack'})`],
+      ['Lastro', `${num(r.ballastKg, 0)} kg${r.discs ? ` (${r.discs} discos/pé)` : ''} · mín. ${r.ballastNeedKg} kg/${spider || ox ? 'pé' : 'stack'}`],
       ['Derrube × 1,5', `${num(r.overturnKgm, 0)} kg·m`],
       ['Estabilizador', `${num(r.restoreKgm, 0)} kg·m`],
       ['Carga por pé', `${num(r.footKg, 0)} kg · ${num(r.floorKgM2, 0)} kg/m²`],
-      ['Máx. empilhados', rig.maxStack ? `${rig.maxStack} (manual)` : 'desconhecido'],
+      ['Máx. empilhados', rig.maxStack ? `${rig.maxStack} (manual)` : panel.maxStack ? `${panel.maxStack} painéis` : 'desconhecido'],
     ] as [string, string][]),
   ];
   for (const [a, b] of rowsT) {
@@ -152,7 +194,8 @@ export function drawRigSheet(s: Sheet, project: Project, cat: Catalog, r: RigRes
   s.rect(lx, ly, lw, TB.h, 0.35);
   s.text(`ESTRUTURA — ${w.name}`, lx + 4, ly + TB.h - 6, 8.5, { bold: true });
   wrap(s, RIG_NOTE, 6.5, lw - 8).forEach((l, i) => s.text(l, lx + 4, ly + TB.h - 13 - i * 4.6, 6.5, { color: BLACK }));
-  s.text(spider ? 'Spider: medidas dos desenhos CAD da Traulux; pesos das ferragens estimados. Derrube com a carga horizontal × 1,5.'
+  s.text(ox ? 'Prolights OXHGB / OXCJB / OXBS: medidas dos desenhos do fabricante; pesos estimados. Lastro: discos de 10 kg no suporte da casa.'
+    : spider ? 'Spider: medidas dos desenhos CAD da Traulux; pesos das ferragens estimados. Derrube com a carga horizontal × 1,5.'
     : 'Fator dinâmico 1,2 nos pontos e motores; derrube com a carga horizontal × 1,5; troço máximo sem stack 2 m; lastro >= peso do LED.', lx + 4, ly + 6, 6, { color: GREY });
 }
 

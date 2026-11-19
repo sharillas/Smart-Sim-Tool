@@ -51,9 +51,55 @@
   "trauluxVrPage": {
    "t": "Traulux — T-RENT-2.6-ML-VR",
    "u": "https://traulux.net/cabinets-vr-para-trent--t-rent-2__6-ml-vr"
+  },
+  "plOxAccessories": {
+   "t": "Prolights — OXHGB01/02, OXCJB, OXBS21/41, OXBSC (desenhos técnicos)",
+   "u": "https://prolights.it/en/product/OXHGB01"
+  },
+  "uniUpad3": {
+   "t": "Unilumin — Upad III 2.6 (ficha técnica e desenho)",
+   "u": "https://www.unilumin.com/"
   }
  },
  "led": [
+  {
+   "id": "unilumin-upad3-26",
+   "brand": "Unilumin",
+   "model": "Upad III 2.6",
+   "series": "Upad III",
+   "env": "indoor",
+   "pitch": 2.6,
+   "panel": {
+    "w": 500,
+    "h": 500,
+    "d": 90.6
+   },
+   "res": [
+    192,
+    192
+   ],
+   "kg": 9,
+   "nits": 1000,
+   "power": {
+    "max": 120,
+    "avg": 40
+   },
+   "refresh": 2880,
+   "ip": "IP30",
+   "curve": {
+    "min": -3,
+    "max": 10
+   },
+   "maxHang": 20,
+   "maxStack": 20,
+   "stack": "prolights-ox",
+   "verified": "fabricante",
+   "note": "Fichas Unilumin: 500×500×90,6 mm (86 mm na ficha de 2016), 9 kg, 1000 cd/m² (1200 na ficha de 2016), 120 / 40 W, 2880 Hz, curva −3° (convexo) a +10° (côncavo), máx. 20 suspensos e 20 empilhados. Mesmo chassis do OmegaPix: usa as ferragens Prolights OXHGB / OXCJB / OXBS. CAD: 4× M10 a 430 × 440 mm.",
+   "src": [
+    "uniUpad3",
+    "plOxAccessories"
+   ]
+  },
   {
    "id": "unilumin-upad4-26",
    "brand": "Unilumin",
@@ -187,10 +233,19 @@
    },
    "maxHang": 20,
    "verified": "fabricante",
-   "note": "Curvatura por placas: côncavo 2°/5°/10°, convexo 2°/5°.",
+   "note": "Curvatura por placas: côncavo 2°/5°/10°, convexo 2°/5°. Estrutura Prolights: barra OXHGB01/02 (fly bar e ground bar), apoio traseiro OXCJB, quadros OXBS21/41 e ligadores OXBSC — medidas dos desenhos do fabricante. CAD: 4× M10 a 430 × 440 mm.",
    "src": [
-    "mlOmega26be"
-   ]
+    "mlOmega26be",
+    "plOxAccessories"
+   ],
+   "curveSteps": [
+    0,
+    2,
+    5,
+    10
+   ],
+   "maxStack": 20,
+   "stack": "prolights-ox"
   },
   {
    "id": "prolights-omegapix-39t",
@@ -222,10 +277,19 @@
    },
    "maxHang": 20,
    "verified": "fabricante",
-   "note": "Curvatura por placas: côncavo 2°/5°/10°, convexo 2°/5°.",
+   "note": "Curvatura por placas: côncavo 2°/5°/10°, convexo 2°/5°. Estrutura Prolights: barra OXHGB01/02 (fly bar e ground bar), apoio traseiro OXCJB, quadros OXBS21/41 e ligadores OXBSC — medidas dos desenhos do fabricante. CAD: 4× M10 a 430 × 440 mm.",
    "src": [
-    "mlOmega39t"
-   ]
+    "mlOmega39t",
+    "plOxAccessories"
+   ],
+   "curveSteps": [
+    0,
+    2,
+    5,
+    10
+   ],
+   "maxStack": 20,
+   "stack": "prolights-ox"
   },
   {
    "id": "traulux-trent-39-o",

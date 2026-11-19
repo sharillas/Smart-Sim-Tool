@@ -17,6 +17,8 @@ const PANEL = 'prolights-omegapix-26be';
 const wall = (over: Partial<LedWallItem> = {}): LedWallItem => ({
   id: 'L', type: 'ledwall', name: 'LED', panel: PANEL, cols: 8, rows: 6, curveDeg: 0, brightnessPct: 100,
   pos: [0, 1.5, 0], rot: [0, 0, 0], wiring: defaultWiring(), ...over,
+  // Estes testes são do sistema genérico (o OmegaPix tem as ferragens Prolights, testadas em prolights.test.ts).
+  rig: { system: 'generic', ...over.rig },
 });
 
 test('Suspensa: pontos por fly bar, peso por ponto, máximo de suspensos e WLL', () => {
@@ -74,9 +76,11 @@ test('No chão: stacks a cada 2 m, derrube × 1,5 e lastro ≥ peso do LED', () 
   // Vento forte: a mesma parede deixa de passar.
   const w2 = wall({ rig: { ...base, ballastKg: r0.ballastNeedKg, hLoadKgM2: 200 } });
   assert.equal(analyzeRig(w2, p, { ...emptyProject(), items: [w2] }).verdict, 'unsafe');
-  // Sem máximo de empilhamento: fica por confirmar.
+  // Sem máximo manual, vale o da base de dados (o OmegaPix empilha até 20); um painel sem máximo fica por confirmar.
   const w3 = wall({ rig: { ...base, ballastKg: r0.ballastNeedKg, maxStack: 0 } });
-  assert.equal(analyzeRig(w3, p, { ...emptyProject(), items: [w3] }).verdict, 'unknown');
+  assert.equal(analyzeRig(w3, p, { ...emptyProject(), items: [w3] }).verdict, 'ok');
+  const w4 = wall({ panel: 'unilumin-upad4-26', rig: { ...base, ballastKg: 500, maxStack: 0 } });
+  assert.equal(analyzeRig(w4, cat.led('unilumin-upad4-26'), { ...emptyProject(), items: [w4] }).verdict, 'unknown');
 });
 
 test('PDF: folha de estrutura por parede com estrutura', async () => {

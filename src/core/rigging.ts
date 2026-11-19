@@ -5,12 +5,13 @@ import type { DbLed } from './db';
 import type { LedWallItem, Project, TrussItem } from './model';
 import { projectorsOnTruss, trussType } from './truss';
 import { SPIDER, SPIDER_HW, SPIDER_NOTE, isSpider, spiderLayout } from './traulux';
+import { OX, OX_BASE_H, OX_HW, OX_NOTE, isOx, oxLayout } from './prolightsox';
 
 export const RIG_NOTE = 'Verificação indicativa, com ferragens genéricas: confirma com o manual do fabricante do painel, um rigger certificado / engenheiro e as regras do local antes de montar.';
 
 export type RigMode = 'none' | 'flown' | 'stack';
 export type Attach = 'eyebolt' | 'clamp' | 'adapter';
-/** Sistema de ground stack: 'auto' = o do fabricante quando a app o tem (ex.: Traulux Spider), senão o genérico. */
+/** Sistema de estrutura: 'auto' = o do fabricante quando a app o tem (Traulux Spider, Prolights OX), senão o genérico. */
 export type StackSystem = 'auto' | 'generic';
 
 export interface LedRig {
@@ -30,8 +31,17 @@ export interface LedRig {
   /** No chão: base plate (m de fundo) e comprimento do stack para trás (m). */
   baseM: 0.5 | 1;
   stackM: number;
-  /** Lastro por stack (kg). */
+  /** Lastro por stack (kg), no modo 'kg'. */
   ballastKg: number;
+  /**
+   * Lastro: 'discs' = discos de 10 kg no suporte de pesos (feito na casa) em cima de cada pé traseiro; 'kg' = valor livre;
+   * 'auto' = discos nos sistemas do fabricante, kg no genérico.
+   */
+  ballastMode: 'auto' | 'discs' | 'kg';
+  /** Discos de 10 kg por pé (0 = regra da casa: 1 m de parede = 2 discos, 2 m = 3, 3 m = 4…). */
+  discs: number;
+  /** Prolights OX: distância máxima entre apoios traseiros (m). */
+  supportM: number;
   /** Carga horizontal de cálculo (kg/m² de parede): interior ~10, exterior com vento muito mais. */
   hLoadKgM2: number;
   /** Máximos do fabricante quando a base de dados não os tem (0 = desconhecido). */
@@ -41,11 +51,32 @@ export interface LedRig {
 
 export const defaultRig = (): LedRig => ({
   mode: 'none', barM: 1, attach: 'eyebolt', truss: '', motors: 0, motorWLL: 1000,
-  system: 'auto', baseM: 1, stackM: 1.5, ballastKg: 0, hLoadKgM2: 10, maxHang: 0, maxStack: 0,
+  system: 'auto', baseM: 1, stackM: 1.5, ballastKg: 0, ballastMode: 'auto', discs: 0, supportM: 1.5, hLoadKgM2: 10, maxHang: 0, maxStack: 0,
 });
 export const rigOf = (w: LedWallItem): LedRig => ({ ...defaultRig(), ...w.rig });
 /** O ground stack desta parede usa o sistema Spider da Traulux? */
 export const usesSpider = (rig: LedRig, panel: DbLed | undefined): boolean => rig.mode === 'stack' && rig.system !== 'generic' && isSpider(panel);
+/** Esta parede usa as ferragens Prolights OX (OXHGB / OXCJB / OXBS) — no chão e suspensa? */
+export const usesOx = (rig: LedRig, panel: DbLed | undefined): boolean => rig.mode !== 'none' && rig.system !== 'generic' && isOx(panel);
+/** Usa um sistema do fabricante modelado na app? */
+export const manufacturerSystem = (rig: LedRig, panel: DbLed | undefined): boolean => usesSpider(rig, panel) || usesOx(rig, panel);
+
+/** Suporte de pesos (invenção da casa): pino em cima do pé traseiro onde se enfiam discos de ferro de 10 kg (Ø300 × 25 mm). */
+export const DISC = { kg: 10, d: 0.3, t: 0.025 } as const;
+export const HOLDER = { name: 'Suporte de pesos (feito na casa) para discos de 10 kg', kg: 3 } as const;
+/** Regra da casa: 1 m de parede = 2 discos, 2 m = 3, 3 m = 4… (por pé traseiro). */
+export const discRule = (heightM: number): number => Math.max(1, Math.ceil(heightM - 1e-6)) + 1;
+/** O lastro desta parede é em discos? */
+export const usesDiscs = (rig: LedRig, panel: DbLed | undefined): boolean =>
+  rig.ballastMode === 'discs' || (rig.ballastMode === 'auto' && manufacturerSystem(rig, panel));
+/** Discos por pé (0 quando o lastro é em kg). */
+export const discsPerFoot = (rig: LedRig, panel: DbLed | undefined, heightM: number): number =>
+  usesDiscs(rig, panel) ? (rig.discs > 0 ? Math.round(rig.discs) : discRule(heightM)) : 0;
+/** Lastro por pé (kg): discos + suporte, ou o valor em kg. */
+export const ballastPerFoot = (rig: LedRig, panel: DbLed | undefined, heightM: number): number => {
+  const n = discsPerFoot(rig, panel, heightM);
+  return usesDiscs(rig, panel) ? n * DISC.kg + HOLDER.kg : rig.ballastKg;
+};
 
 /** Ferragens genéricas (peso em kg, WLL em kg). */
 export const HW = {
@@ -84,12 +115,17 @@ export interface RigResult {
   /** Carga por motor com fator dinâmico (kg), assumindo distribuição uniforme. */
   motorKg: number;
   trussName: string | null;
-  /** No chão: 'spider' = sistema Traulux (um pé e uma torre por coluna). */
-  system: 'generic' | 'spider' | null;
+  /** No chão: 'spider' = sistema Traulux (um pé e uma torre por coluna); 'ox' = Prolights OXHGB + OXCJB + OXBS. */
+  system: 'generic' | 'spider' | 'ox' | null;
   stacks: number;
   /** Spider: módulos de torre por coluna e topo da torre (m acima do chão). */
   modules: number;
   towerTop: number;
+  /** Discos de 10 kg por pé (0 = lastro em kg). */
+  discs: number;
+  /** Prolights OX: posições dos apoios traseiros (índice de junta) e quadros por apoio. */
+  supports: number[];
+  frames: (21 | 41)[];
   bases: number;
   spanM: number;
   ballastKg: number;
@@ -109,6 +145,13 @@ export interface RigResult {
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
 
+function ballastBom(add: (q: number, n: string) => void, feet: number, discs: number, perFoot: number, where: string): void {
+  if (discs > 0) {
+    add(feet, `${HOLDER.name} (${where})`);
+    add(feet * discs, `Disco de ferro 10 kg Ø300 (${discs} por pé)`);
+  } else if (perFoot > 0) add(feet, `Lastro ${perFoot} kg (${where})`);
+}
+
 export function analyzeRig(w: LedWallItem, panel: DbLed | undefined, project: Project, projectorKg: (id: string) => number = () => 0): RigResult {
   const rig = rigOf(w);
   const cols = Math.max(1, Math.round(w.cols)), rows = Math.max(1, Math.round(w.rows));
@@ -117,7 +160,7 @@ export function analyzeRig(w: LedWallItem, panel: DbLed | undefined, project: Pr
   const width = cols * pw, height = rows * ph;
   const base: RigResult = {
     id: w.id, name: w.name, mode: rig.mode, ledKg, hardwareKg: 0, columnKg: rows * kg, points: 0, pointKg: 0, pointWLL: 0,
-    motors: 0, motorKg: 0, trussName: null, system: null, stacks: 0, modules: 0, towerTop: 0, bases: 0, spanM: 0, ballastKg: 0, ballastNeedKg: 0,
+    motors: 0, motorKg: 0, trussName: null, system: null, stacks: 0, modules: 0, towerTop: 0, discs: 0, supports: [], frames: [], bases: 0, spanM: 0, ballastKg: 0, ballastNeedKg: 0,
     overturnKgm: 0, restoreKgm: 0, footKg: 0, floorKgM2: 0, verdict: 'none', problems: [], warnings: [], bom: [],
   };
   if (rig.mode === 'none' || !panel) return base;
@@ -127,16 +170,31 @@ export function analyzeRig(w: LedWallItem, panel: DbLed | undefined, project: Pr
   if (Math.abs(w.rot[1]) > 0.5 || Math.abs(w.rot[2]) > 0.5) warnings.push('A parede está inclinada (pitch/roll): o cálculo assume-a na vertical.');
 
   if (rig.mode === 'flown') {
-    // Fly bars: cada uma leva round(barM / largura do painel) colunas e tem um ponto de suspensão.
-    const per = Math.max(1, Math.round(rig.barM / pw));
-    const bars = Math.ceil(cols / per);
-    const bar = rig.barM === 1 ? HW.bar1 : HW.bar05;
     const at = HW[rig.attach];
-    const hwPerPoint = bar.kg + HW.shackle.kg * 2 + HW.sling.kg + at.kg;
-    const pointKg = per * rows * kg + hwPerPoint;
     const pointWLL = Math.min(HW.shackle.wll, HW.sling.wll, at.wll);
-    const hardwareKg = bars * hwPerPoint;
-    add(bars, bar.name); add(bars * 2, HW.shackle.name); add(bars, HW.sling.name); add(bars, at.name);
+    let bars: number, pointKg: number, hardwareKg: number;
+    if (usesOx(rig, panel)) {
+      // Prolights: OXHGB02 (2 colunas, 2 olhais) e OXHGB01 (1 coluna, 1 olhal) — um ponto por coluna.
+      const L = oxLayout(w, panel, rig.supportM);
+      const n2 = L.bars.filter((b) => b.n === 2).length, n1 = L.bars.length - n2;
+      const barKg = n2 * OX_HW.bar2.kg + n1 * OX_HW.bar1.kg;
+      const rigPerPoint = HW.shackle.kg * 2 + HW.sling.kg + at.kg;
+      bars = cols;
+      hardwareKg = barKg + cols * rigPerPoint;
+      pointKg = rows * kg + barKg / cols + rigPerPoint;
+      add(n2, OX_HW.bar2.name); add(n1, OX_HW.bar1.name);
+      add(cols * 2, HW.shackle.name); add(cols, HW.sling.name); add(cols, at.name);
+      warnings.push(OX_NOTE);
+    } else {
+      // Fly bars: cada uma leva round(barM / largura do painel) colunas e tem um ponto de suspensão.
+      const per = Math.max(1, Math.round(rig.barM / pw));
+      bars = Math.ceil(cols / per);
+      const bar = rig.barM === 1 ? HW.bar1 : HW.bar05;
+      const hwPerPoint = bar.kg + HW.shackle.kg * 2 + HW.sling.kg + at.kg;
+      pointKg = per * rows * kg + hwPerPoint;
+      hardwareKg = bars * hwPerPoint;
+      add(bars, bar.name); add(bars * 2, HW.shackle.name); add(bars, HW.sling.name); add(bars, at.name);
+    }
     const maxHang = panel.maxHang ?? rig.maxHang;
     if (!maxHang) warnings.push(`O ${panel.model} não tem máximo de painéis suspensos na base de dados: escreve o valor do manual do fabricante.`);
     else if (rows > maxHang) problems.push(`${rows} painéis suspensos na vertical: o máximo é ${maxHang}.`);
@@ -172,11 +230,11 @@ export function analyzeRig(w: LedWallItem, panel: DbLed | undefined, project: Pr
     const legKg = SPIDER_HW.leg.kg, baseKg = SPIDER_HW.base.kg;
     const braceKg = braceM * SPIDER_HW.brace.kgPerM + L.braces * 2 * SPIDER_HW.swivel.kg;
     const hardwareKg = cols * (baseKg + legKg + towerKg) + braceKg;
-    const stacks = cols, ballastKg = stacks * rig.ballastKg;
+    const stacks = cols, perFoot = ballastPerFoot(rig, panel, height), ballastKg = stacks * perFoot, discs = discsPerFoot(rig, panel, height);
     add(cols, SPIDER_HW.base.name); add(cols, SPIDER_HW.leg.name); add(cols * L.modules, SPIDER_HW.module.name);
     add(cols * rows, SPIDER_HW.arm.name);
     if (L.braces) { add(L.braces, `${SPIDER_HW.brace.name} (~${r1(braceM / L.braces * 100) / 100} m)`); add(L.braces * 2, SPIDER_HW.swivel.name); }
-    if (rig.ballastKg > 0) add(stacks, `Lastro ${rig.ballastKg} kg (por pé traseiro, sobre o pé nivelador)`);
+    ballastBom(add, stacks, discs, perFoot, 'por pé traseiro, sobre o pé nivelador');
     if (!rig.maxStack) warnings.push(`Sem máximo de painéis empilhados para o ${panel.model}: os desenhos da Traulux não o dão — escreve o valor do manual / da Charmex.`);
     else if (rows > rig.maxStack) problems.push(`${rows} painéis empilhados: o máximo é ${rig.maxStack}.`);
     // Derrube por coluna somado à parede: pivô à frente na face do LED; para trás, no pé nivelador.
@@ -192,17 +250,62 @@ export function analyzeRig(w: LedWallItem, panel: DbLed | undefined, project: Pr
     const restore = Math.min(fwd, back);
     const needFwd = Math.max(0, (overturn - fixedFwd) / (front + foot));
     const ballastNeedKg = Math.ceil(needFwd / stacks);
-    if (restore < overturn) problems.push(`Derrube: momento estabilizador ${r1(restore)} kg·m < derrubador ${r1(overturn)} kg·m (carga horizontal ${rig.hLoadKgM2} kg/m² × ${OVERTURN_SF}).`);
+    if (restore < overturn) problems.push(`Derrube: momento estabilizador ${r1(restore)} kg·m < derrubador ${r1(overturn)} kg·m (carga horizontal ${rig.hLoadKgM2} kg/m² × ${OVERTURN_SF}).${discs ? ` Precisa de ~${Math.ceil(Math.max(0, ballastNeedKg - HOLDER.kg) / DISC.kg)} discos por pé.` : ''}`);
     if (L.towerTop < SPIDER.baseH + height) problems.push('As torres não chegam ao topo da parede.');
     const total = ledKg + hardwareKg + ballastKg;
     // Cada coluna assenta na base (frente) e no pé nivelador (trás).
     Object.assign(base, {
-      system: 'spider', stacks, bases: cols, modules: L.modules, towerTop: L.towerTop, spanM: width / cols, ballastKg, ballastNeedKg,
+      system: 'spider', stacks, bases: cols, modules: L.modules, towerTop: L.towerTop, discs, spanM: width / cols, ballastKg, ballastNeedKg,
       overturnKgm: overturn, restoreKgm: restore, hardwareKg, footKg: total / (cols * 2), floorKgM2: total / (width * L.depth),
     });
     const off = (w.pos[1] - height / 2) - SPIDER.baseH;
     if (Math.abs(off) > 0.02) warnings.push(`Com o Spider a 1.ª linha fica ${Math.round(SPIDER.baseH * 100)} cm acima do chão (base de chão); a parede está a ${r1((w.pos[1] - height / 2) * 100)} cm.`);
     warnings.push(SPIDER_NOTE);
+  } else if (usesOx(rig, panel)) {
+    // Prolights OX: ground bars OXHGB por baixo da 1.ª linha; apoios traseiros OXCJB com quadros OXBS e ligadores OXBSC.
+    const L = oxLayout(w, panel, rig.supportM);
+    const pd = panel.panel.d / 1000;
+    const n2 = L.bars.filter((b) => b.n === 2).length, n1 = L.bars.length - n2;
+    const sup = L.supports.length;
+    const n41 = L.frames.filter((f) => f === 41).length, n21 = L.frames.length - n41;
+    const barKg = n2 * OX_HW.bar2.kg + n1 * OX_HW.bar1.kg;
+    const supKg = OX_HW.cjb.kg + n41 * OX_HW.bs41.kg + n21 * OX_HW.bs21.kg + L.connectors * OX_HW.bsc.kg;
+    const hardwareKg = barKg + sup * supKg;
+    const perFoot = ballastPerFoot(rig, panel, height), discs = discsPerFoot(rig, panel, height), ballastKg = sup * perFoot;
+    add(n2, OX_HW.bar2.name); add(n1, OX_HW.bar1.name); add(sup, OX_HW.cjb.name);
+    add(sup * n41, OX_HW.bs41.name); add(sup * n21, OX_HW.bs21.name); add(sup * L.connectors, OX_HW.bsc.name);
+    ballastBom(add, sup, discs, perFoot, 'por apoio OXCJB, no fim do apoio');
+    const maxStack = rig.maxStack || panel.maxStack || 0;
+    if (!maxStack) warnings.push(`Sem máximo de painéis empilhados para o ${panel.model}: escreve o valor do manual do fabricante.`);
+    else if (rows > maxStack) problems.push(`${rows} painéis empilhados: o máximo é ${maxStack}.`);
+    // Derrube: para a frente roda sobre a frente da ground bar; para trás, sobre o pé de trás do OXCJB.
+    const H = rig.hLoadKgM2 * width * height;
+    const yBase = Math.max(0, w.pos[1] - height / 2);
+    const overturn = OVERTURN_SF * H * (yBase + height / 2);
+    const front = OX.barW / 2, zF = OX.barW / 2; // frente do OXCJB = costas da barra
+    const cjbArm = zF + OX.cjbLen / 2, frameArm = zF + OX.plate0 + OX.bsDepth / 2, ballArm = zF + OX.ballastAt, rear = zF + OX.cjbFeet[1];
+    const frKg = n41 * OX_HW.bs41.kg + n21 * OX_HW.bs21.kg + L.connectors * OX_HW.bsc.kg;
+    const fixedFwd = (ledKg + barKg) * front + sup * (OX_HW.cjb.kg * (front + cjbArm) + frKg * (front + frameArm));
+    const fwd = fixedFwd + ballastKg * (front + ballArm);
+    const back = (ledKg + barKg) * rear + sup * (OX_HW.cjb.kg * (rear - cjbArm) + frKg * (rear - frameArm)) - ballastKg * Math.max(0, ballArm - rear);
+    const restore = Math.min(fwd, back);
+    const ballastNeedKg = Math.ceil(Math.max(0, (overturn - fixedFwd) / (front + ballArm)) / sup);
+    if (restore < overturn) problems.push(`Derrube: momento estabilizador ${r1(restore)} kg·m < derrubador ${r1(overturn)} kg·m (carga horizontal ${rig.hLoadKgM2} kg/m² × ${OVERTURN_SF}).${discs ? ` Precisa de ~${Math.ceil(Math.max(0, ballastNeedKg - HOLDER.kg) / DISC.kg)} discos por apoio.` : ''}`);
+    const pw2 = pw, gaps = L.supports.slice(1).map((k, i) => (k - L.supports[i]) * pw2);
+    const spanM = gaps.length ? Math.max(...gaps) : 0;
+    if (spanM > rig.supportM + 1e-6) problems.push(`Apoios a ${r1(spanM)} m uns dos outros (máximo ${rig.supportM} m).`);
+    if (L.frameTop < OX_BASE_H + height - 0.15 - 1e-6) problems.push('Os quadros OXBS não chegam ao topo da parede.');
+    const total = ledKg + hardwareKg + ballastKg;
+    // Apoios no chão: pés das barras (2 ou 3 cada) e 2 pés por OXCJB.
+    const feet = n1 * 2 + n2 * 3 + sup * 2;
+    Object.assign(base, {
+      system: 'ox', stacks: sup, bases: L.bars.length, supports: L.supports, frames: L.frames, towerTop: L.frameTop, discs, spanM,
+      ballastKg, ballastNeedKg, overturnKgm: overturn, restoreKgm: restore, hardwareKg, footKg: total / feet,
+      floorKgM2: total / (width * (pd / 2 + OX.barW / 2 + OX.cjbLen)),
+    });
+    const off = (w.pos[1] - height / 2) - OX_BASE_H;
+    if (Math.abs(off) > 0.02) warnings.push(`Com a ground bar OXHGB a 1.ª linha fica ${Math.round(OX_BASE_H * 1000)} mm acima do chão; a parede está a ${Math.round((w.pos[1] - height / 2) * 1000)} mm.`);
+    warnings.push(OX_NOTE);
   } else {
     // No chão: base plates por baixo das colunas e stacks (escoras) para trás, com lastro no fim de cada stack.
     const per = Math.max(1, Math.round(rig.baseM / pw));
@@ -212,10 +315,11 @@ export function analyzeRig(w: LedWallItem, panel: DbLed | undefined, project: Pr
     const spanM = width / (stacks - 1);
     const stackKg = HW.stack.kgPerM * rig.stackM;
     const hardwareKg = bases * plate.kg + stacks * stackKg;
-    const ballastKg = stacks * rig.ballastKg;
+    const perFoot = ballastPerFoot(rig, panel, height), discs = discsPerFoot(rig, panel, height);
+    const ballastKg = stacks * perFoot;
     add(bases, plate.name); add(stacks, `${HW.stack.name} ${rig.stackM} m`);
-    if (rig.ballastKg > 0) add(stacks, `Lastro ${rig.ballastKg} kg (por stack)`);
-    const maxStack = rig.maxStack;
+    ballastBom(add, stacks, discs, perFoot, 'por stack');
+    const maxStack = rig.maxStack || panel.maxStack || 0;
     if (!maxStack) warnings.push(`Sem máximo de painéis empilhados para o ${panel.model}: escreve o valor do manual do fabricante.`);
     else if (rows > maxStack) problems.push(`${rows} painéis empilhados: o máximo é ${maxStack}.`);
     // Derrube (por parede inteira): carga horizontal × 1,5 a meia altura (mais a altura da base ao chão).
@@ -237,7 +341,7 @@ export function analyzeRig(w: LedWallItem, panel: DbLed | undefined, project: Pr
     // Cada base plate assenta em 2 pés; os stacks têm 1 pé cada.
     const feet = bases * 2 + stacks;
     Object.assign(base, {
-      system: 'generic', stacks, bases, spanM, ballastKg, ballastNeedKg, overturnKgm: overturn, restoreKgm: restore, hardwareKg,
+      system: 'generic', stacks, bases, discs, spanM, ballastKg, ballastNeedKg, overturnKgm: overturn, restoreKgm: restore, hardwareKg,
       footKg: total / feet, floorKgM2: total / (width * (rig.baseM + rig.stackM)),
     });
     if (w.pos[1] - height / 2 > 0.05) warnings.push(`A parede está ${r1(w.pos[1] - height / 2)} m acima do chão: o ground stack assume-a pousada no chão (ou num praticável).`);
