@@ -127,6 +127,13 @@ Abre **`dist/SmartSim.html`** com duplo clique (Chrome ou Edge). Não precisa de
     - apoios traseiros OXCJB de 1 m com os quadros OXBS21 / OXBS41 empilhados e um ligador OXBSC por linha;
     - apoios a 1,5 m por defeito (editável: 1 a 3 m).
   - **Lastro em discos:** discos de ferro de 10 kg (Ø300) no suporte feito na casa, em cima de cada pé traseiro — Prolights, Traulux Spider e genérico. Regra: 1 m de parede = 2 discos, 2 m = 3, 3 m = 4…; editável ou em kg.
+- **1.0.4:**
+  - **Stacks de 2 em 2 m:** pé + estrutura + pesos no máximo a cada 2 m (Traulux Spider e Prolights OX), editável de 1 a 3 m.
+  - **Controladoras em stock:** MX40 Pro, MCTRL4K e MCTRL R5 com os dados dos manuais NovaStar; novo conversor de fibra CVT4K-S.
+  - **Backup e redundância:** controladora de backup de outro modelo e controladoras de reserva, no material, no diagrama e nos PDFs.
+  - **Diagrama:** portas da parede LED editáveis; ligações retas com troços arrastáveis e dobras (duplo clique), também no PDF.
+  - **Sala / pavilhão:** largura, comprimento, pé-direito, paredes e teto no 3D e nos desenhos.
+  - **Estrados Prolyte StageDex:** Topline, Basicline, GM5 e GMF, com pernas, EasyRail, escada, peso, carga e material.
 
 `docs/exemplo-desenho-tecnico.pdf` é o PDF do projeto de demonstração.
 
