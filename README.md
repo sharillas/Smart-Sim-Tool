@@ -134,6 +134,11 @@ Abre **`dist/SmartSim.html`** com duplo clique (Chrome ou Edge). Não precisa de
   - **Diagrama:** portas da parede LED editáveis; ligações retas com troços arrastáveis e dobras (duplo clique), também no PDF.
   - **Sala / pavilhão:** largura, comprimento, pé-direito, paredes e teto no 3D e nos desenhos.
   - **Estrados Prolyte StageDex:** Topline, Basicline, GM5 e GMF, com pernas, EasyRail, escada, peso, carga e material.
+- **1.0.5:**
+  - **Fibra:** controladora (MCTRL4K, MCTRL R5, MX40 Pro) → fibras LC duplex (SFP) → NovaStar CVT4K-S (single mode) ou CVT4K-M (multimode) → Ethernet aos painéis, com fibras de backup; no material, no diagrama e no PDF.
+  - **Canto Traulux:** arco real de 90° (96 × 192 px), encaixa entre duas paredes retas.
+  - **Traulux suspensa:** as barras Spider do chão em cima de cada coluna, com conector para manilha, estropo, cabo de aço ou clamp.
+  - **Sala / pavilhão:** chão, paredes e teto recebem projeção.
 
 `docs/exemplo-desenho-tecnico.pdf` é o PDF do projeto de demonstração.
 
