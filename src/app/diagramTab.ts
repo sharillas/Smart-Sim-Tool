@@ -2,8 +2,8 @@
 import type { DbDevice, PortGroup, Signal } from '../core/db';
 import { DiagLink, DiagNode, DiagPort, Diagram, newId } from '../core/model';
 import {
-  NODE_HEAD, NODE_ROW, NODE_W, PortRow, SIGNALS, connect, generateDiagram, linkAt, linkSignal, nodeHeight, nodeRows, nodeSubtitle,
-  portPosition, portRow, pruneDiagram, removeNode,
+  NODE_HEAD, NODE_ROW, NODE_W, PortRow, SIGNALS, addBend, autoRoute, connect, generateDiagram, linkAt, linkSignal, nodeHeight, nodeRows, nodeSubtitle,
+  portPosition, portRow, pruneDiagram, removeNode, routePoints,
 } from '../core/diagram';
 import { cloneDevice } from '../core/library';
 import { EditorResult, newDevice, openDeviceEditor } from './deviceEditor';
@@ -124,7 +124,10 @@ export function createDiagramTab(host: HTMLElement, ctx: AppCtx): Tab {
       label.addEventListener('change', () => mutate(() => { link.label = label.value; }));
       return h('div', { class: 'inspector' },
         h('b', {}, `Ligação ${SIGNALS[sig.type].label}${sig.mismatch ? ' — tipos diferentes, precisa de conversor' : ''}`), label,
-        h('button', { onclick: () => mutate(() => { d.links = d.links.filter((l) => l.id !== selLink); selLink = null; }) }, 'Apagar ligação'));
+        h('p', { class: 'note' }, 'Caminho reto: arrasta um troço para o mover; duplo clique num troço acrescenta uma dobra.'),
+        h('div', { class: 'actions wrap' },
+          link.route && h('button', { onclick: () => mutate(() => { delete link.route; }) }, 'Caminho automático'),
+          h('button', { onclick: () => mutate(() => { d.links = d.links.filter((l) => l.id !== selLink); selLink = null; }) }, 'Apagar ligação')));
     }
     if (!node) return null;
     const label = h('input', { type: 'text', value: node.label });
@@ -137,7 +140,20 @@ export function createDiagramTab(host: HTMLElement, ctx: AppCtx): Tab {
           { id: newId('user'), brand: '', model: node.label, category: 'Personalizado', verified: 'utilizador', ports: JSON.parse(JSON.stringify(node.ports ?? [])) },
           (saved) => { node.kind = 'device'; node.device = saved.id; delete node.ports; }) }, 'Guardar na biblioteca'),
         h('button', { onclick: () => mutate(() => { removeNode(d, node.id); selNode = null; }) }, 'Apagar')));
-    if (node.kind === 'custom') {
+    if (node.kind === 'ledwall') {
+      const wall = ctx.project().items.find((i) => i.id === node.ref);
+      const res = wall?.type === 'ledwall' ? ctx.analysis().wiring.find((w) => w.id === wall.id) : undefined;
+      const autoData = Math.max(1, res?.data.length ?? 1), autoBk = res && res.backup.mode !== 'none' ? res.backup.ports.length : 0;
+      const num = (label: string, get: () => number | undefined, auto: number, set: (v: number | undefined) => void) => {
+        const i = h('input', { type: 'number', min: 0, max: 128, value: get() ?? '', placeholder: `${auto} (cablagem)` });
+        i.addEventListener('change', () => mutate(() => { const v = i.value.trim(); set(v === '' ? undefined : Math.max(0, Math.min(128, Math.round(+v)))); }));
+        return h('label', { class: 'portrow' }, h('span', {}, label), i);
+      };
+      box.append(h('p', { class: 'note' }, 'Portas desta parede: vazio = as da Cablagem LED. Podes mudar o número e acrescentar outras (fibra, loop…).'),
+        num('Portas de dados', () => node.ledPorts, autoData, (v) => { if (v && v > 0) node.ledPorts = v; else delete node.ledPorts; }),
+        num('Portas de backup', () => node.ledBackup, autoBk, (v) => { if (v === undefined) delete node.ledBackup; else node.ledBackup = v; }));
+    }
+    if (node.kind === 'custom' || node.kind === 'ledwall') {
       const ports = node.ports ?? (node.ports = []);
       const types = (Object.keys(SIGNALS) as Signal[]).map((t): [string, string] => [t, SIGNALS[t].label]);
       for (const p of ports) {
@@ -166,13 +182,26 @@ export function createDiagramTab(host: HTMLElement, ctx: AppCtx): Tab {
       const p1 = a && portPosition(a, rowsOf.get(a.id)!, link.from), p2 = b && portPosition(b, rowsOf.get(b.id)!, link.to);
       if (!p1 || !p2) continue;
       const sig = linkSignal(link, d, project, ctx.cat);
-      const dx = Math.max(40, Math.abs(p2.x - p1.x) / 2);
-      const path = `M${p1.x},${p1.y} C${p1.x + dx},${p1.y} ${p2.x - dx},${p2.y} ${p2.x},${p2.y}`;
-      const pickLink = (e: Event) => { e.stopPropagation(); selLink = link.id; selNode = null; pending = null; render(); };
-      root.append(
-        s('path', { d: path, fill: 'none', stroke: SIGNALS[sig.type].color, 'stroke-width': link.id === selLink ? 4 : 2, 'stroke-dasharray': sig.mismatch ? '6 4' : '', 'data-link': link.id }),
-        s('path', { d: path, fill: 'none', stroke: 'transparent', 'stroke-width': 12, class: 'hit', onpointerdown: pickLink }));
-      if (link.label) root.append(s('text', { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 - 5, class: 'linklabel' }, link.label));
+      const pts = routePoints(p1, p2, link.route);
+      const path = pts.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' ');
+      const sel = link.id === selLink;
+      root.append(s('path', { d: path, fill: 'none', stroke: SIGNALS[sig.type].color, 'stroke-width': sel ? 4 : 2, 'stroke-dasharray': sig.mismatch ? '6 4' : '', 'stroke-linejoin': 'round', 'data-link': link.id }));
+      // Um alvo por troço: clicar escolhe a ligação; arrastar um troço do meio move-o; duplo clique acrescenta uma dobra.
+      for (let k = 0; k + 1 < pts.length; k++) {
+        const a = pts[k], b = pts[k + 1];
+        const movable = k >= 1 && k + 1 < pts.length - 1;
+        const vertical = Math.abs(a.x - b.x) < 1e-6;
+        root.append(s('path', {
+          d: `M${a.x},${a.y} L${b.x},${b.y}`, fill: 'none', stroke: 'transparent', 'stroke-width': 12, 'data-link': link.id,
+          class: `hit${sel && movable ? (vertical ? ' segx' : ' segy') : ''}`,
+          onpointerdown: (e: PointerEvent) => startSegment(e, link, k, movable, p1, p2),
+        }));
+        if (sel && movable) root.append(s('circle', { cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, r: 3.5, class: 'seghandle', 'pointer-events': 'none' }));
+      }
+      if (link.label) {
+        const m = pts[Math.floor(pts.length / 2)], m0 = pts[Math.floor(pts.length / 2) - 1] ?? m;
+        root.append(s('text', { x: (m.x + m0.x) / 2, y: (m.y + m0.y) / 2 - 5, class: 'linklabel' }, link.label));
+      }
     }
 
     for (const node of d.nodes) {
@@ -239,11 +268,48 @@ export function createDiagramTab(host: HTMLElement, ctx: AppCtx): Tab {
     window.addEventListener('pointerup', up);
   }
 
-  /** Curva de cabo de uma saída (a) para uma entrada (b). */
-  const cable = (a: { x: number; y: number }, b: { x: number; y: number }) => {
-    const dx = Math.max(40, Math.abs(b.x - a.x) / 2);
-    return `M${a.x},${a.y} C${a.x + dx},${a.y} ${b.x - dx},${b.y} ${b.x},${b.y}`;
-  };
+  /** Cabo reto (horizontal / vertical) de uma saída (a) para uma entrada (b). */
+  const cable = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+    routePoints(a, b, autoRoute(a, b)).map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' ');
+
+  /**
+   * Troço de uma ligação: clique seleciona; arrastar (troços do meio de uma ligação já selecionada, ou de qualquer uma)
+   * move o troço na perpendicular, com passo de 10.
+   */
+  function startSegment(e: PointerEvent, link: DiagLink, seg: number, movable: boolean, p1: { x: number; y: number }, p2: { x: number; y: number }): void {
+    e.stopPropagation();
+    if (e.button !== 0) return;
+    const sx = e.clientX, sy = e.clientY;
+    const base = link.route && link.route.length % 2 === 1 ? [...link.route] : autoRoute(p1, p2);
+    const idx = seg - 1, vertical = idx % 2 === 0; // r[par] = x (troço vertical); r[ímpar] = y (troço horizontal)
+    let moved = false;
+    const move = (ev: PointerEvent) => {
+      if (!movable) return;
+      if (!moved) { if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 3) return; moved = true; ctx.commit(); }
+      const r = [...base];
+      r[idx] = Math.round((base[idx] + (vertical ? ev.clientX - sx : ev.clientY - sy) / view.k) / 10) * 10;
+      link.route = r;
+      selLink = link.id; selNode = null;
+      render();
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      if (moved) { ctx.changed(); return; }
+      // Duplo clique (o ecrã é redesenhado entre cliques, por isso conta-se à mão): acrescenta uma dobra.
+      const now = performance.now();
+      if (lastClick && lastClick.link === link.id && lastClick.seg === seg && now - lastClick.t < 400 && seg >= 1 && seg <= base.length) {
+        lastClick = null;
+        mutate(() => { link.route = addBend(p1, p2, link.route, seg); selLink = link.id; });
+        return;
+      }
+      lastClick = { link: link.id, seg, t: now };
+      selLink = link.id; selNode = null; pending = null; render();
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }
+  let lastClick: { link: string; seg: number; t: number } | null = null;
   const samePort = (a: DiagPort, b: DiagPort) => a.node === b.node && a.port === b.port && a.index === b.index;
 
   /**

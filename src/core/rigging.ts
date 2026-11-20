@@ -40,7 +40,7 @@ export interface LedRig {
   ballastMode: 'auto' | 'discs' | 'kg';
   /** Discos de 10 kg por pé (0 = regra da casa: 1 m de parede = 2 discos, 2 m = 3, 3 m = 4…). */
   discs: number;
-  /** Prolights OX: distância máxima entre apoios traseiros (m). */
+  /** Distância máxima entre stacks / apoios traseiros (m) — regra: 2 m. */
   supportM: number;
   /** Carga horizontal de cálculo (kg/m² de parede): interior ~10, exterior com vento muito mais. */
   hLoadKgM2: number;
@@ -51,7 +51,7 @@ export interface LedRig {
 
 export const defaultRig = (): LedRig => ({
   mode: 'none', barM: 1, attach: 'eyebolt', truss: '', motors: 0, motorWLL: 1000,
-  system: 'auto', baseM: 1, stackM: 1.5, ballastKg: 0, ballastMode: 'auto', discs: 0, supportM: 1.5, hLoadKgM2: 10, maxHang: 0, maxStack: 0,
+  system: 'auto', baseM: 1, stackM: 1.5, ballastKg: 0, ballastMode: 'auto', discs: 0, supportM: 2, hLoadKgM2: 10, maxHang: 0, maxStack: 0,
 });
 export const rigOf = (w: LedWallItem): LedRig => ({ ...defaultRig(), ...w.rig });
 /** O ground stack desta parede usa o sistema Spider da Traulux? */
@@ -223,16 +223,16 @@ export function analyzeRig(w: LedWallItem, panel: DbLed | undefined, project: Pr
     Object.assign(base, { points: bars, pointKg, pointWLL, motors, motorKg, hardwareKg });
   } else if (usesSpider(rig, panel)) {
     // Traulux Spider: base de chão e pé traseiro com torre em escada por cada coluna; braço por linha; travamento entre torres.
-    const L = spiderLayout(w, panel);
-    const pd = panel.panel.d / 1000;
+    const L = spiderLayout(w, panel, rig.supportM);
+    const pd = panel.panel.d / 1000, T = L.towers.length;
     const braceM = L.braceLen.reduce((a, b) => a + b, 0) * L.modules;
     const towerKg = L.modules * SPIDER_HW.module.kg + rows * SPIDER_HW.arm.kg;
     const legKg = SPIDER_HW.leg.kg, baseKg = SPIDER_HW.base.kg;
     const braceKg = braceM * SPIDER_HW.brace.kgPerM + L.braces * 2 * SPIDER_HW.swivel.kg;
-    const hardwareKg = cols * (baseKg + legKg + towerKg) + braceKg;
-    const stacks = cols, perFoot = ballastPerFoot(rig, panel, height), ballastKg = stacks * perFoot, discs = discsPerFoot(rig, panel, height);
-    add(cols, SPIDER_HW.base.name); add(cols, SPIDER_HW.leg.name); add(cols * L.modules, SPIDER_HW.module.name);
-    add(cols * rows, SPIDER_HW.arm.name);
+    const hardwareKg = cols * baseKg + T * (legKg + towerKg) + braceKg;
+    const stacks = T, perFoot = ballastPerFoot(rig, panel, height), ballastKg = stacks * perFoot, discs = discsPerFoot(rig, panel, height);
+    add(cols, SPIDER_HW.base.name); add(T, SPIDER_HW.leg.name); add(T * L.modules, SPIDER_HW.module.name);
+    add(T * rows, SPIDER_HW.arm.name);
     if (L.braces) { add(L.braces, `${SPIDER_HW.brace.name} (~${r1(braceM / L.braces * 100) / 100} m)`); add(L.braces * 2, SPIDER_HW.swivel.name); }
     ballastBom(add, stacks, discs, perFoot, 'por pé traseiro, sobre o pé nivelador');
     if (!rig.maxStack) warnings.push(`Sem máximo de painéis empilhados para o ${panel.model}: os desenhos da Traulux não o dão — escreve o valor do manual / da Charmex.`);
@@ -244,9 +244,9 @@ export function analyzeRig(w: LedWallItem, panel: DbLed | undefined, project: Pr
     // Braços a partir do centro do cabinet (z = 0): frente a pd/2; tubos da torre a pd/2 + 0,14 / 0,38; pé a pd/2 + 0,74.
     const front = pd / 2, towerArm = pd / 2 + (SPIDER.front + SPIDER.rear) / 2, legArm = pd / 2 + SPIDER.legLen / 2, foot = pd / 2 + SPIDER.footAt;
     const braceArm = pd / 2 + SPIDER.rear;
-    const fixedFwd = ledKg * front + cols * baseKg * front + cols * towerKg * (front + towerArm) + cols * legKg * (front + legArm) + braceKg * (front + braceArm);
+    const fixedFwd = ledKg * front + cols * baseKg * front + T * towerKg * (front + towerArm) + T * legKg * (front + legArm) + braceKg * (front + braceArm);
     const fwd = fixedFwd + ballastKg * (front + foot);
-    const back = (ledKg + cols * baseKg) * foot + cols * towerKg * (foot - towerArm) + cols * legKg * (foot - legArm) + braceKg * (foot - braceArm);
+    const back = (ledKg + cols * baseKg) * foot + T * towerKg * (foot - towerArm) + T * legKg * (foot - legArm) + braceKg * (foot - braceArm);
     const restore = Math.min(fwd, back);
     const needFwd = Math.max(0, (overturn - fixedFwd) / (front + foot));
     const ballastNeedKg = Math.ceil(needFwd / stacks);
@@ -255,8 +255,9 @@ export function analyzeRig(w: LedWallItem, panel: DbLed | undefined, project: Pr
     const total = ledKg + hardwareKg + ballastKg;
     // Cada coluna assenta na base (frente) e no pé nivelador (trás).
     Object.assign(base, {
-      system: 'spider', stacks, bases: cols, modules: L.modules, towerTop: L.towerTop, discs, spanM: width / cols, ballastKg, ballastNeedKg,
-      overturnKgm: overturn, restoreKgm: restore, hardwareKg, footKg: total / (cols * 2), floorKgM2: total / (width * L.depth),
+      system: 'spider', stacks, bases: cols, supports: L.towers, modules: L.modules, towerTop: L.towerTop, discs,
+      spanM: T > 1 ? Math.max(...L.towers.slice(1).map((c, i) => (c - L.towers[i]) * pw)) : 0, ballastKg, ballastNeedKg,
+      overturnKgm: overturn, restoreKgm: restore, hardwareKg, footKg: total / (cols + T), floorKgM2: total / (width * L.depth),
     });
     const off = (w.pos[1] - height / 2) - SPIDER.baseH;
     if (Math.abs(off) > 0.02) warnings.push(`Com o Spider a 1.ª linha fica ${Math.round(SPIDER.baseH * 100)} cm acima do chão (base de chão); a parede está a ${r1((w.pos[1] - height / 2) * 100)} cm.`);

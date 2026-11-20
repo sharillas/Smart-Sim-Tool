@@ -8,6 +8,7 @@ import { WiringResult, analyzeWiring } from './wiring';
 import { PowerPlan, powerPlan } from './power';
 import { TRUSS_NOTE, TrussResult, analyzeTruss } from './truss';
 import { RIG_NOTE, RigResult, analyzeRig } from './rigging';
+import { STAGE_NOTE, StageResult, analyzeStage, isStage } from './stagedex';
 
 export interface SurfaceResult {
   id: string;
@@ -47,6 +48,8 @@ export interface Analysis {
   trusses: TrussResult[];
   /** Estrutura de cada parede LED (mesma ordem de `ledWalls`). */
   rigs: RigResult[];
+  /** Estrados Prolyte StageDex. */
+  stages: StageResult[];
   totals: Totals;
   bom: BomLine[];
   warnings: { item: string; text: string }[];
@@ -79,9 +82,16 @@ export function analyzeProject(project: Project, cat: Catalog, mapRes: [number, 
     if (t) { t.loadKg += r.ledKg + r.hardwareKg; t.projectors.push(`${r.name} (LED)`); }
   }
 
+  const stages = project.items.filter(isStage).map(analyzeStage);
+
   // Controladoras LED pedidas pela cablagem e restante equipamento do diagrama de sinal.
   const devices = new Map<string, number>();
-  for (const w of wiring) if (w.processor) devices.set(w.processor.id, (devices.get(w.processor.id) ?? 0) + w.processorsNeeded + w.backup.processors);
+  const addDev = (d: { id: string } | null | undefined, n: number) => { if (d && n > 0) devices.set(d.id, (devices.get(d.id) ?? 0) + n); };
+  for (const w of wiring) {
+    addDev(w.processor, w.processorsNeeded);
+    addDev(w.backup.processor, w.backup.processors);
+    addDev(w.spares.processor, w.spares.count);
+  }
   for (const n of project.diagram?.nodes ?? []) {
     const d = n.kind === 'device' ? cat.device(n.device ?? '') : undefined;
     if (d && !d.led) devices.set(d.id, (devices.get(d.id) ?? 0) + 1);
@@ -98,7 +108,7 @@ export function analyzeProject(project: Project, cat: Catalog, mapRes: [number, 
     powerMaxW,
     currentA,
     perPhaseA: currentA / 3,
-    weightKg: projectors.reduce((a, p) => a + p.weightKg, 0) + ledWalls.reduce((a, l) => a + l.weightKg, 0) + trusses.reduce((a, t) => a + t.weightKg, 0) + rigs.reduce((a, r) => a + r.hardwareKg + r.ballastKg, 0),
+    weightKg: projectors.reduce((a, p) => a + p.weightKg, 0) + ledWalls.reduce((a, l) => a + l.weightKg, 0) + trusses.reduce((a, t) => a + t.weightKg, 0) + rigs.reduce((a, r) => a + r.hardwareKg + r.ballastKg, 0) + stages.reduce((a, s) => a + s.weightKg, 0),
     btuH: powerMaxW * 3.412,
   };
 
@@ -125,6 +135,7 @@ export function analyzeProject(project: Project, cat: Catalog, mapRes: [number, 
       push('Truss', t.type.brand, `${t.type.model} ${t.arcDeg ? `curva R ${Math.abs(t.radius)} m, ` : ''}${sg.len} m`, sg.qty);
 
   for (const r of rigs) for (const l of r.bom) push('Estrutura LED', '—', l.name, l.qty);
+  for (const st of stages) for (const l of st.bom) push('Estrado', 'Prolyte', l.name, l.qty);
 
   for (const [id, qty] of devices) {
     const d = cat.device(id)!;
@@ -149,6 +160,8 @@ export function analyzeProject(project: Project, cat: Catalog, mapRes: [number, 
     ...rigs.flatMap((r) => r.problems.map((text) => ({ item: r.name, text: `Estrutura NÃO SEGURA: ${text}` }))),
     ...rigs.flatMap((r) => r.warnings.filter((t) => /máximo/.test(t)).map((text) => ({ item: r.name, text }))),
     ...(rigs.some((r) => r.mode !== 'none') ? [{ item: 'Estrutura', text: RIG_NOTE }] : []),
+    ...stages.flatMap((st) => st.warnings.map((text) => ({ item: st.name, text }))),
+    ...(stages.length ? [{ item: 'Estrados', text: STAGE_NOTE }] : []),
   ];
-  return { projectors, ledWalls, ledSpacing: ledSp, wiring, power: pplan, trusses, rigs, surfaces, totals, bom: [...lines.values()], warnings };
+  return { projectors, ledWalls, ledSpacing: ledSp, wiring, power: pplan, trusses, rigs, stages, surfaces, totals, bom: [...lines.values()], warnings };
 }

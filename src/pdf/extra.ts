@@ -1,9 +1,9 @@
 // Folhas adicionais do PDF: cablagem de cada parede LED e diagrama de sinal.
 import type { Catalog, Signal } from '../core/db';
 import type { Project } from '../core/model';
-import { CHAIN_COLORS, ChainInfo, WiringResult, backupLabel } from '../core/wiring';
+import { CHAIN_COLORS, ChainInfo, WiringResult, backupLabel, ctrlText } from '../core/wiring';
 import type { PowerPlan } from '../core/power';
-import { NODE_HEAD, NODE_ROW, NODE_W, SIGNALS, linkSignal, nodeHeight, nodeRows, nodeSubtitle, portPosition } from '../core/diagram';
+import { NODE_HEAD, NODE_ROW, NODE_W, SIGNALS, linkSignal, nodeHeight, nodeRows, nodeSubtitle, portPosition, routePoints } from '../core/diagram';
 import { BLACK, FRAME, GREY, LIGHT, MM, Sheet, TB, hex, int, num } from './sheet';
 import { rgb } from 'pdf-lib';
 
@@ -117,8 +117,8 @@ export function drawWiringSheet(s: Sheet, project: Project, cat: Catalog, r: Wir
   const lines: [string, string][] = [
     ['Painel', panel ? `${panel.brand} ${panel.model}` : '—'],
     ['Matriz / resolução', `${r.cols} × ${r.rows} tiles · ${r.resX} × ${r.resY} px (${num(r.totalPixels / 1e6, 2)} MP)`],
-    ['Controladora', r.processor ? `${r.processorsNeeded} × ${r.processor.brand} ${r.processor.model}${r.backup.processors ? ` + ${r.backup.processors} de backup` : ''}` : 'por escolher'],
-    ['Backup', r.backup.mode === 'none' ? 'sem backup' : r.backup.mode === 'ports' ? 'anel — portas livres, cabo ao último painel' : 'controladora espelho, cabo ao último painel'],
+    ['Controladoras', ctrlText(r)],
+    ['Backup', r.backup.mode === 'none' ? 'sem backup' : r.backup.mode === 'ports' ? 'anel — portas livres, cabo ao último painel' : `controladora espelho (${(r.backup.processor ?? r.processor)?.model ?? '—'}), cabo ao último painel`],
     ['Capacidade por porta', `${int(r.pxPerPort)} px a ${r.wiring.fps} Hz, ${r.wiring.bitDepth} bit`],
     ['Portas usadas', ports ? `${r.data.length} de ${ports * Math.max(1, r.processorsNeeded)}` : String(r.data.length)],
     ['Potência máxima', `${int(totalW)} W · ${r.power.length} circuitos de ${r.wiring.circuitA} A`],
@@ -155,19 +155,22 @@ export function drawDiagramSheet(s: Sheet, project: Project, cat: Catalog): void
     if (!p1 || !p2) continue;
     const sig = linkSignal(link, d, project, cat);
     used.add(sig.type);
-    const dx = Math.max(40, Math.abs(p2.x - p1.x) / 2);
-    const P = [p1, { x: p1.x + dx, y: p1.y }, { x: p2.x - dx, y: p2.y }, p2];
-    let prev = P[0];
-    for (let i = 1; i <= 28; i++) {
-      const t = i / 28, m = 1 - t;
-      const q = {
-        x: m ** 3 * P[0].x + 3 * m * m * t * P[1].x + 3 * m * t * t * P[2].x + t ** 3 * P[3].x,
-        y: m ** 3 * P[0].y + 3 * m * m * t * P[1].y + 3 * m * t * t * P[2].y + t ** 3 * P[3].y,
-      };
-      if (!sig.mismatch || i % 2) s.line(X(prev.x), Y(prev.y), X(q.x), Y(q.y), 0.4, hex(SIGNALS[sig.type].color, 0.9));
-      prev = q;
+    const P = routePoints(p1, p2, link.route), col = hex(SIGNALS[sig.type].color, 0.9);
+    for (let i = 1; i < P.length; i++) {
+      const a = P[i - 1], b = P[i], len = Math.hypot(b.x - a.x, b.y - a.y);
+      if (len < 1e-6) continue;
+      if (!sig.mismatch) { s.line(X(a.x), Y(a.y), X(b.x), Y(b.y), 0.4, col); continue; }
+      // Tracejado: traços de 6 unidades.
+      const n = Math.max(1, Math.round(len / 12));
+      for (let k = 0; k < n; k++) {
+        const t0 = k / n, t1 = (k + 0.5) / n;
+        s.line(X(a.x + (b.x - a.x) * t0), Y(a.y + (b.y - a.y) * t0), X(a.x + (b.x - a.x) * t1), Y(a.y + (b.y - a.y) * t1), 0.4, col);
+      }
     }
-    if (link.label) s.text(link.label, X((p1.x + p2.x) / 2), Y((p1.y + p2.y) / 2 - 5), pt(9.5), { anchor: 'c', color: GREY });
+    if (link.label) {
+      const m = P[Math.floor(P.length / 2)], m0 = P[Math.floor(P.length / 2) - 1] ?? m;
+      s.text(link.label, X((m.x + m0.x) / 2), Y((m.y + m0.y) / 2 - 5), pt(9.5), { anchor: 'c', color: GREY });
+    }
   }
 
   const tint: Record<string, [number, number, number]> = { device: [0.9, 0.91, 0.93], ledwall: [0.99, 0.91, 0.76], projector: [0.8, 0.9, 0.97], custom: [0.9, 0.86, 0.96] };

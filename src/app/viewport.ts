@@ -5,10 +5,11 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import type { Catalog, DbLed } from '../core/db';
 import { DEG, Vec3 } from '../core/math';
-import type { Item, LedWallItem, Project, ProjectorItem, Settings, SurfaceItem, TrussItem } from '../core/model';
+import type { Item, LedWallItem, Project, ProjectorItem, Settings, StageItem, SurfaceItem, TrussItem, Venue } from '../core/model';
 import { chordOffsets, trussPath, trussType, trussWorld } from '../core/truss';
 import { DISC, discsPerFoot, rigOf, usesDiscs, usesOx, usesSpider } from '../core/rigging';
 import { OX, OX_BASE_H, columnJoints, oxLayout } from '../core/prolightsox';
+import { LEG, RAIL, STEP, stageSize } from '../core/stagedex';
 import { SPIDER, spiderLayout } from '../core/traulux';
 import type { Analysis } from '../core/report';
 import { LuxMap, castRay, imageToRaster, surfacesOf } from '../core/coverage';
@@ -643,6 +644,38 @@ export class Viewport {
   lastSnap: SnapKind | null = null;
 
   /** Pontos (cantos, meios, centros) e arestas de todos os objetos, recalculados só quando o projeto muda. */
+  private venueGroup = new THREE.Group();
+  private venueSig = '';
+  /** Sala / pavilhão: chão, paredes semitransparentes (duas faces) e arestas, com as medidas escritas. */
+  private syncVenue(v: Venue | undefined): void {
+    const sig = JSON.stringify(v?.on ? v : null);
+    if (sig === this.venueSig) return;
+    this.venueSig = sig;
+    for (const c of [...this.venueGroup.children]) { this.venueGroup.remove(c); disposeTree(c); }
+    if (!this.venueGroup.parent) this.scene.add(this.venueGroup);
+    this.labels.querySelectorAll('.venuelabel').forEach((e) => e.remove());
+    if (!v?.on) return;
+    const { w, d, h: H, x, z } = v;
+    const g = this.venueGroup;
+    g.position.set(x, 0, z);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({ color: 0x3b4048, side: THREE.DoubleSide }));
+    floor.rotation.x = -Math.PI / 2; floor.position.y = -0.002;
+    g.add(floor);
+    const wallMat = new THREE.MeshLambertMaterial({ color: 0x8a919c, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false });
+    const wall = (len: number, px: number, pz: number, ry: number) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(len, H), wallMat);
+      m.position.set(px, H / 2, pz); m.rotation.y = ry; g.add(m);
+    };
+    if (v.walls.back) wall(w, 0, -d / 2, 0);
+    if (v.walls.front) wall(w, 0, d / 2, Math.PI);
+    if (v.walls.left) wall(d, -w / 2, 0, Math.PI / 2);
+    if (v.walls.right) wall(d, w / 2, 0, -Math.PI / 2);
+    if (v.ceiling) { const c = new THREE.Mesh(new THREE.PlaneGeometry(w, d), wallMat); c.rotation.x = Math.PI / 2; c.position.y = H; g.add(c); }
+    const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, H, d)), new THREE.LineBasicMaterial({ color: 0x9aa3ae }));
+    box.position.y = H / 2;
+    g.add(box);
+  }
+
   private snapGeometry(): { pts: SnapPt[]; segs: [THREE.Vector3, THREE.Vector3][] } {
     // Cada sincronização cria um `last` novo: a cache segue as alterações da cena (mover, redimensionar…).
     const project = this.last?.project, key = this.last;
@@ -950,6 +983,8 @@ export class Viewport {
     (this.grid.material as THREE.Material).opacity = dark ? 0.35 : 1;
     (this.grid.material as THREE.Material).transparent = dark;
 
+    this.syncVenue(project.venue);
+
     const alive = new Set(project.items.map((i) => i.id));
     for (const [id, h] of this.handles) {
       if (alive.has(id)) continue;
@@ -991,6 +1026,7 @@ export class Viewport {
         if (item.type === 'surface') this.buildSurface(h, item);
         else if (item.type === 'projector') this.buildProjector(h, item);
         else if (item.type === 'truss') this.buildTruss(h, item);
+        else if (item.type === 'stage') this.buildStage(h, item);
         else { this.buildLedWall(h, item, project.settings); this.buildRig(h, item, project); }
         h.userData.sig = sig;
         h.userData.mode = undefined;
@@ -1246,7 +1282,7 @@ export class Viewport {
    * torre em escada (módulos de 1040 mm), braço por linha e tubos de travamento entre torres. O chão fica 120 mm abaixo da 1.ª linha.
    */
   private buildSpider(h: THREE.Group, w: LedWallItem, panel: DbLed, frames: ReturnType<typeof ledColumns>): void {
-    const L = spiderLayout(w, panel);
+    const L = spiderLayout(w, panel, rigOf(w).supportM);
     const pw = panel.panel.w / 1000, ph = panel.panel.h / 1000, pd = panel.panel.d / 1000, H = L.rows * ph;
     const kit = rigKit(h), nDiscs = discsPerFoot(rigOf(w), panel, H);
     const floor = -H / 2 - SPIDER.baseH, R = SPIDER.tube / 2;
@@ -1278,6 +1314,7 @@ export class Viewport {
       h.add(g);
       // Base de chão por baixo da 1.ª linha.
       box(g, pw * 0.985, SPIDER.baseH - 0.004, pd + 0.008, 0, floor + SPIDER.baseH / 2, 0, dark);
+      if (!L.towers.includes(frames.indexOf(f))) continue;
       // Pé traseiro: 2 tubos, ferragem de ligação à base, pé nivelador.
       for (const sx of [-legX, legX]) tube(g, V(sx, legY, zb), V(sx, legY, zb - SPIDER.legLen), R, alu);
       box(g, SPIDER.legW, 0.08, 0.03, 0, legY, zb - 0.015, steel);
@@ -1306,10 +1343,10 @@ export class Viewport {
       const a = f.yawDeg * DEG;
       return V(f.center[0] + Math.sin(a) * zr, y, f.center[2] + Math.cos(a) * zr);
     };
-    for (let i = 0; i + 1 < frames.length; i++)
+    for (let t = 0; t + 1 < L.towers.length; t++)
       for (let m = 0; m < L.modules; m++) {
         const y = t0 + m * SPIDER.module + SPIDER.braceAt;
-        const a = rearOf(frames[i], y), b = rearOf(frames[i + 1], y);
+        const a = rearOf(frames[L.towers[t]], y), b = rearOf(frames[L.towers[t + 1]], y);
         tube(h, a, b, R * 0.96, alu);
         for (const p of [a, b]) tube(h, V(p.x, p.y - 0.03, p.z), V(p.x, p.y + 0.03, p.z), R + 0.01, dark);
       }
@@ -1451,6 +1488,56 @@ export class Viewport {
   }
 
   /** Truss: tubos principais e diagonais em zigue-zague, em coordenadas locais do grupo. */
+  /** Estrado StageDex: tampo de contraplacado com aro de alumínio por deck, 4 pernas Ø48 por deck, EasyRail e escada. */
+  private buildStage(h: THREE.Group, st: StageItem): void {
+    const { w, d, deck } = stageSize(st);
+    const cols = Math.max(1, Math.round(st.cols)), rows = Math.max(1, Math.round(st.rows));
+    const H = Math.max(0, st.pos[1]);
+    const kit = rigKit(h), { V, box, tube, mats } = kit;
+    const top = new THREE.MeshLambertMaterial({ color: 0x5b4632 });
+    const frame = new THREE.MeshLambertMaterial({ color: 0xa9b0ba });
+    for (let c = 0; c < cols; c++)
+      for (let r = 0; r < rows; r++) {
+        const x = -w / 2 + (c + 0.5) * deck.w, z = -d / 2 + (r + 0.5) * deck.d;
+        const m = box(h, deck.w - 0.006, 0.018, deck.d - 0.006, x, -0.009, z, top);
+        m.layers.enable(OCCLUDER);
+        box(h, deck.w - 0.004, deck.t - 0.018, deck.d - 0.004, x, -0.018 - (deck.t - 0.018) / 2, z, frame);
+        if (H > deck.t + 0.01)
+          for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+            const lx = x + sx * (deck.w / 2 - 0.07), lz = z + sz * (deck.d / 2 - 0.07);
+            tube(h, V(lx, -H, lz), V(lx, -deck.t, lz), LEG.d / 2, mats.steel);
+            tube(h, V(lx, -H, lz), V(lx, -H + 0.012, lz), 0.045, mats.dark);
+          }
+      }
+    // EasyRail: postes a ≤ 1 m e corrimão em cima e a meio.
+    const rail = (ax: number, az: number, bx: number, bz: number) => {
+      const len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(len - 1e-6));
+      for (let i = 0; i <= n; i++) { const t = i / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t; tube(h, V(x, 0, z), V(x, RAIL.h, z), 0.024, mats.alu); }
+      for (const y of [RAIL.h, RAIL.h / 2]) tube(h, V(ax, y, az), V(bx, y, bz), 0.02, mats.alu);
+    };
+    const rs = st.rails ?? {};
+    if (rs.front) rail(-w / 2, d / 2, w / 2, d / 2);
+    if (rs.back) rail(-w / 2, -d / 2, w / 2, -d / 2);
+    if (rs.left) rail(-w / 2, -d / 2, -w / 2, d / 2);
+    if (rs.right) rail(w / 2, -d / 2, w / 2, d / 2);
+    // Escada a meio do lado escolhido.
+    if (st.stairs && st.stairs !== 'none' && H > STEP.rise) {
+      const g = new THREE.Group();
+      const side = st.stairs;
+      g.rotation.y = { front: 0, back: Math.PI, left: -Math.PI / 2, right: Math.PI / 2 }[side];
+      g.position.set(side === 'left' ? -w / 2 : side === 'right' ? w / 2 : 0, 0, side === 'front' ? d / 2 : side === 'back' ? -d / 2 : 0);
+      h.add(g);
+      const n = Math.max(1, Math.round(H / STEP.rise) - 1), rise = H / (n + 1);
+      for (let i = 0; i < n; i++) {
+        const y = -(i + 1) * rise, z = (i + 0.5) * STEP.run;
+        box(g, STEP.w, 0.03, STEP.run, 0, y - 0.015, z, top);
+        const hb = H + y - 0.03;
+        if (hb > 0.005) box(g, STEP.w - 0.02, hb, STEP.run - 0.01, 0, -H + hb / 2, z, frame);
+      }
+      for (const sx of [-1, 1]) tube(g, V(sx * STEP.w / 2, -H + 0.9, n * STEP.run), V(sx * STEP.w / 2, 0.9, 0), 0.02, mats.alu);
+    }
+  }
+
   private buildTruss(h: THREE.Group, t: TrussItem): void {
     const T = trussType(t.model);
     const offs = chordOffsets(T);

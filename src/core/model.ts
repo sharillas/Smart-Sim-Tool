@@ -131,6 +131,11 @@ export interface LedWiring {
    * 'ports' = portas livres da mesma controladora (a seguir às principais); 'processor' = controladora espelho.
    */
   backup?: 'none' | 'ports' | 'processor';
+  /** Modelo das controladoras de backup no modo 'processor' ('' = o mesmo da principal). */
+  backupProcessor?: string;
+  /** Controladoras de reserva (redundância, sem cabos ligados): quantidade e modelo ('' = o da principal). */
+  spares?: number;
+  spareProcessor?: string;
   /** Disjuntor de cada circuito de corrente (A). */
   circuitA: number;
   powerMode: 'auto' | 'manual';
@@ -159,11 +164,29 @@ export interface DiagNode {
   x: number;
   y: number;
   ports?: { id: string; label: string; dir: 'in' | 'out'; type: string; count: number }[];
+  /** Parede LED: n.º de portas de dados / de backup à mão (em vez das da cablagem). */
+  ledPorts?: number;
+  ledBackup?: number;
 }
-export interface DiagLink { id: string; from: DiagPort; to: DiagPort; label?: string }
+/**
+ * Ligação. `route` = caminho ortogonal: valores alternados x, y, x… (n.º ímpar) — sai da porta na horizontal até x1,
+ * sobe/desce até y1, segue até x2… e no fim desce até à altura da entrada. Sem `route`, caminho automático.
+ */
+export interface DiagLink { id: string; from: DiagPort; to: DiagPort; label?: string; route?: number[] }
 export interface Diagram { nodes: DiagNode[]; links: DiagLink[] }
 
-export type Item = SurfaceItem | ProjectorItem | LedWallItem | TrussItem;
+/** Estrado Prolyte StageDex: `pos` = centro do tampo (pos[1] = altura do palco); colunas × filas de decks. */
+export interface StageItem extends Base {
+  type: 'stage';
+  /** Id do deck (core/stagedex.ts). */
+  deck: string;
+  cols: number;
+  rows: number;
+  rails?: { front?: boolean; back?: boolean; left?: boolean; right?: boolean };
+  stairs?: 'none' | 'front' | 'back' | 'left' | 'right';
+}
+
+export type Item = SurfaceItem | ProjectorItem | LedWallItem | TrussItem | StageItem;
 
 /** Distância medida com a régua (pontos em metros). */
 export interface Measure { id: string; a: Vec3; b: Vec3 }
@@ -185,7 +208,23 @@ export interface Project {
   power?: Partial<PowerCfg>;
   /** Show para o cliente: timeline de conteúdo nas superfícies e ambiente. */
   show?: Partial<ShowCfg>;
+  /** Sala / pavilhão onde decorre o evento (só referência: não recebe projeção). */
+  venue?: Venue;
 }
+
+/** Sala / pavilhão: caixa de largura (X) × comprimento (Z) × altura, com o centro do chão em (x, 0, z). */
+export interface Venue {
+  on: boolean;
+  w: number;
+  d: number;
+  h: number;
+  x: number;
+  z: number;
+  /** Paredes a mostrar (frente = +Z, fundo = −Z). */
+  walls: { front: boolean; back: boolean; left: boolean; right: boolean };
+  ceiling: boolean;
+}
+export const defaultVenue = (): Venue => ({ on: true, w: 30, d: 50, h: 10, x: 0, z: 0, walls: { front: false, back: true, left: true, right: true }, ceiling: false });
 
 export const PROJECTOR_COLORS = ['#ff8a3d', '#3db8ff', '#7ddc5a', '#e85ad6', '#ffd23d', '#5af0d0', '#ff5a6e', '#a78bfa'];
 
@@ -222,6 +261,10 @@ export function newLedWall(n: number, panel: string): LedWallItem {
 
 export function newTruss(n: number, model: string): TrussItem {
   return { id: newId('t'), type: 'truss', name: `Truss ${n}`, model, length: 6, radius: 0, pos: [0, 6, 8], rot: [0, 0, 0] };
+}
+
+export function newStage(n: number, deck: string): StageItem {
+  return { id: newId('st'), type: 'stage', name: `Estrado ${n}`, deck, cols: 4, rows: 3, pos: [0, 0.6, 4], rot: [0, 0, 0], rails: { back: true, left: true, right: true }, stairs: 'front' };
 }
 
 export function emptyProject(): Project {

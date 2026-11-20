@@ -30,10 +30,14 @@ export function nodePorts(node: DiagNode, project: Project, cat: Catalog): PortG
   if (node.kind === 'ledwall') {
     const wall = project.items.find((i) => i.id === node.ref);
     const res = wall?.type === 'ledwall' ? analyzeWiring(wall, cat, project.settings) : null;
-    const groups: PortGroup[] = [{ id: 'in-led', label: 'Porta', dir: 'in', type: 'led', count: Math.max(1, res?.data.length ?? 1) }];
+    const data = node.ledPorts && node.ledPorts > 0 ? node.ledPorts : Math.max(1, res?.data.length ?? 1);
+    const groups: PortGroup[] = [{ id: 'in-led', label: 'Porta', dir: 'in', type: 'led', count: data }];
     // Backup: o cabo entra pelo último painel de cada cadeia (anel ou controladora espelho).
-    if (res && res.backup.mode !== 'none' && res.backup.ports.length)
-      groups.push({ id: 'in-led-b', label: 'Backup', dir: 'in', type: 'led', count: res.backup.ports.length });
+    const bk = node.ledBackup !== undefined && node.ledBackup >= 0 ? node.ledBackup
+      : res && res.backup.mode !== 'none' ? res.backup.ports.length : 0;
+    if (bk > 0) groups.push({ id: 'in-led-b', label: 'Backup', dir: 'in', type: 'led', count: bk });
+    // Portas acrescentadas à mão (ex.: entrada de fibra, saída de loop).
+    for (const p of node.ports ?? []) groups.push(p as PortGroup);
     return groups;
   }
   return (node.ports ?? []) as PortGroup[];
@@ -48,6 +52,38 @@ export function nodeSubtitle(node: DiagNode, project: Project, cat: Catalog): st
 }
 
 export interface PortRow { group: PortGroup; index: number; used: boolean; label: string }
+
+export interface Pt { x: number; y: number }
+
+/** Caminho automático: em L a meio caminho, ou a contornar quando a entrada fica atrás da saída. */
+export function autoRoute(p1: Pt, p2: Pt): number[] {
+  const r10 = (v: number) => Math.round(v / 10) * 10;
+  if (p2.x - p1.x >= 40) return [r10((p1.x + p2.x) / 2)];
+  return [r10(p1.x + 24), r10((p1.y + p2.y) / 2), r10(p2.x - 24)];
+}
+
+/** Pontos do caminho ortogonal de uma ligação (saída p1 → entrada p2). */
+export function routePoints(p1: Pt, p2: Pt, route?: number[]): Pt[] {
+  const r = route && route.length % 2 === 1 ? route : autoRoute(p1, p2);
+  const pts: Pt[] = [p1];
+  let cur = { ...p1 };
+  r.forEach((v, i) => { cur = i % 2 === 0 ? { x: v, y: cur.y } : { x: cur.x, y: v }; pts.push(cur); });
+  pts.push({ x: cur.x, y: p2.y }, p2);
+  return pts;
+}
+
+/** Acrescenta uma dobra a meio do troço `seg` (1…n) do caminho. */
+export function addBend(p1: Pt, p2: Pt, route: number[] | undefined, seg: number): number[] {
+  const r = route && route.length % 2 === 1 ? [...route] : autoRoute(p1, p2);
+  const pts = routePoints(p1, p2, r);
+  const a = pts[seg], b = pts[seg + 1];
+  if (!a || !b || seg < 1 || seg > r.length) return r;
+  const vertical = Math.abs(a.x - b.x) < 1e-6;
+  const v = r[seg - 1];
+  const mid = Math.round((vertical ? (a.y + b.y) / 2 : (a.x + b.x) / 2) / 10) * 10;
+  r.splice(seg, 0, mid, v + 30);
+  return r;
+}
 
 /** Linhas visíveis de um nó: as portas em uso mais a próxima livre de cada grupo. */
 export function nodeRows(node: DiagNode, diagram: Diagram, project: Project, cat: Catalog): { inputs: PortRow[]; outputs: PortRow[] } {
@@ -188,22 +224,34 @@ export function generateDiagram(project: Project, cat: Catalog): Diagram {
         const u = Math.floor(i / proc.led.ethPorts);
         if (units[u]) link({ node: units[u].id, port: ledOut, index: i % proc.led.ethPorts }, { node: wall.id, port: 'in-led', index: i });
       }
-      // Backup: controladoras espelho (com a mesma fonte) ou portas livres das principais.
+      // Backup: controladoras espelho (podem ser de outro modelo) ou portas livres das principais.
       const eth = proc.led.ethPorts;
+      const bp = res.backup.processor ?? proc, beth = bp.led?.ethPorts ?? eth;
+      const bOut = bp.ports.find((g) => g.dir === 'out' && g.type === 'led')?.id ?? 'out-led';
       const mirrors: DiagNode[] = [];
       if (res.backup.mode === 'processor')
-        for (let u = 0; u < res.processorsNeeded; u++) {
-          const used = Math.max(0, Math.min(eth, res.backup.ports.length - u * eth));
-          const p = node({ kind: 'device', device: proc.id, label: `${proc.model}${res.processorsNeeded > 1 ? ` #${u + 1}` : ''} (backup) — ${item.name}`, x: 360, y: yProc });
+        for (let u = 0; u < res.backup.processors; u++) {
+          const used = Math.max(0, Math.min(beth, res.backup.ports.length - u * beth));
+          const p = node({ kind: 'device', device: bp.id, label: `${bp.model}${res.backup.processors > 1 ? ` #${u + 1}` : ''} (backup) — ${item.name}`, x: 360, y: yProc });
           yProc += NODE_HEAD + Math.max(4, used + 2) * NODE_ROW + NODE_PAD + 24;
           mirrors.push(p);
           feed(p);
         }
       res.backup.ports.forEach((gi, i) => {
-        const owner = res.backup.mode === 'processor' ? mirrors : units;
-        const u = Math.floor(gi / eth);
-        if (owner[u]) link({ node: owner[u].id, port: ledOut, index: gi % eth }, { node: wall.id, port: 'in-led-b', index: i });
+        if (res.backup.mode === 'processor') {
+          const u = Math.floor(gi / beth);
+          if (mirrors[u]) link({ node: mirrors[u].id, port: bOut, index: gi % beth }, { node: wall.id, port: 'in-led-b', index: i });
+        } else {
+          const u = Math.floor(gi / eth);
+          if (units[u]) link({ node: units[u].id, port: ledOut, index: gi % eth }, { node: wall.id, port: 'in-led-b', index: i });
+        }
       });
+      // Reservas (redundância): controladoras prontas a trocar, sem cabos ao LED.
+      const sp = res.spares.processor ?? proc;
+      for (let u = 0; u < res.spares.count; u++) {
+        node({ kind: 'device', device: sp.id, label: `${sp.model} (reserva${res.spares.count > 1 ? ` #${u + 1}` : ''}) — ${item.name}`, x: 360, y: yProc });
+        yProc += NODE_HEAD + 4 * NODE_ROW + NODE_PAD + 24;
+      }
     }
     y = Math.max(y + NODE_HEAD + ports * NODE_ROW + NODE_PAD + 24, yProc);
   }

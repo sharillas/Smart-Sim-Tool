@@ -56,25 +56,33 @@ test('Spider: o exemplo do desenho (2 × 4 cabinets) dá 2 pés, 2 módulos de t
 
 test('Spider numa parede curva: o travamento acompanha a curva', () => {
   const p = cat.led('traulux-trent-26-flex')!;
-  const a = spiderLayout(wall({ panel: 'traulux-trent-26-flex', cols: 4, curveDeg: 30 }), p);
-  const b = spiderLayout(wall({ panel: 'traulux-trent-26-flex', cols: 4, curveDeg: -30 }), p);
+  // Stacks em todas as colunas (0,5 m) para comparar com o reto.
+  const a = spiderLayout(wall({ panel: 'traulux-trent-26-flex', cols: 4, curveDeg: 30 }), p, 0.5);
+  const b = spiderLayout(wall({ panel: 'traulux-trent-26-flex', cols: 4, curveDeg: -30 }), p, 0.5);
   assert.equal(a.braceLen.length, 3);
   assert.ok((a.braceLen[0] - 0.5) * (b.braceLen[0] - 0.5) < 0, 'côncavo e convexo afastam/aproximam as torres');
 });
 
-test('Spider: material, pesos, derrube e aviso de altura', () => {
+test('Spider: stacks de 2 em 2 m, material, pesos, derrube e aviso de altura', () => {
   const panel = cat.led('traulux-trent-26-reto')!;
+  // 4 colunas = 2 m: stacks nas duas pontas (colunas 1 e 4), a 1,5 m.
   const r = analyzeRig(wall({ cols: 4 }), panel, emptyProject());
   assert.equal(r.system, 'spider');
-  assert.equal(r.stacks, 4);
+  assert.equal(r.stacks, 2);
+  assert.deepEqual(r.supports, [0, 3]);
+  near(r.spanM, 1.5, 1e-9);
   const qty = (re: RegExp) => r.bom.find((l) => re.test(l.name))?.qty ?? 0;
-  assert.equal(qty(/pé traseiro/), 4);
-  assert.equal(qty(/módulo de torre/), 8);
-  assert.equal(qty(/braço/), 16);
+  assert.equal(qty(/pé traseiro/), 2);
+  assert.equal(qty(/módulo de torre/), 4);
+  assert.equal(qty(/braço/), 8);
   assert.equal(qty(/base de chão/), 4);
-  assert.equal(qty(/Tubo Ø50/), 3 * 2);
-  assert.equal(qty(/giratória/), 12);
-  const hw = 4 * (SPIDER_HW.base.kg + SPIDER_HW.leg.kg + 2 * SPIDER_HW.module.kg + 4 * SPIDER_HW.arm.kg) + 6 * 0.5 * SPIDER_HW.brace.kgPerM + 12 * SPIDER_HW.swivel.kg;
+  assert.equal(qty(/Tubo Ø50/), 2);
+  assert.equal(qty(/giratória/), 4);
+  const hw = 4 * SPIDER_HW.base.kg + 2 * (SPIDER_HW.leg.kg + 2 * SPIDER_HW.module.kg + 4 * SPIDER_HW.arm.kg) + 2 * 1.5 * SPIDER_HW.brace.kgPerM + 4 * SPIDER_HW.swivel.kg;
+  // 8 colunas (4 m): 3 stacks, nunca a mais de 2 m.
+  const r8 = analyzeRig(wall({ cols: 8 }), panel, emptyProject());
+  assert.deepEqual(r8.supports, [0, 4, 7]);
+  assert.ok(r8.spanM <= 2 + 1e-9);
   near(r.hardwareKg, hw, 1e-6);
   assert.ok(!r.warnings.some((x) => /acima do chão/.test(x)), 'pousada na base');
   assert.ok(r.warnings.some((x) => /Spider/.test(x)));

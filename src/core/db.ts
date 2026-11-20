@@ -112,6 +112,11 @@ export interface DbDevice {
   ports: PortGroup[];
   led?: LedCapacity;
   powerW?: number;
+  /** Peso (kg) e medidas L × P × A (mm) da ficha. */
+  kg?: number;
+  sizeMm?: [number, number, number];
+  /** Equipamento que existe em stock (aparece primeiro nas listas). */
+  stock?: boolean;
   /** 'fabricante' | 'secundario' | 'generico'. */
   verified: string;
   note?: string;

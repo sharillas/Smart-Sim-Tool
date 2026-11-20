@@ -3,7 +3,7 @@
 // Corrente: cada painel mostra o circuito e a ordem, pintado com a cor da fase; a entrada diz o quadro, a saída e a corrente.
 import type { Catalog } from '../core/db';
 import type { Project } from '../core/model';
-import { CHAIN_COLORS, WiringResult, backupLabel, portLabel } from '../core/wiring';
+import { CHAIN_COLORS, WiringResult, backupLabel, ctrlText, portLabel } from '../core/wiring';
 import { OUTLETS, PHASE_COLORS, PowerPlan, slotsOf } from '../core/power';
 import { BLACK, FRAME, GREY, LIGHT, Sheet, TB, hex, num } from './sheet';
 import { rgb } from 'pdf-lib';
@@ -94,7 +94,7 @@ export function drawAssemblySheet(s: Sheet, project: Project, cat: Catalog, r: W
     `Vista de frente · ${r.cols} × ${r.rows} painéis · colunas da esquerda, linhas de baixo para cima.`,
     'Em cada painel: porta · ordem na cadeia. O disco é a entrada do cabo da controladora (IN), as setas seguem o cabo.',
     r.backup.mode === 'none' ? 'Sem backup.' : `Backup (B): cabo da ${r.backup.mode === 'ports' ? 'porta de backup' : 'controladora de backup'} ao último painel de cada cadeia.`,
-    r.processor ? `Controladora: ${r.processorsNeeded} × ${r.processor.brand} ${r.processor.model}${r.backup.processors ? ` + ${r.backup.processors} de backup` : ''}.` : 'Controladora por escolher.',
+    r.processor ? `Controladoras: ${ctrlText(r)}.` : 'Controladora por escolher.',
   ] : [
     `Vista de frente · ${r.cols} × ${r.rows} painéis · circuitos de ${r.wiring.circuitA} A (80 % = ${Math.round(r.circuitW)} W).`,
     'Em cada painel: circuito · ordem. A cor do painel é a fase; o disco é a entrada da corrente, com o quadro, a saída e a corrente.',

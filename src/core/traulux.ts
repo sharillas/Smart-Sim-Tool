@@ -53,13 +53,15 @@ export const isSpider = (panel: DbLed | undefined): boolean => panel?.stack === 
 export interface SpiderLayout {
   cols: number;
   rows: number;
+  /** Colunas com pé + torre + pesos (regra: no máximo a cada `spacingM`, 2 m por defeito). */
+  towers: number[];
   /** Módulos de torre por coluna. */
   modules: number;
   /** Braços por coluna (um por linha). */
   arms: number;
   /** Tubos de travamento: um por módulo entre cada par de torres vizinhas. */
   braces: number;
-  /** Comprimento de cada tubo de travamento (m), pela ordem das colunas. */
+  /** Comprimento de cada tubo de travamento (m), entre torres vizinhas. */
   braceLen: number[];
   /** Altura do topo da torre acima do chão (m). */
   towerTop: number;
@@ -69,25 +71,35 @@ export interface SpiderLayout {
   depth: number;
 }
 
-export function spiderLayout(w: LedWallItem, panel: DbLed): SpiderLayout {
+/** Colunas onde vão os stacks: as duas pontas e no meio a no máximo `spacingM` (2 m por defeito). */
+export function stackColumns(cols: number, pw: number, spacingM: number): number[] {
+  if (cols <= 1) return [0];
+  const step = Math.max(1, Math.floor(spacingM / pw + 1e-6));
+  const n = Math.ceil((cols - 1) / step - 1e-9);
+  return Array.from({ length: n + 1 }, (_, i) => Math.round((i * (cols - 1)) / n));
+}
+
+export function spiderLayout(w: LedWallItem, panel: DbLed, spacingM = 2): SpiderLayout {
   const cols = Math.max(1, Math.round(w.cols)), rows = Math.max(1, Math.round(w.rows));
   const H = rows * (panel.panel.h / 1000), pd = panel.panel.d / 1000;
   // A torre tem de chegar ao topo da parede (o último braço fica 13 mm acima).
   const need = SPIDER.baseH + H + SPIDER.armDy + 0.02 - SPIDER.towerY;
   const modules = Math.max(1, Math.ceil(need / SPIDER.module - 1e-6));
   const frames = ledColumns({ ...w, cols }, panel);
+  const towers = stackColumns(cols, panel.panel.w / 1000, spacingM);
   const braceLen: number[] = [];
-  for (let i = 0; i + 1 < cols; i++) {
+  for (let t = 0; t + 1 < towers.length; t++) {
+    const i = towers[t], j = towers[t + 1];
     // Tubo de trás de cada torre (no plano da coluna, para trás das costas).
     const p = (f: (typeof frames)[number]) => {
       const a = f.yawDeg * (Math.PI / 180), back = pd / 2 + SPIDER.rear;
       return [f.center[0] - Math.sin(a) * back, f.center[2] - Math.cos(a) * back];
     };
-    const a = p(frames[i]), b = p(frames[i + 1]);
+    const a = p(frames[i]), b = p(frames[j]);
     braceLen.push(Math.hypot(b[0] - a[0], b[1] - a[1]));
   }
   return {
-    cols, rows, modules, arms: rows, braces: (cols - 1) * modules, braceLen,
+    cols, rows, towers, modules, arms: rows, braces: (towers.length - 1) * modules, braceLen,
     towerTop: SPIDER.towerY + modules * SPIDER.module, baseH: SPIDER.baseH, depth: pd + SPIDER.legLen,
   };
 }

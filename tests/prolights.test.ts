@@ -89,7 +89,7 @@ test('Lastro em discos de 10 kg: regra da casa (1 m = 2, 2 m = 3, 3 m = 4) e mat
   const t = analyzeRig(wall({ panel: 'traulux-trent-26-reto', pos: [0, 0.12 + 1.5, 0] }), cat.led('traulux-trent-26-reto'), emptyProject());
   assert.equal(t.system, 'spider');
   assert.equal(t.discs, 4);
-  assert.ok(t.bom.some((l) => /Disco de ferro/.test(l.name) && l.qty === 8 * 4));
+  assert.ok(t.bom.some((l) => /Disco de ferro/.test(l.name) && l.qty === 3 * 4), '3 stacks (de 2 em 2 m) × 4 discos');
 });
 
 test('Derrube: com os discos sugeridos passa; Upad III usa o mesmo sistema', () => {

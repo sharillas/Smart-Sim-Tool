@@ -303,6 +303,10 @@
   "uniUpad3": {
    "t": "Unilumin — Upad III 2.6 (ficha técnica e desenho)",
    "u": "https://www.unilumin.com/"
+  },
+  "stockManuais": {
+   "t": "Manuais NovaStar em stock (MCTRL4K Rev1.0.3, MCTRL R5 Rev1.0.1, MX40 Pro V1.5.1, CVT4K-S V1.0.1)",
+   "u": "https://www.novastar.tech/"
   }
  },
  "conventions": {
@@ -4532,8 +4536,16 @@
    "note": "8,8 MP por DP/HDMI (8,3 MP por DVI). OPT1 leva as portas 1–8 e OPT2 as 9–16; OPT3/4 são cópias.",
    "src": [
     "novaMctrl4k",
-    "novaMctrl4kPorts"
-   ]
+    "novaMctrl4kPorts",
+    "stockManuais"
+   ],
+   "kg": 4.6,
+   "sizeMm": [
+    482.6,
+    372.0,
+    96.0
+   ],
+   "stock": true
   },
   {
    "id": "novastar-mctrl-r5",
@@ -4591,15 +4603,23 @@
    "note": "Até 3840×1080 a 60 Hz. Rotação de imagem. OPT1 leva as portas 1–8; OPT2 é cópia.",
    "src": [
     "novaR5",
-    "novaR5Ports"
-   ]
+    "novaR5Ports",
+    "stockManuais"
+   ],
+   "kg": 4.3,
+   "sizeMm": [
+    482.6,
+    334.6,
+    52.0
+   ],
+   "stock": true
   },
   {
    "id": "novastar-mx40-pro",
    "brand": "NovaStar",
    "model": "MX40 Pro",
    "category": "Controladora LED",
-   "powerW": 70,
+   "powerW": 95,
    "ports": [
     {
      "id": "in-hdmi",
@@ -4668,11 +4688,54 @@
     "maxHeight": 10240
    },
    "verified": "fabricante",
-   "note": "A ficha NovaStar V1.1.0 indica até 9 MP; usa-se 8,8 MP. Com receiving cards A10s Pro, 10 bit carrega 480 000 px por porta em vez de 325 000.",
+   "note": "Ficha V1.5.1: 20 portas Gigabit (até 9 MP; usa-se 8,8 MP), 4 OPT 10G em modo de 20 ou 40 portas, 95 W máx., 7,5 kg. Com receiving cards A10s Pro, 10 bit carrega 480 000 px por porta em vez de 325 000.",
    "src": [
     "novaMx40",
     "novaMx40Ports",
-    "mlMx40"
+    "mlMx40",
+    "stockManuais"
+   ],
+   "kg": 7.5,
+   "sizeMm": [
+    482.6,
+    467.0,
+    94.2
+   ],
+   "stock": true
+  },
+  {
+   "id": "novastar-cvt4k-s",
+   "brand": "NovaStar",
+   "model": "CVT4K-S",
+   "category": "Conversor de fibra",
+   "powerW": 10,
+   "kg": 4.6,
+   "sizeMm": [
+    500.0,
+    386.0,
+    96.0
+   ],
+   "stock": true,
+   "ports": [
+    {
+     "id": "in-opt",
+     "label": "OPT (1–2 principais, 3–4 backup)",
+     "dir": "in",
+     "type": "fiber",
+     "count": 4
+    },
+    {
+     "id": "out-led",
+     "label": "Ethernet (Neutrik)",
+     "dir": "out",
+     "type": "led",
+     "count": 16
+    }
+   ],
+   "verified": "fabricante",
+   "note": "Conversor fibra ↔ Ethernet: OPT1 leva as portas 1–8 e OPT2 as 9–16; OPT3 e OPT4 são o backup de OPT1 e OPT2. Fonte redundante dupla, 10 W, 4,6 kg.",
+   "src": [
+    "stockManuais"
    ]
   },
   {

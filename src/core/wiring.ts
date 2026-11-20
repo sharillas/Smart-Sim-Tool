@@ -37,7 +37,9 @@ export interface WiringResult {
    * Backup: porta (índice global, 0 = porta 1 da unidade 1) que liga ao último painel de cada cadeia, e controladoras
    * de backup a acrescentar (modo espelho). Sem backup: ports vazio.
    */
-  backup: { mode: 'none' | 'ports' | 'processor'; ports: number[]; processors: number };
+  backup: { mode: 'none' | 'ports' | 'processor'; ports: number[]; processors: number; processor: DbDevice | null };
+  /** Controladoras de reserva (redundância). */
+  spares: { count: number; processor: DbDevice | null };
   unassignedData: number[];
   unassignedPower: number[];
   warnings: string[];
@@ -133,6 +135,20 @@ export function analyzeWiring(item: LedWallItem, cat: Catalog, settings: Setting
 
   const warnings: string[] = [];
   let processorsNeeded = 0;
+  // Controladora de backup: pode ser de outro modelo; leva uma porta por cadeia, pela mesma ordem.
+  const bproc = backupMode === 'processor' ? cat.device(wiring.backupProcessor || '') ?? processor : null;
+  let backupProcessors = 0;
+  if (backupMode === 'processor') {
+    const cap = bproc?.led;
+    backupProcessors = cap ? Math.max(1, Math.ceil(mainLast / cap.ethPorts), Math.ceil(totalPixels / cap.maxPixels)) : Math.max(1, 1);
+    if (bproc && bproc.id !== processor?.id) {
+      const bpx = portCapacity(bproc, wiring);
+      const over = data.findIndex((c) => c.load > bpx * 1.0001);
+      if (over >= 0) warnings.push(`Backup: a porta ${over + 1} leva ${c0(data[over].load)} px e uma porta da ${bproc.model} só leva ${c0(bpx)} px.`);
+      if (cap?.maxWidth && resX > cap.maxWidth) warnings.push(`Backup: largura de ${resX} px excede o máximo de ${cap.maxWidth} px da ${bproc.model}.`);
+    }
+  }
+  const spareProc = (wiring.spares ?? 0) > 0 ? cat.device(wiring.spareProcessor || '') ?? processor : null;
   if (!processor) warnings.push('Sem controladora escolhida: a capacidade por porta usa o valor típico de 650 000 px.');
   else if (processor.led) {
     const cap = processor.led;
@@ -163,16 +179,29 @@ export function analyzeWiring(item: LedWallItem, cat: Catalog, settings: Setting
   return {
     id: item.id, name: item.name, cols, rows, wiring, processor, pxPerPort, tilePixels, tileWatts, totalPixels, resX, resY,
     data, power, circuitW, processorsNeeded, unassignedData, unassignedPower, warnings,
-    backup: { mode: backupMode, ports: backupPorts, processors: backupMode === 'processor' ? Math.max(1, processorsNeeded) : 0 },
+    backup: { mode: backupMode, ports: backupPorts, processors: backupProcessors, processor: backupMode === 'processor' ? bproc : null },
+    spares: { count: Math.max(0, Math.round(wiring.spares ?? 0)), processor: spareProc },
   };
 }
 
+/** Resumo das controladoras de uma parede: principais, backup e reservas. */
+export function ctrlText(res: WiringResult): string {
+  if (!res.processor) return 'por escolher';
+  const parts = [`${res.processorsNeeded} × ${res.processor.brand} ${res.processor.model}`];
+  if (res.backup.processors) parts.push(`${res.backup.processors} × ${(res.backup.processor ?? res.processor).model} de backup`);
+  if (res.spares.count) parts.push(`${res.spares.count} × ${(res.spares.processor ?? res.processor).model} de reserva`);
+  return parts.join(' + ');
+}
+
+const c0 = (x: number) => Math.round(x).toLocaleString('pt-PT');
+
 /** Nome de uma porta pelo índice global: «P3» ou «P3 #2» (unidade 2); `backupUnit` = na controladora de backup. */
-export function portLabel(res: Pick<WiringResult, 'processor' | 'processorsNeeded'>, gi: number, backupUnit = false): string {
-  const ports = res.processor?.led?.ethPorts ?? 0;
+export function portLabel(res: Pick<WiringResult, 'processor' | 'processorsNeeded'> & { backup?: WiringResult['backup'] }, gi: number, backupUnit = false): string {
+  const proc = backupUnit ? res.backup?.processor ?? res.processor : res.processor;
+  const ports = proc?.led?.ethPorts ?? 0;
   if (!ports) return `P${gi + 1}${backupUnit ? ' (backup)' : ''}`;
   const unit = Math.floor(gi / ports);
-  const many = res.processorsNeeded > 1 || unit > 0;
+  const many = (backupUnit ? res.backup?.processors ?? res.processorsNeeded : res.processorsNeeded) > 1 || unit > 0;
   return `P${(gi % ports) + 1}${backupUnit ? ` · backup${many ? ` #${unit + 1}` : ''}` : many ? ` #${unit + 1}` : ''}`;
 }
 

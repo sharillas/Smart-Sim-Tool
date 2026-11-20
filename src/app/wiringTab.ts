@@ -1,7 +1,7 @@
 // Aba "Cablagem LED": cadeias de sinal por porta e circuitos de corrente, tile a tile.
 // As ligações desenham-se como no NovaStar SmartLCT: escolhe-se a porta e arrasta-se o rato pelos tiles.
 import { Corner, LedWallItem, LedWiring, wiringOf } from '../core/model';
-import { CHAIN_COLORS, ChainInfo, WiringResult, backupLabel, removeTile, strokeStart, strokeTo, trimChains } from '../core/wiring';
+import { CHAIN_COLORS, ChainInfo, WiringResult, backupLabel, ctrlText, removeTile, strokeStart, strokeTo, trimChains } from '../core/wiring';
 import { CSV_FLAVOURS, CsvFlavour, controllerCsv, flavourOf } from '../core/ledexport';
 import { BOARD_TYPES, OUTLETS, OutletKind, PHASE_COLORS, PowerBoard, PowerCfg, newBoard, powerOf, slotsOf } from '../core/power';
 
@@ -102,7 +102,14 @@ export function createWiringTab(host: HTMLElement, ctx: AppCtx): Tab {
           w.backup ?? 'none', (v) => edit(wall, (x) => { x.backup = v as LedWiring['backup']; })),
           (w.backup ?? 'none') === 'none' ? 'O cabo de backup liga ao último painel de cada cadeia.' : res.backup.mode === 'ports'
             ? 'Cada cadeia tem uma porta de backup, a seguir às principais, ligada ao último painel (anel).'
-            : `${res.backup.processors} controladora(s) de backup, com as mesmas portas, ligadas ao último painel de cada cadeia.`),
+            : `${res.backup.processors} × ${res.backup.processor?.model ?? 'controladora'} de backup, uma porta por cadeia, ligadas ao último painel de cada cadeia.`),
+        layer === 'data' && (w.backup ?? 'none') === 'processor' && labelled('Modelo da controladora de backup',
+          pick([['', 'O mesmo da principal'], ...procs.slice(1)], w.backupProcessor ?? '', (v) => edit(wall, (x) => { x.backupProcessor = v; })),
+          'Pode ser outro modelo (ex.: MX40 Pro principal e MCTRL4K de backup); a app avisa se não aguentar as cadeias.'),
+        layer === 'data' && h('div', { class: 'inline' },
+          labelled('Controladoras de reserva', pick(['0', '1', '2', '3', '4'].map((q): [string, string] => [q, q === '0' ? 'Nenhuma' : q]), String(w.spares ?? 0),
+            (v) => edit(wall, (x) => { x.spares = +v; })), 'Redundância: unidades prontas a trocar, sem cabos.'),
+          (w.spares ?? 0) > 0 && labelled('Modelo', pick([['', 'O mesmo da principal'], ...procs.slice(1)], w.spareProcessor ?? '', (v) => edit(wall, (x) => { x.spareProcessor = v; })))),
         layer === 'power' && labelled('Disjuntor por circuito', pick([10, 13, 16, 20, 32].map((a): [string, string] => [String(a), `${a} A`]), String(w.circuitA),
           (v) => edit(wall, (x) => { x.circuitA = +v; })), `${big(res.circuitW)} W úteis a 80 % · ${big(res.tileWatts)} W por tile`),
         manual && h('div', { class: 'actions wrap' },
@@ -387,7 +394,7 @@ export function createWiringTab(host: HTMLElement, ctx: AppCtx): Tab {
         ['Por tile', `${big(res.tilePixels)} px`],
         ['Capacidade por porta', `${big(res.pxPerPort)} px · ${cap} tiles`],
         ['Portas usadas', ports ? `${usedPorts} de ${ports * Math.max(1, res.processorsNeeded)}` : String(usedPorts)],
-        ['Controladoras', res.processor ? `${res.processorsNeeded} × ${res.processor.model}${res.backup.processors ? ` + ${res.backup.processors} de backup` : ''}` : '—'],
+        ['Controladoras', res.processor ? ctrlText(res) : '—'],
       ] : [
         ['Potência máxima', `${big(totalW)} W`],
         ['Circuitos', `${usedPorts} × ${res.wiring.circuitA} A`],

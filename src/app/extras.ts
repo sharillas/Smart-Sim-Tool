@@ -138,8 +138,9 @@ export function openProcessors(project: Project, analysis: Analysis): void {
   const HUES = ['#4c6ef5', '#12b886', '#fab005', '#e64980', '#7950f2', '#15aabf', '#fd7e14', '#82c91e'];
   const cards: HTMLElement[] = [];
   let k = 0;
-  const unitCard = (res: WiringResult, u: number, backup: boolean) => {
-    const ports = res.processor?.led?.ethPorts ?? 0;
+  const unitCard = (res: WiringResult, u: number, backup: boolean, spare = false) => {
+    const proc = spare ? res.spares.processor ?? res.processor! : backup ? res.backup.processor ?? res.processor! : res.processor!;
+    const ports = spare ? 0 : proc.led?.ethPorts ?? 0;
     const color = HUES[k++ % HUES.length];
     const cells: HTMLElement[] = [];
     for (let p = 0; p < ports; p++) {
@@ -158,14 +159,15 @@ export function openProcessors(project: Project, analysis: Analysis): void {
       }, String(p + 1)));
     }
     return h('div', { class: 'pcard', style: `border-color:${color}` },
-      h('div', { class: 'phead', style: `background:${color}` }, `${res.processor!.brand} ${res.processor!.model} #${u + 1}${backup ? ' (backup)' : ''}`),
-      h('div', { class: 'psub' }, `${res.name} · ${res.data.filter((c) => c.tiles.length).length} cadeias`),
+      h('div', { class: 'phead', style: `background:${color}` }, `${proc.brand} ${proc.model} #${u + 1}${spare ? ' (reserva)' : backup ? ' (backup)' : ''}`),
+      h('div', { class: 'psub' }, spare ? `${res.name} · pronta a trocar, sem cabos` : `${res.name} · ${res.data.filter((c) => c.tiles.length).length} cadeias`),
       h('div', { class: 'pports' }, ...cells));
   };
   for (const res of analysis.wiring) {
     if (!res.processor) continue;
     for (let u = 0; u < res.processorsNeeded; u++) cards.push(unitCard(res, u, false));
-    if (res.backup.mode === 'processor') for (let u = 0; u < res.processorsNeeded; u++) cards.push(unitCard(res, u, true));
+    if (res.backup.mode === 'processor') for (let u = 0; u < res.backup.processors; u++) cards.push(unitCard(res, u, true));
+    for (let u = 0; u < res.spares.count; u++) cards.push(unitCard(res, u, false, true));
   }
   const missing = analysis.wiring.filter((r) => !r.processor).map((r) => r.name);
   const body = h('div', { class: 'body' },

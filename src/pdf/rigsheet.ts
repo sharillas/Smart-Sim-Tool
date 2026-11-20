@@ -54,12 +54,12 @@ export function drawRigSheet(s: Sheet, project: Project, cat: Catalog, r: RigRes
   } else if (spider) {
     s.line(fx - 4, gy, fx + fw + 4, gy, 0.3, GREY);
     s.rect(fx, gy, fw, SPIDER.baseH * k, 0.2, hex('#3a3f47'));
-    for (let c = 0; c < cols; c++) {
+    r.supports.forEach((c, i) => {
       const x = fx + (c + 0.5) * pw * k;
       s.line(x, gy - 1, x, gy - 4, 0.6, hex('#8a7a2a'));
-      if (cols <= 24 || c % 2 === 0) s.text(`${c + 1}`, x, gy - 6.5, 5.5, { anchor: 'c', bold: true });
-    }
-    s.text(`Traulux Spider: ${cols} pés + torres (1 por coluna) · ${r.modules} módulo(s) de 1040 mm`, fx + fw / 2, gy - 11.5, 6.5, { anchor: 'c', color: GREY });
+      s.text(`S${i + 1}`, x, gy - 6.5, 5.5, { anchor: 'c', bold: true });
+    });
+    s.text(`Traulux Spider: ${r.stacks} stacks (pé + torre + pesos) a ${num(r.spanM, 2)} m · ${r.modules} módulo(s) de 1040 mm`, fx + fw / 2, gy - 11.5, 6.5, { anchor: 'c', color: GREY });
   } else {
     s.line(fx - 4, gy, fx + fw + 4, gy, 0.3, GREY);
     for (let i = 0; i < r.stacks; i++) {

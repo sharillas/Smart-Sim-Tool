@@ -1,165 +1,671 @@
 {
   "sources": {
-    "novaMctrl4k": { "t": "NovaStar MCTRL4K — Specifications", "u": "https://shop.ccisolutions.com/StoreFront/jsp/pdf/NOV-MCTRL4K_specifications.pdf" },
-    "novaMctrl4kPorts": { "t": "NovaStar MCTRL4K — Specifications (capacidade por porta)", "u": "https://blocks.digis.ru/upload/iblock/95b/Spetsifikatsiya-Novastar-MCTRL4K.pdf" },
-    "novaR5": { "t": "NovaStar MCTRL R5 — Specifications V1.0.2", "u": "https://www.rentex.com/wp-content/uploads/2019/11/NovaStar-MCTRL-R5-Mfr-Spec-Sheet.pdf" },
-    "novaR5Ports": { "t": "Dynamo LED Displays — MCTRL R5 (capacidade por porta)", "u": "https://dynamo-led-displays.co.uk/novastar-mctrl-r5-led-controller/" },
-    "novaMx40": { "t": "NovaStar MX40 Pro — Specifications V1.1.0", "u": "https://www.logando.de/wp-content/uploads/2024/02/MX40-Pro-LED-Display-Controller-Specifications-V1.1.0-1.pdf" },
-    "novaMx40Ports": { "t": "NovaStar MX40 Pro — Specifications V1.0.0 (capacidade por porta)", "u": "https://cdn.shopify.com/s/files/1/0150/7190/3844/files/MX40_Pro_LED_Display_Controller_Specifications-V1.0.0.pdf" },
-    "mlMx40": { "t": "Music & Lights — NovaStar MX40 Pro", "u": "https://musiclights.it/product/NOVAMX40PRO?lang=EN" },
-    "barcoE2g2": { "t": "Barco — Specifications of E2 Gen 2", "u": "https://www.barco.com/manuals/R5905948/l74n3y1d3887.html" },
-    "barcoE2g2Out": { "t": "Barco — E2 Gen 2 (saídas)", "u": "https://www.barco.com/de/product/e2-gen-2" },
-    "barcoEncore3": { "t": "Rentex — Barco Encore3 (configuração standard)", "u": "https://www.rentex.com/?p=24497" },
-    "bmdStudio": { "t": "Blackmagic Design — Studio Camera models", "u": "https://www.blackmagicdesign.com/products/blackmagicstudiocamera/models" },
-    "bmdAtem": { "t": "Thomann — Blackmagic ATEM 1 M/E Constellation HD", "u": "https://www.thomann.de/gb/cat_BF_blackmagic_design.html" }
+    "novaMctrl4k": {
+      "t": "NovaStar MCTRL4K — Specifications",
+      "u": "https://shop.ccisolutions.com/StoreFront/jsp/pdf/NOV-MCTRL4K_specifications.pdf"
+    },
+    "novaMctrl4kPorts": {
+      "t": "NovaStar MCTRL4K — Specifications (capacidade por porta)",
+      "u": "https://blocks.digis.ru/upload/iblock/95b/Spetsifikatsiya-Novastar-MCTRL4K.pdf"
+    },
+    "novaR5": {
+      "t": "NovaStar MCTRL R5 — Specifications V1.0.2",
+      "u": "https://www.rentex.com/wp-content/uploads/2019/11/NovaStar-MCTRL-R5-Mfr-Spec-Sheet.pdf"
+    },
+    "novaR5Ports": {
+      "t": "Dynamo LED Displays — MCTRL R5 (capacidade por porta)",
+      "u": "https://dynamo-led-displays.co.uk/novastar-mctrl-r5-led-controller/"
+    },
+    "novaMx40": {
+      "t": "NovaStar MX40 Pro — Specifications V1.1.0",
+      "u": "https://www.logando.de/wp-content/uploads/2024/02/MX40-Pro-LED-Display-Controller-Specifications-V1.1.0-1.pdf"
+    },
+    "novaMx40Ports": {
+      "t": "NovaStar MX40 Pro — Specifications V1.0.0 (capacidade por porta)",
+      "u": "https://cdn.shopify.com/s/files/1/0150/7190/3844/files/MX40_Pro_LED_Display_Controller_Specifications-V1.0.0.pdf"
+    },
+    "mlMx40": {
+      "t": "Music & Lights — NovaStar MX40 Pro",
+      "u": "https://musiclights.it/product/NOVAMX40PRO?lang=EN"
+    },
+    "barcoE2g2": {
+      "t": "Barco — Specifications of E2 Gen 2",
+      "u": "https://www.barco.com/manuals/R5905948/l74n3y1d3887.html"
+    },
+    "barcoE2g2Out": {
+      "t": "Barco — E2 Gen 2 (saídas)",
+      "u": "https://www.barco.com/de/product/e2-gen-2"
+    },
+    "barcoEncore3": {
+      "t": "Rentex — Barco Encore3 (configuração standard)",
+      "u": "https://www.rentex.com/?p=24497"
+    },
+    "bmdStudio": {
+      "t": "Blackmagic Design — Studio Camera models",
+      "u": "https://www.blackmagicdesign.com/products/blackmagicstudiocamera/models"
+    },
+    "bmdAtem": {
+      "t": "Thomann — Blackmagic ATEM 1 M/E Constellation HD",
+      "u": "https://www.thomann.de/gb/cat_BF_blackmagic_design.html"
+    },
+    "stockManuais": {
+      "t": "Manuais NovaStar em stock (MCTRL4K Rev1.0.3, MCTRL R5 Rev1.0.1, MX40 Pro V1.5.1, CVT4K-S V1.0.1)",
+      "u": "https://www.novastar.tech/"
+    }
   },
   "devices": [
     {
-      "id": "novastar-mctrl4k", "brand": "NovaStar", "model": "MCTRL4K", "category": "Controladora LED", "powerW": 30,
+      "id": "novastar-mctrl4k",
+      "brand": "NovaStar",
+      "model": "MCTRL4K",
+      "category": "Controladora LED",
+      "powerW": 30,
       "ports": [
-        { "id": "in-dp", "label": "DP 1.2", "dir": "in", "type": "dp", "count": 1 },
-        { "id": "in-hdmi", "label": "HDMI 2.0", "dir": "in", "type": "hdmi", "count": 1 },
-        { "id": "in-dvi", "label": "DVI dual-link", "dir": "in", "type": "dvi", "count": 2 },
-        { "id": "out-led", "label": "Ethernet", "dir": "out", "type": "led", "count": 16 },
-        { "id": "out-opt", "label": "OPT 10G", "dir": "out", "type": "fiber", "count": 4 }
+        {
+          "id": "in-dp",
+          "label": "DP 1.2",
+          "dir": "in",
+          "type": "dp",
+          "count": 1
+        },
+        {
+          "id": "in-hdmi",
+          "label": "HDMI 2.0",
+          "dir": "in",
+          "type": "hdmi",
+          "count": 1
+        },
+        {
+          "id": "in-dvi",
+          "label": "DVI dual-link",
+          "dir": "in",
+          "type": "dvi",
+          "count": 2
+        },
+        {
+          "id": "out-led",
+          "label": "Ethernet",
+          "dir": "out",
+          "type": "led",
+          "count": 16
+        },
+        {
+          "id": "out-opt",
+          "label": "OPT 10G",
+          "dir": "out",
+          "type": "fiber",
+          "count": 4
+        }
       ],
-      "led": { "ethPorts": 16, "optPorts": 4, "maxPixels": 8800000, "pxPerPort8": 650000, "pxPerPort10": 320000, "maxWidth": 7680, "maxHeight": 7680 },
+      "led": {
+        "ethPorts": 16,
+        "optPorts": 4,
+        "maxPixels": 8800000,
+        "pxPerPort8": 650000,
+        "pxPerPort10": 320000,
+        "maxWidth": 7680,
+        "maxHeight": 7680
+      },
       "verified": "fabricante",
       "note": "8,8 MP por DP/HDMI (8,3 MP por DVI). OPT1 leva as portas 1–8 e OPT2 as 9–16; OPT3/4 são cópias.",
-      "src": ["novaMctrl4k", "novaMctrl4kPorts"]
+      "src": [
+        "novaMctrl4k",
+        "novaMctrl4kPorts",
+        "stockManuais"
+      ],
+      "kg": 4.6,
+      "sizeMm": [
+        482.6,
+        372.0,
+        96.0
+      ],
+      "stock": true
     },
     {
-      "id": "novastar-mctrl-r5", "brand": "NovaStar", "model": "MCTRL R5", "category": "Controladora LED", "powerW": 25,
+      "id": "novastar-mctrl-r5",
+      "brand": "NovaStar",
+      "model": "MCTRL R5",
+      "category": "Controladora LED",
+      "powerW": 25,
       "ports": [
-        { "id": "in-sdi", "label": "6G-SDI", "dir": "in", "type": "sdi", "count": 1 },
-        { "id": "in-hdmi", "label": "HDMI 1.4", "dir": "in", "type": "hdmi", "count": 1 },
-        { "id": "in-dvi", "label": "DVI dual-link", "dir": "in", "type": "dvi", "count": 1 },
-        { "id": "out-led", "label": "Ethernet", "dir": "out", "type": "led", "count": 8 },
-        { "id": "out-opt", "label": "OPT 10G", "dir": "out", "type": "fiber", "count": 2 }
+        {
+          "id": "in-sdi",
+          "label": "6G-SDI",
+          "dir": "in",
+          "type": "sdi",
+          "count": 1
+        },
+        {
+          "id": "in-hdmi",
+          "label": "HDMI 1.4",
+          "dir": "in",
+          "type": "hdmi",
+          "count": 1
+        },
+        {
+          "id": "in-dvi",
+          "label": "DVI dual-link",
+          "dir": "in",
+          "type": "dvi",
+          "count": 1
+        },
+        {
+          "id": "out-led",
+          "label": "Ethernet",
+          "dir": "out",
+          "type": "led",
+          "count": 8
+        },
+        {
+          "id": "out-opt",
+          "label": "OPT 10G",
+          "dir": "out",
+          "type": "fiber",
+          "count": 2
+        }
       ],
-      "led": { "ethPorts": 8, "optPorts": 2, "maxPixels": 4140000, "pxPerPort8": 650000, "pxPerPort10": 325000, "maxWidth": 3840, "maxHeight": null },
+      "led": {
+        "ethPorts": 8,
+        "optPorts": 2,
+        "maxPixels": 4140000,
+        "pxPerPort8": 650000,
+        "pxPerPort10": 325000,
+        "maxWidth": 3840,
+        "maxHeight": null
+      },
       "verified": "fabricante",
       "note": "Até 3840×1080 a 60 Hz. Rotação de imagem. OPT1 leva as portas 1–8; OPT2 é cópia.",
-      "src": ["novaR5", "novaR5Ports"]
-    },
-    {
-      "id": "novastar-mx40-pro", "brand": "NovaStar", "model": "MX40 Pro", "category": "Controladora LED", "powerW": 70,
-      "ports": [
-        { "id": "in-hdmi", "label": "HDMI 2.0", "dir": "in", "type": "hdmi", "count": 3 },
-        { "id": "in-dp", "label": "DP 1.2", "dir": "in", "type": "dp", "count": 1 },
-        { "id": "in-sdi", "label": "12G-SDI", "dir": "in", "type": "sdi", "count": 1 },
-        { "id": "in-ref", "label": "Genlock", "dir": "in", "type": "ref", "count": 1 },
-        { "id": "out-led", "label": "Ethernet", "dir": "out", "type": "led", "count": 20 },
-        { "id": "out-opt", "label": "OPT 10G", "dir": "out", "type": "fiber", "count": 4 },
-        { "id": "out-hdmi", "label": "HDMI loop", "dir": "out", "type": "hdmi", "count": 3 },
-        { "id": "out-sdi", "label": "SDI loop", "dir": "out", "type": "sdi", "count": 1 }
+      "src": [
+        "novaR5",
+        "novaR5Ports",
+        "stockManuais"
       ],
-      "led": { "ethPorts": 20, "optPorts": 4, "maxPixels": 8800000, "pxPerPort8": 650000, "pxPerPort10": 325000, "maxWidth": 10240, "maxHeight": 10240 },
-      "verified": "fabricante",
-      "note": "A ficha NovaStar V1.1.0 indica até 9 MP; usa-se 8,8 MP. Com receiving cards A10s Pro, 10 bit carrega 480 000 px por porta em vez de 325 000.",
-      "src": ["novaMx40", "novaMx40Ports", "mlMx40"]
+      "kg": 4.3,
+      "sizeMm": [
+        482.6,
+        334.6,
+        52.0
+      ],
+      "stock": true
     },
     {
-      "id": "barco-e2-gen2", "brand": "Barco", "model": "E2 Gen 2", "category": "Processador de imagem",
+      "id": "novastar-mx40-pro",
+      "brand": "NovaStar",
+      "model": "MX40 Pro",
+      "category": "Controladora LED",
+      "powerW": 95,
       "ports": [
-        { "id": "in-sdi", "label": "12G-SDI", "dir": "in", "type": "sdi", "count": 16 },
-        { "id": "in-hdmi", "label": "HDMI 2.0", "dir": "in", "type": "hdmi", "count": 12 },
-        { "id": "in-dp", "label": "DP 1.2", "dir": "in", "type": "dp", "count": 12 },
-        { "id": "in-ref", "label": "Genlock", "dir": "in", "type": "ref", "count": 1 },
-        { "id": "out-hdmi", "label": "HDMI 2.0", "dir": "out", "type": "hdmi", "count": 13 },
-        { "id": "out-sdi", "label": "12G-SDI", "dir": "out", "type": "sdi", "count": 4 },
-        { "id": "out-dp", "label": "DP 1.2", "dir": "out", "type": "dp", "count": 1 }
+        {
+          "id": "in-hdmi",
+          "label": "HDMI 2.0",
+          "dir": "in",
+          "type": "hdmi",
+          "count": 3
+        },
+        {
+          "id": "in-dp",
+          "label": "DP 1.2",
+          "dir": "in",
+          "type": "dp",
+          "count": 1
+        },
+        {
+          "id": "in-sdi",
+          "label": "12G-SDI",
+          "dir": "in",
+          "type": "sdi",
+          "count": 1
+        },
+        {
+          "id": "in-ref",
+          "label": "Genlock",
+          "dir": "in",
+          "type": "ref",
+          "count": 1
+        },
+        {
+          "id": "out-led",
+          "label": "Ethernet",
+          "dir": "out",
+          "type": "led",
+          "count": 20
+        },
+        {
+          "id": "out-opt",
+          "label": "OPT 10G",
+          "dir": "out",
+          "type": "fiber",
+          "count": 4
+        },
+        {
+          "id": "out-hdmi",
+          "label": "HDMI loop",
+          "dir": "out",
+          "type": "hdmi",
+          "count": 3
+        },
+        {
+          "id": "out-sdi",
+          "label": "SDI loop",
+          "dir": "out",
+          "type": "sdi",
+          "count": 1
+        }
+      ],
+      "led": {
+        "ethPorts": 20,
+        "optPorts": 4,
+        "maxPixels": 8800000,
+        "pxPerPort8": 650000,
+        "pxPerPort10": 325000,
+        "maxWidth": 10240,
+        "maxHeight": 10240
+      },
+      "verified": "fabricante",
+      "note": "Ficha V1.5.1: 20 portas Gigabit (até 9 MP; usa-se 8,8 MP), 4 OPT 10G em modo de 20 ou 40 portas, 95 W máx., 7,5 kg. Com receiving cards A10s Pro, 10 bit carrega 480 000 px por porta em vez de 325 000.",
+      "src": [
+        "novaMx40",
+        "novaMx40Ports",
+        "mlMx40",
+        "stockManuais"
+      ],
+      "kg": 7.5,
+      "sizeMm": [
+        482.6,
+        467.0,
+        94.2
+      ],
+      "stock": true
+    },
+    {
+      "id": "novastar-cvt4k-s",
+      "brand": "NovaStar",
+      "model": "CVT4K-S",
+      "category": "Conversor de fibra",
+      "powerW": 10,
+      "kg": 4.6,
+      "sizeMm": [
+        500.0,
+        386.0,
+        96.0
+      ],
+      "stock": true,
+      "ports": [
+        {
+          "id": "in-opt",
+          "label": "OPT (1–2 principais, 3–4 backup)",
+          "dir": "in",
+          "type": "fiber",
+          "count": 4
+        },
+        {
+          "id": "out-led",
+          "label": "Ethernet (Neutrik)",
+          "dir": "out",
+          "type": "led",
+          "count": 16
+        }
+      ],
+      "verified": "fabricante",
+      "note": "Conversor fibra ↔ Ethernet: OPT1 leva as portas 1–8 e OPT2 as 9–16; OPT3 e OPT4 são o backup de OPT1 e OPT2. Fonte redundante dupla, 10 W, 4,6 kg.",
+      "src": [
+        "stockManuais"
+      ]
+    },
+    {
+      "id": "barco-e2-gen2",
+      "brand": "Barco",
+      "model": "E2 Gen 2",
+      "category": "Processador de imagem",
+      "ports": [
+        {
+          "id": "in-sdi",
+          "label": "12G-SDI",
+          "dir": "in",
+          "type": "sdi",
+          "count": 16
+        },
+        {
+          "id": "in-hdmi",
+          "label": "HDMI 2.0",
+          "dir": "in",
+          "type": "hdmi",
+          "count": 12
+        },
+        {
+          "id": "in-dp",
+          "label": "DP 1.2",
+          "dir": "in",
+          "type": "dp",
+          "count": 12
+        },
+        {
+          "id": "in-ref",
+          "label": "Genlock",
+          "dir": "in",
+          "type": "ref",
+          "count": 1
+        },
+        {
+          "id": "out-hdmi",
+          "label": "HDMI 2.0",
+          "dir": "out",
+          "type": "hdmi",
+          "count": 13
+        },
+        {
+          "id": "out-sdi",
+          "label": "12G-SDI",
+          "dir": "out",
+          "type": "sdi",
+          "count": 4
+        },
+        {
+          "id": "out-dp",
+          "label": "DP 1.2",
+          "dir": "out",
+          "type": "dp",
+          "count": 1
+        }
       ],
       "verified": "fabricante",
       "note": "Configuração máxima: 40 entradas em 8 cartas e 18 conectores de saída em 4 cartas. O sistema é modular — a configuração real depende das cartas instaladas.",
-      "src": ["barcoE2g2", "barcoE2g2Out"]
+      "src": [
+        "barcoE2g2",
+        "barcoE2g2Out"
+      ]
     },
     {
-      "id": "barco-encore3", "brand": "Barco", "model": "Encore3", "category": "Processador de imagem",
+      "id": "barco-encore3",
+      "brand": "Barco",
+      "model": "Encore3",
+      "category": "Processador de imagem",
       "ports": [
-        { "id": "in-hdmi", "label": "HDMI 2.0", "dir": "in", "type": "hdmi", "count": 9 },
-        { "id": "in-dp", "label": "DP 1.2", "dir": "in", "type": "dp", "count": 5 },
-        { "id": "in-sdi", "label": "12G-SDI", "dir": "in", "type": "sdi", "count": 4 },
-        { "id": "in-ref", "label": "Genlock", "dir": "in", "type": "ref", "count": 1 },
-        { "id": "out-hdmi", "label": "HDMI 2.0", "dir": "out", "type": "hdmi", "count": 5 },
-        { "id": "out-sdi", "label": "12G-SDI", "dir": "out", "type": "sdi", "count": 4 },
-        { "id": "out-dp", "label": "DP", "dir": "out", "type": "dp", "count": 1 }
+        {
+          "id": "in-hdmi",
+          "label": "HDMI 2.0",
+          "dir": "in",
+          "type": "hdmi",
+          "count": 9
+        },
+        {
+          "id": "in-dp",
+          "label": "DP 1.2",
+          "dir": "in",
+          "type": "dp",
+          "count": 5
+        },
+        {
+          "id": "in-sdi",
+          "label": "12G-SDI",
+          "dir": "in",
+          "type": "sdi",
+          "count": 4
+        },
+        {
+          "id": "in-ref",
+          "label": "Genlock",
+          "dir": "in",
+          "type": "ref",
+          "count": 1
+        },
+        {
+          "id": "out-hdmi",
+          "label": "HDMI 2.0",
+          "dir": "out",
+          "type": "hdmi",
+          "count": 5
+        },
+        {
+          "id": "out-sdi",
+          "label": "12G-SDI",
+          "dir": "out",
+          "type": "sdi",
+          "count": 4
+        },
+        {
+          "id": "out-dp",
+          "label": "DP",
+          "dir": "out",
+          "type": "dp",
+          "count": 1
+        }
       ],
       "verified": "secundario",
       "note": "Configuração standard (16 entradas e 8 saídas 4K60). A Barco marca estas especificações como preliminares; sistema modular.",
-      "src": ["barcoEncore3"]
+      "src": [
+        "barcoEncore3"
+      ]
     },
     {
-      "id": "bmd-studio-4k-pro-g2", "brand": "Blackmagic Design", "model": "Studio Camera 4K Pro G2", "category": "Câmara",
+      "id": "bmd-studio-4k-pro-g2",
+      "brand": "Blackmagic Design",
+      "model": "Studio Camera 4K Pro G2",
+      "category": "Câmara",
       "ports": [
-        { "id": "out-sdi", "label": "12G-SDI", "dir": "out", "type": "sdi", "count": 1 },
-        { "id": "out-hdmi", "label": "HDMI", "dir": "out", "type": "hdmi", "count": 1 },
-        { "id": "in-sdi", "label": "12G-SDI retorno", "dir": "in", "type": "sdi", "count": 1 },
-        { "id": "io-eth", "label": "10G Ethernet", "dir": "out", "type": "eth", "count": 1 }
+        {
+          "id": "out-sdi",
+          "label": "12G-SDI",
+          "dir": "out",
+          "type": "sdi",
+          "count": 1
+        },
+        {
+          "id": "out-hdmi",
+          "label": "HDMI",
+          "dir": "out",
+          "type": "hdmi",
+          "count": 1
+        },
+        {
+          "id": "in-sdi",
+          "label": "12G-SDI retorno",
+          "dir": "in",
+          "type": "sdi",
+          "count": 1
+        },
+        {
+          "id": "io-eth",
+          "label": "10G Ethernet",
+          "dir": "out",
+          "type": "eth",
+          "count": 1
+        }
       ],
       "verified": "fabricante",
       "note": "O retorno SDI leva programa, tally, talkback e controlo de câmara.",
-      "src": ["bmdStudio"]
+      "src": [
+        "bmdStudio"
+      ]
     },
     {
-      "id": "bmd-studio-6k-pro", "brand": "Blackmagic Design", "model": "Studio Camera 6K Pro", "category": "Câmara",
+      "id": "bmd-studio-6k-pro",
+      "brand": "Blackmagic Design",
+      "model": "Studio Camera 6K Pro",
+      "category": "Câmara",
       "ports": [
-        { "id": "out-sdi", "label": "12G-SDI", "dir": "out", "type": "sdi", "count": 1 },
-        { "id": "out-hdmi", "label": "HDMI", "dir": "out", "type": "hdmi", "count": 1 },
-        { "id": "in-sdi", "label": "12G-SDI retorno", "dir": "in", "type": "sdi", "count": 1 },
-        { "id": "io-eth", "label": "10G Ethernet", "dir": "out", "type": "eth", "count": 1 }
+        {
+          "id": "out-sdi",
+          "label": "12G-SDI",
+          "dir": "out",
+          "type": "sdi",
+          "count": 1
+        },
+        {
+          "id": "out-hdmi",
+          "label": "HDMI",
+          "dir": "out",
+          "type": "hdmi",
+          "count": 1
+        },
+        {
+          "id": "in-sdi",
+          "label": "12G-SDI retorno",
+          "dir": "in",
+          "type": "sdi",
+          "count": 1
+        },
+        {
+          "id": "io-eth",
+          "label": "10G Ethernet",
+          "dir": "out",
+          "type": "eth",
+          "count": 1
+        }
       ],
       "verified": "fabricante",
       "note": "Sensor 6K Super 35, montagem EF.",
-      "src": ["bmdStudio"]
+      "src": [
+        "bmdStudio"
+      ]
     },
     {
-      "id": "bmd-atem-1me-constellation-hd", "brand": "Blackmagic Design", "model": "ATEM 1 M/E Constellation HD", "category": "Mesa de mistura",
+      "id": "bmd-atem-1me-constellation-hd",
+      "brand": "Blackmagic Design",
+      "model": "ATEM 1 M/E Constellation HD",
+      "category": "Mesa de mistura",
       "ports": [
-        { "id": "in-sdi", "label": "3G-SDI", "dir": "in", "type": "sdi", "count": 10 },
-        { "id": "out-sdi", "label": "3G-SDI aux", "dir": "out", "type": "sdi", "count": 6 }
+        {
+          "id": "in-sdi",
+          "label": "3G-SDI",
+          "dir": "in",
+          "type": "sdi",
+          "count": 10
+        },
+        {
+          "id": "out-sdi",
+          "label": "3G-SDI aux",
+          "dir": "out",
+          "type": "sdi",
+          "count": 6
+        }
       ],
       "verified": "secundario",
       "note": "Entradas e saídas aux segundo a ficha de um revendedor; confirmar restantes conectores.",
-      "src": ["bmdAtem"]
+      "src": [
+        "bmdAtem"
+      ]
     },
     {
-      "id": "generic-media-server", "brand": "Genérico", "model": "Media server", "category": "Fonte",
+      "id": "generic-media-server",
+      "brand": "Genérico",
+      "model": "Media server",
+      "category": "Fonte",
       "ports": [
-        { "id": "out-dp", "label": "DisplayPort", "dir": "out", "type": "dp", "count": 4 },
-        { "id": "out-hdmi", "label": "HDMI", "dir": "out", "type": "hdmi", "count": 2 },
-        { "id": "out-sdi", "label": "SDI", "dir": "out", "type": "sdi", "count": 2 },
-        { "id": "in-ref", "label": "Genlock", "dir": "in", "type": "ref", "count": 1 }
+        {
+          "id": "out-dp",
+          "label": "DisplayPort",
+          "dir": "out",
+          "type": "dp",
+          "count": 4
+        },
+        {
+          "id": "out-hdmi",
+          "label": "HDMI",
+          "dir": "out",
+          "type": "hdmi",
+          "count": 2
+        },
+        {
+          "id": "out-sdi",
+          "label": "SDI",
+          "dir": "out",
+          "type": "sdi",
+          "count": 2
+        },
+        {
+          "id": "in-ref",
+          "label": "Genlock",
+          "dir": "in",
+          "type": "ref",
+          "count": 1
+        }
       ],
       "verified": "generico"
     },
     {
-      "id": "generic-laptop", "brand": "Genérico", "model": "Portátil", "category": "Fonte",
+      "id": "generic-laptop",
+      "brand": "Genérico",
+      "model": "Portátil",
+      "category": "Fonte",
       "ports": [
-        { "id": "out-hdmi", "label": "HDMI", "dir": "out", "type": "hdmi", "count": 1 },
-        { "id": "out-dp", "label": "USB-C / DP", "dir": "out", "type": "dp", "count": 1 }
+        {
+          "id": "out-hdmi",
+          "label": "HDMI",
+          "dir": "out",
+          "type": "hdmi",
+          "count": 1
+        },
+        {
+          "id": "out-dp",
+          "label": "USB-C / DP",
+          "dir": "out",
+          "type": "dp",
+          "count": 1
+        }
       ],
       "verified": "generico"
     },
     {
-      "id": "generic-camera", "brand": "Genérico", "model": "Câmara SDI", "category": "Câmara",
+      "id": "generic-camera",
+      "brand": "Genérico",
+      "model": "Câmara SDI",
+      "category": "Câmara",
       "ports": [
-        { "id": "out-sdi", "label": "SDI", "dir": "out", "type": "sdi", "count": 2 },
-        { "id": "in-ref", "label": "Genlock", "dir": "in", "type": "ref", "count": 1 }
+        {
+          "id": "out-sdi",
+          "label": "SDI",
+          "dir": "out",
+          "type": "sdi",
+          "count": 2
+        },
+        {
+          "id": "in-ref",
+          "label": "Genlock",
+          "dir": "in",
+          "type": "ref",
+          "count": 1
+        }
       ],
       "verified": "generico"
     },
     {
-      "id": "generic-monitor", "brand": "Genérico", "model": "Monitor", "category": "Monitorização",
+      "id": "generic-monitor",
+      "brand": "Genérico",
+      "model": "Monitor",
+      "category": "Monitorização",
       "ports": [
-        { "id": "in-hdmi", "label": "HDMI", "dir": "in", "type": "hdmi", "count": 1 },
-        { "id": "in-sdi", "label": "SDI", "dir": "in", "type": "sdi", "count": 1 }
+        {
+          "id": "in-hdmi",
+          "label": "HDMI",
+          "dir": "in",
+          "type": "hdmi",
+          "count": 1
+        },
+        {
+          "id": "in-sdi",
+          "label": "SDI",
+          "dir": "in",
+          "type": "sdi",
+          "count": 1
+        }
       ],
       "verified": "generico"
     },
     {
-      "id": "generic-sync", "brand": "Genérico", "model": "Gerador de sincronismo", "category": "Fonte",
-      "ports": [{ "id": "out-ref", "label": "Black burst / tri-level", "dir": "out", "type": "ref", "count": 6 }],
+      "id": "generic-sync",
+      "brand": "Genérico",
+      "model": "Gerador de sincronismo",
+      "category": "Fonte",
+      "ports": [
+        {
+          "id": "out-ref",
+          "label": "Black burst / tri-level",
+          "dir": "out",
+          "type": "ref",
+          "count": 6
+        }
+      ],
       "verified": "generico"
     }
   ]

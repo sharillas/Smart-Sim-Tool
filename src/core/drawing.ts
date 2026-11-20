@@ -5,6 +5,7 @@ import type { LedWallItem, Project, ProjectorItem, SurfaceItem } from './model';
 import type { Analysis } from './report';
 import { ledColumns } from './led';
 import { surfaceWorld } from './surface';
+import { stageSize } from './stagedex';
 import { chordOffsets, trussType, trussWorld } from './truss';
 
 export type ViewKind = 'plan' | 'front' | 'side';
@@ -165,6 +166,30 @@ export function buildView(project: Project, analysis: Analysis, cat: Catalog, vi
       prims.push({ k: 'poly', pts, closed: false, layer: 'surface', color: '#7a828e' });
     }
     addLabel(pr(trussWorld(item, 0).p), item.name, view === 'plan' ? -6 : 2);
+  }
+
+  // Sala / pavilhão: contorno do chão e do teto.
+  const v = project.venue;
+  if (v?.on) {
+    const C = (x: number, y: number, z: number): P2 => pr([v.x + x, y, v.z + z]);
+    for (const y of [0, v.h])
+      prims.push({ k: 'poly', pts: [C(-v.w / 2, y, -v.d / 2), C(v.w / 2, y, -v.d / 2), C(v.w / 2, y, v.d / 2), C(-v.w / 2, y, v.d / 2)], closed: true, layer: 'surface', color: '#b5bcc6' });
+  }
+
+  // Estrados: contorno de cada deck no tampo e a caixa até ao chão.
+  for (const item of project.items) {
+    if (item.type !== 'stage') continue;
+    const { w, d, deck } = stageSize(item);
+    const yaw = item.rot[0] * Math.PI / 180, c = Math.cos(yaw), sn = Math.sin(yaw);
+    const P = (x: number, y: number, z: number): P2 => pr([item.pos[0] + x * c + z * sn, y, item.pos[2] - x * sn + z * c]);
+    const H = item.pos[1];
+    for (let i = 0; i < Math.max(1, Math.round(item.cols)); i++)
+      for (let j = 0; j < Math.max(1, Math.round(item.rows)); j++) {
+        const x0 = -w / 2 + i * deck.w, z0 = -d / 2 + j * deck.d;
+        prims.push({ k: 'poly', pts: [P(x0, H, z0), P(x0 + deck.w, H, z0), P(x0 + deck.w, H, z0 + deck.d), P(x0, H, z0 + deck.d)], closed: true, layer: 'surface', color: '#8a6a45' });
+      }
+    for (const [x, z] of [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]]) prims.push({ k: 'poly', pts: [P(x, 0, z), P(x, H, z)], closed: false, layer: 'surface', color: '#8a6a45' });
+    addLabel(P(0, H, 0), item.name, view === 'plan' ? -6 : 2);
   }
 
   let n = 0;

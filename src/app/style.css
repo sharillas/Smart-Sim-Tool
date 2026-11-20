@@ -377,3 +377,8 @@ svg.ledfront g.tile:hover rect { stroke: #7fd1ff; stroke-width: 6; }
 .snapmark[data-k=edge] { color: #f87171; } .snapmark[data-k=edge]::before { height: 2px; top: 4px; border-width: 1px; }
 .snapmark[data-k=face] { color: #9aa3b0; } .snapmark[data-k=face]::before { width: 6px; height: 6px; left: 2px; top: 2px; border-radius: 50%; }
 .snapmark[data-k=floor] { color: #94a3b8; } .snapmark[data-k=floor]::before { border-style: dashed; }
+
+/* Diagrama: troços de ligação que se arrastam */
+svg.graph .hit.segx { cursor: ew-resize; }
+svg.graph .hit.segy { cursor: ns-resize; }
+svg.graph .seghandle { fill: #fff; stroke: #14171c; stroke-width: 1.5; }
