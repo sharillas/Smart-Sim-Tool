@@ -40,9 +40,76 @@ export interface WiringResult {
   backup: { mode: 'none' | 'ports' | 'processor'; ports: number[]; processors: number; processor: DbDevice | null };
   /** Controladoras de reserva (redundância). */
   spares: { count: number; processor: DbDevice | null };
+  /** Fibra até à parede (null = cabo de rede direto). */
+  fiber: FiberResult | null;
   unassignedData: number[];
   unassignedPower: number[];
   warnings: string[];
+}
+
+/** Uma fibra: da OPT de uma controladora à OPT de um conversor, com as portas (cadeias) que leva. */
+/** `procIdx` = índice da OPT entre as principais (ou entre as de backup, se `backup`). */
+export interface FiberLink { procUnit: number; procOpt: number; procIdx: number; cvt: number; cvtOpt: number; backup: boolean; chains: number[] }
+
+export interface FiberResult {
+  converter: DbDevice | null;
+  mode: 'SM' | 'MM';
+  units: number;
+  lengthM: number;
+  links: FiberLink[];
+  /** Porta Ethernet do conversor (1–16) e conversor (0…) que alimenta cada cadeia. */
+  feed: { cvt: number; port: number }[];
+}
+
+/** Distância máxima típica por tipo de fibra (m). */
+export const FIBER_MAX: Record<'SM' | 'MM', number> = { SM: 10_000, MM: 300 };
+
+/**
+ * Fibra: as cadeias agrupam-se pela OPT da controladora que as leva (porta Ethernet ÷ portas por OPT); cada grupo é uma fibra
+ * para a OPT1 ou OPT2 de um conversor (OPT1 → portas 1–8, OPT2 → 9–16). Com backup, a OPT de backup da controladora vai à OPT3/4.
+ */
+function fiberPlan(w: LedWiring, cat: Catalog, processor: DbDevice | null, processorsNeeded: number, data: ChainInfo[], warnings: string[]): FiberResult | null {
+  const f = w.fiber;
+  if (!f?.on) return null;
+  const conv = cat.device(f.converter) ?? null;
+  const mode = conv?.fiberMode ?? 'SM';
+  const cap = processor?.led;
+  const out: FiberResult = { converter: conv, mode, units: 0, lengthM: f.lengthM, links: [], feed: [] };
+  if (!processor || !cap) { warnings.push('Fibra: escolhe a controladora para ligar as OPT ao conversor.'); return out; }
+  // Uma cópia editada na biblioteca local pode ser anterior aos dados de fibra: usa os da base de dados.
+  const fb = cap.fiber ?? cat.builtinDevice(processor.id)?.led?.fiber;
+  if (!fb) { warnings.push(`Fibra: a ${processor.model} não tem saídas de fibra na base de dados.`); return out; }
+  const eth = cap.ethPorts, per = fb.perOpt, cvtPer = (conv?.ports.find((p) => p.dir === 'out' && p.type === 'led')?.count ?? 16) / 2;
+  const groups = new Map<string, { u: number; o: number; chains: number[] }>();
+  data.forEach((c, gi) => {
+    if (!c.tiles.length) return;
+    const u = Math.floor(gi / eth), local = gi % eth, o = Math.floor(local / per);
+    if (o >= fb.main) { warnings.push(`Fibra: a porta ${local + 1} da ${processor.model} não sai por nenhuma OPT principal.`); return; }
+    const k = `${u}:${o}`;
+    if (!groups.has(k)) groups.set(k, { u, o, chains: [] });
+    groups.get(k)!.chains.push(gi);
+  });
+  const list = [...groups.values()].sort((a, b) => a.u - b.u || a.o - b.o);
+  let lost = 0;
+  list.forEach((g, k) => {
+    const cvt = Math.floor(k / 2), side = k % 2;
+    out.links.push({ procUnit: g.u, procOpt: g.o + 1, procIdx: g.o, cvt, cvtOpt: side + 1, backup: false, chains: g.chains });
+    if (f.backup && fb.backup > 0) {
+      const bi = Math.min(g.o, fb.backup - 1);
+      out.links.push({ procUnit: g.u, procOpt: fb.main + bi + 1, procIdx: bi, cvt, cvtOpt: side + 3, backup: true, chains: g.chains });
+    }
+    for (const gi of g.chains) {
+      const p = (gi % eth) % per;
+      if (p >= cvtPer) lost++;
+      out.feed[gi] = { cvt, port: side * cvtPer + p + 1 };
+    }
+  });
+  out.units = Math.ceil(list.length / 2);
+  if (lost) warnings.push(`Fibra: a ${processor.model} leva ${per} portas por fibra e o ${conv?.model ?? 'conversor'} só tem ${cvtPer} saídas por fibra — ${lost} cadeia(s) ficam sem saída. Usa até ${cvtPer} portas por OPT ou outro conversor.`);
+  if (f.backup && !fb.backup) warnings.push(`Fibra: a ${processor.model} não tem OPT de backup.`);
+  if (f.lengthM > FIBER_MAX[mode]) warnings.push(`Fibra ${mode === 'SM' ? 'single mode' : 'multimode'} de ${f.lengthM} m: acima dos ~${FIBER_MAX[mode]} m típicos${mode === 'MM' ? ' — usa o CVT4K-S (single mode)' : ''}.`);
+  void processorsNeeded;
+  return out;
 }
 
 /** Ordem em serpentina a partir de um canto, agrupada por linhas (colunas se dir = 'v'). */
@@ -149,6 +216,7 @@ export function analyzeWiring(item: LedWallItem, cat: Catalog, settings: Setting
     }
   }
   const spareProc = (wiring.spares ?? 0) > 0 ? cat.device(wiring.spareProcessor || '') ?? processor : null;
+  const fiber = fiberPlan(wiring, cat, processor, processorsNeeded, data, warnings);
   if (!processor) warnings.push('Sem controladora escolhida: a capacidade por porta usa o valor típico de 650 000 px.');
   else if (processor.led) {
     const cap = processor.led;
@@ -181,6 +249,7 @@ export function analyzeWiring(item: LedWallItem, cat: Catalog, settings: Setting
     data, power, circuitW, processorsNeeded, unassignedData, unassignedPower, warnings,
     backup: { mode: backupMode, ports: backupPorts, processors: backupProcessors, processor: backupMode === 'processor' ? bproc : null },
     spares: { count: Math.max(0, Math.round(wiring.spares ?? 0)), processor: spareProc },
+    fiber,
   };
 }
 
@@ -190,6 +259,7 @@ export function ctrlText(res: WiringResult): string {
   const parts = [`${res.processorsNeeded} × ${res.processor.brand} ${res.processor.model}`];
   if (res.backup.processors) parts.push(`${res.backup.processors} × ${(res.backup.processor ?? res.processor).model} de backup`);
   if (res.spares.count) parts.push(`${res.spares.count} × ${(res.spares.processor ?? res.processor).model} de reserva`);
+  if (res.fiber?.units && res.fiber.converter) parts.push(`${res.fiber.units} × ${res.fiber.converter.model} (fibra)`);
   return parts.join(' + ');
 }
 
@@ -265,4 +335,18 @@ export function trimChains(chains: number[][]): number[][] {
   const out = chains.map((c) => [...c]);
   while (out.length && !out[out.length - 1].length) out.pop();
   return out;
+}
+
+/** Texto da fibra de uma parede: conversores, n.º de fibras e tipo. */
+export function fiberText(res: WiringResult): string | null {
+  const f = res.fiber;
+  if (!f) return null;
+  const main = f.links.filter((l) => !l.backup).length, bk = f.links.length - main;
+  return `${f.units} × ${f.converter?.model ?? 'conversor'} · ${main} fibra(s)${bk ? ` + ${bk} de backup` : ''} LC duplex ${f.mode === 'SM' ? 'single mode (OS2)' : 'multimode (OM3/OM4)'} de ${f.lengthM} m`;
+}
+
+/** Porta do conversor que alimenta uma cadeia («CVT #1 · P3»), ou null sem fibra. */
+export function fiberFeedLabel(res: WiringResult, chain: number): string | null {
+  const x = res.fiber?.feed[chain];
+  return x ? `${res.fiber!.converter?.model ?? 'CVT'}${res.fiber!.units > 1 ? ` #${x.cvt + 1}` : ''} · P${x.port}` : null;
 }

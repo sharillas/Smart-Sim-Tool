@@ -7,7 +7,7 @@ import {
   PROJECTOR_COLORS, defaultVenue, demoProject, emptyProject, newId, newLedWall, newProjector, newSurface, newStage, newTruss, parseProject,
 } from '../core/model';
 import { TRUSS_NOTE, TRUSS_TYPES, trussArcDeg, trussType } from '../core/truss';
-import { DISC, LedRig, RIG_NOTE, VERDICT_LABEL, defaultRig, discRule, rigOf, usesDiscs, usesOx, usesSpider } from '../core/rigging';
+import { DISC, LedRig, RIG_NOTE, VERDICT_LABEL, defaultRig, discRule, rigOf, usesDiscs, usesOx, usesSpider, usesSpiderFly } from '../core/rigging';
 import { OX_BASE_H, isOx } from '../core/prolightsox';
 import { DECKS, STAGE_NOTE, stageSize } from '../core/stagedex';
 import { SPIDER, isSpider } from '../core/traulux';
@@ -749,6 +749,9 @@ function ledForm(box: HTMLElement, w: LedWallItem): void {
   box.append(h('div', { class: 'inline' },
     field('Curva (°/junta)', numInput(() => w.curveDeg, (v) => { w.curveDeg = v; }, 0.5), panel?.curve ? `${panel.curve.min}…${panel.curve.max}` : 'sem dados'),
     field('Brilho (%)', numInput(() => w.brightnessPct, (v) => { w.brightnessPct = Math.max(0, Math.min(100, v)); }, 5))));
+  if (panel?.cornerDeg)
+    box.append(checkbox(`Canto de ${panel.cornerDeg}° com o LED por dentro (côncavo)`, () => !!w.cornerIn, (v) => { w.cornerIn = v || undefined; }),
+      h('p', { class: 'note' }, `Cada coluna é um arco de ${panel.cornerDeg}° com ${panel.panel.w} mm na face (${panel.res[0]} × ${panel.res[1]} px). Por omissão o LED fica por fora (canto convexo).`));
   if (panel) {
     // Tamanho pretendido em metros → painéis (arredonda ao painel mais próximo, mínimo 1).
     const pw = panel.panel.w / 1000, ph = panel.panel.h / 1000;
@@ -786,16 +789,17 @@ function rigSection(box: HTMLElement, w: LedWallItem): void {
   box.append(sel('Montagem', [['none', 'Sem estrutura'], ['flown', 'Suspensa (fly bars)'], ['stack', 'No chão (ground stack)']], () => cur.mode, (v) => { rig().mode = v; }));
   const num = (label: string, get: () => number, set: (v: number) => void, step: number, hint?: string) => field(label, numInput(get, set, step, true), hint);
   // Sistema do fabricante (Traulux Spider no chão; Prolights OX no chão e suspensa) ou genérico.
-  const maker = isOx(panel) ? `Prolights OXHGB / OXCJB / OXBS (do fabricante)` : isSpider(panel) && cur.mode === 'stack' ? `${panel!.brand} Spider (do fabricante)` : '';
+  const maker = isOx(panel) ? `Prolights OXHGB / OXCJB / OXBS (do fabricante)` : isSpider(panel) ? `${panel!.brand} Spider (do fabricante)` : '';
   if (maker && cur.mode !== 'none')
     box.append(sel('Sistema', [['auto', maker], ['generic', cur.mode === 'stack' ? 'Genérico (base plates + escoras)' : 'Genérico (fly bars)']], () => cur.system, (v) => { rig().system = v as LedRig['system']; }));
   const H = panel ? Math.round(w.rows) * (panel.panel.h / 1000) : 0;
   if (cur.mode === 'flown') {
     const trusses = project.items.filter((i): i is TrussItem => i.type === 'truss');
     if (usesOx(cur, panel)) box.append(h('p', { class: 'note' }, 'Fly bars Prolights OXHGB02 (2 colunas) e OXHGB01 (1 coluna, e nas paredes curvas): um olhal por coluna.'));
+    if (usesSpiderFly(cur, panel)) box.append(h('p', { class: 'note' }, 'Traulux: a barra de 500 mm do Spider em cima de cada coluna, com o conector para manilha, estropo, cabo de aço ou clamp de motor.'));
     box.append(h('div', { class: 'inline' },
-      usesOx(cur, panel) ? null : sel('Fly bar', [[1, '1 m (2 painéis)'], [0.5, '0,5 m (1 painel)']], () => cur.barM, (v) => { rig().barM = v as LedRig['barM']; }),
-      sel('Fixação', [['clamp', 'Clamp de truss'], ['adapter', 'Adaptador do fabricante'], ['eyebolt', 'Olhal + manilha + estropo']], () => cur.attach, (v) => { rig().attach = v as LedRig['attach']; })));
+      usesOx(cur, panel) || usesSpiderFly(cur, panel) ? null : sel('Fly bar', [[1, '1 m (2 painéis)'], [0.5, '0,5 m (1 painel)']], () => cur.barM, (v) => { rig().barM = v as LedRig['barM']; }),
+      sel('Fixação', [['clamp', 'Clamp de truss / motor'], ['adapter', 'Adaptador do fabricante'], ['eyebolt', 'Olhal + manilha + estropo'], ['wire', 'Manilha + cabo de aço']], () => cur.attach, (v) => { rig().attach = v as LedRig['attach']; })));
     box.append(h('div', { class: 'inline' },
       sel('Pendurada em', [['', 'Pontos livres (um motor cada)'], ...trusses.map((t) => [t.id, t.name] as [string, string])], () => cur.truss, (v) => { rig().truss = v; }),
       sel('Motores', [[250, '250 kg'], [500, '500 kg'], [1000, '1000 kg'], [2000, '2000 kg']], () => cur.motorWLL, (v) => { rig().motorWLL = v as LedRig['motorWLL']; })));
@@ -869,7 +873,8 @@ function venueSection(box: HTMLElement): void {
     return;
   }
   const num = (label: string, get: () => number, set: (x: number) => void, step = 0.5) => field(label, numInput(get, set, step));
-  box.append(checkbox('Mostrar a sala', () => v.on, (x) => { v.on = x; }));
+  box.append(checkbox('Mostrar a sala', () => v.on, (x) => { v.on = x; }),
+    checkbox('Recebe projeção (chão, paredes e teto entram no cálculo de luz)', () => v.receive !== false, (x) => { v.receive = x; }));
   box.append(h('div', { class: 'inline' },
     num('Largura X (m)', () => v.w, (x) => { v.w = Math.max(1, x); }),
     num('Comprimento Z (m)', () => v.d, (x) => { v.d = Math.max(1, x); }),
@@ -880,7 +885,7 @@ function venueSection(box: HTMLElement): void {
     checkbox('Fundo', () => v.walls.back, (x) => { v.walls.back = x; }), checkbox('Frente', () => v.walls.front, (x) => { v.walls.front = x; }),
     checkbox('Esquerda', () => v.walls.left, (x) => { v.walls.left = x; }), checkbox('Direita', () => v.walls.right, (x) => { v.walls.right = x; }),
     checkbox('Teto', () => v.ceiling, (x) => { v.ceiling = x; })));
-  box.append(h('p', { class: 'note' }, `${n(v.w * v.d, 0)} m² · ${n(v.w * v.d * v.h, 0)} m³. Só referência: para projetar nas paredes usa «Sala imersiva…».`),
+  box.append(h('p', { class: 'note' }, `${n(v.w * v.d, 0)} m² · ${n(v.w * v.d * v.h, 0)} m³. Com «Recebe projeção», cada parede, o chão e o teto aparecem nos resultados de luz e no PDF.`),
     h('div', { class: 'actions' }, h('button', { onclick: () => { commit(); delete project.venue; update(true); } }, 'Remover a sala')));
 }
 

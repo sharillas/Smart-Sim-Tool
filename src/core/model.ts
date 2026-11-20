@@ -110,6 +110,8 @@ export interface LedWallItem extends Base {
   pattern?: Partial<LedPattern>;
   /** Estrutura: suspensa ou no chão (ground stack). */
   rig?: Partial<LedRig>;
+  /** Cabinets de canto: o LED fica do lado de dentro do canto (côncavo) em vez de fora (convexo). */
+  cornerIn?: boolean;
 }
 
 export type Corner = 'bl' | 'br' | 'tl' | 'tr';
@@ -133,6 +135,11 @@ export interface LedWiring {
   backup?: 'none' | 'ports' | 'processor';
   /** Modelo das controladoras de backup no modo 'processor' ('' = o mesmo da principal). */
   backupProcessor?: string;
+  /**
+   * Fibra até à parede: controladora → fibras LC duplex (SFP) → conversor (ex.: NovaStar CVT4K-S / CVT4K-M) → Ethernet aos painéis.
+   * `backup` = fibras também nas OPT de backup (cópias). Comprimento de cada fibra em metros.
+   */
+  fiber?: { on: boolean; converter: string; lengthM: number; backup: boolean };
   /** Controladoras de reserva (redundância, sem cabos ligados): quantidade e modelo ('' = o da principal). */
   spares?: number;
   spareProcessor?: string;
@@ -223,6 +230,8 @@ export interface Venue {
   /** Paredes a mostrar (frente = +Z, fundo = −Z). */
   walls: { front: boolean; back: boolean; left: boolean; right: boolean };
   ceiling: boolean;
+  /** O chão, as paredes e o teto recebem projeção (entram no cálculo de luz como superfícies). */
+  receive?: boolean;
 }
 export const defaultVenue = (): Venue => ({ on: true, w: 30, d: 50, h: 10, x: 0, z: 0, walls: { front: false, back: true, left: true, right: true }, ceiling: false });
 

@@ -1,6 +1,6 @@
 // Superfícies prontas: sala imersiva (paredes, chão e teto virados para dentro) e fachada de edifício por andares.
 import type { Vec3 } from './math';
-import { SurfaceItem, newId } from './model';
+import { Project, SurfaceItem, newId } from './model';
 
 const plane = (name: string, width: number, height: number, pos: Vec3, rot: Vec3): SurfaceItem => ({
   id: newId('s'), type: 'surface', name, shape: 'plane', width, height, radius: 0, arcDeg: 0,
@@ -53,3 +53,22 @@ export function facade(o: FacadeOpts): SurfaceItem[] {
   }
   return out;
 }
+
+/**
+ * Superfícies da sala / pavilhão (chão, paredes e teto virados para dentro), com ids fixos para receberem projeção.
+ * Não estão em `project.items`: nascem das medidas da sala.
+ */
+export function venueSurfaces(project: Project): SurfaceItem[] {
+  const v = project.venue;
+  if (!v?.on || v.receive === false) return [];
+  const keys: [string, boolean][] = [['front', v.walls.back], ['left', v.walls.left], ['right', v.walls.right], ['back', v.walls.front], ['floor', true], ['ceiling', v.ceiling]];
+  const room = immersiveRoom({
+    width: v.w, depth: v.d, height: v.h, name: 'Sala',
+    walls: { front: v.walls.back, left: v.walls.left, right: v.walls.right, back: v.walls.front, floor: true, ceiling: v.ceiling },
+  });
+  const ids = keys.filter(([, on]) => on).map(([k]) => k);
+  const names: Record<string, string> = { front: 'Sala — parede do fundo', back: 'Sala — parede da frente', left: 'Sala — parede esquerda', right: 'Sala — parede direita', floor: 'Sala — chão', ceiling: 'Sala — teto' };
+  return room.map((s, i) => ({ ...s, id: `venue-${ids[i]}`, name: names[ids[i]], locked: true, pos: [s.pos[0] + v.x, s.pos[1], s.pos[2] + v.z] }));
+}
+
+export const isVenueId = (id: string): boolean => id.startsWith('venue-');

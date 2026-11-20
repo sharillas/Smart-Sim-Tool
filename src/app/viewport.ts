@@ -7,12 +7,13 @@ import type { Catalog, DbLed } from '../core/db';
 import { DEG, Vec3 } from '../core/math';
 import type { Item, LedWallItem, Project, ProjectorItem, Settings, StageItem, SurfaceItem, TrussItem, Venue } from '../core/model';
 import { chordOffsets, trussPath, trussType, trussWorld } from '../core/truss';
-import { DISC, discsPerFoot, rigOf, usesDiscs, usesOx, usesSpider } from '../core/rigging';
+import { DISC, discsPerFoot, rigOf, usesDiscs, usesOx, usesSpider, usesSpiderFly } from '../core/rigging';
 import { OX, OX_BASE_H, columnJoints, oxLayout } from '../core/prolightsox';
 import { LEG, RAIL, STEP, stageSize } from '../core/stagedex';
 import { SPIDER, spiderLayout } from '../core/traulux';
 import type { Analysis } from '../core/report';
 import { LuxMap, castRay, imageToRaster, surfacesOf } from '../core/coverage';
+import { isVenueId, venueSurfaces } from '../core/presets';
 import { ledColumns } from '../core/led';
 import { surfaceLocal, surfaceWorld } from '../core/surface';
 import { Measure, Overlap, fmtLen } from '../core/measure';
@@ -658,6 +659,11 @@ export class Viewport {
     const { w, d, h: H, x, z } = v;
     const g = this.venueGroup;
     g.position.set(x, 0, z);
+    // Quando recebe projeção, o chão, as paredes e o teto são superfícies (desenhadas como as outras); aqui ficam só as arestas.
+    const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, H, d)), new THREE.LineBasicMaterial({ color: 0x9aa3ae }));
+    box.position.y = H / 2;
+    g.add(box);
+    if (v.receive !== false) return;
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({ color: 0x3b4048, side: THREE.DoubleSide }));
     floor.rotation.x = -Math.PI / 2; floor.position.y = -0.002;
     g.add(floor);
@@ -671,9 +677,6 @@ export class Viewport {
     if (v.walls.left) wall(d, -w / 2, 0, Math.PI / 2);
     if (v.walls.right) wall(d, w / 2, 0, -Math.PI / 2);
     if (v.ceiling) { const c = new THREE.Mesh(new THREE.PlaneGeometry(w, d), wallMat); c.rotation.x = Math.PI / 2; c.position.y = H; g.add(c); }
-    const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, H, d)), new THREE.LineBasicMaterial({ color: 0x9aa3ae }));
-    box.position.y = H / 2;
-    g.add(box);
   }
 
   private snapGeometry(): { pts: SnapPt[]; segs: [THREE.Vector3, THREE.Vector3][] } {
@@ -985,7 +988,8 @@ export class Viewport {
 
     this.syncVenue(project.venue);
 
-    const alive = new Set(project.items.map((i) => i.id));
+    const items: Item[] = [...project.items, ...venueSurfaces(project)];
+    const alive = new Set(items.map((i) => i.id));
     for (const [id, h] of this.handles) {
       if (alive.has(id)) continue;
       if (this.gizmo.object === h) this.gizmo.detach();
@@ -1000,7 +1004,7 @@ export class Viewport {
     const colors = project.items.filter((i): i is ProjectorItem => i.type === 'projector').map((p) => hexRgb(p.color));
     const luxScale = Math.max(1, ...analysis.surfaces.map((s) => s.map.maxLux));
 
-    for (const item of project.items) {
+    for (const item of items) {
       let h = this.handles.get(item.id);
       if (!h) {
         h = new THREE.Group();
@@ -1262,6 +1266,30 @@ export class Viewport {
     const side = new THREE.MeshLambertMaterial({ color: 0x23272e });
 
     ledColumns({ ...w, cols }, panel).forEach((f, i) => {
+      if (f.arcDeg && f.radius) {
+        // Cabinet de canto: o arco em K fatias, cada uma com a sua parte do pixel map.
+        const K = 12, th = Math.abs(f.arcDeg) * DEG, R = f.radius, convex = f.arcDeg < 0;
+        const pivot = new THREE.Group();
+        pivot.position.set(f.center[0], f.center[1], f.center[2]);
+        pivot.rotation.y = f.yawDeg * DEG;
+        h.add(pivot);
+        const zc = R * Math.cos(th / 2) * (convex ? -1 : 1);
+        for (let j = 0; j < K; j++) {
+          const phi = -th / 2 + ((j + 0.5) * th) / K, segW = 2 * R * Math.sin(th / (2 * K)) + 0.0015;
+          const geo = new THREE.BoxGeometry(segW, H, pd);
+          const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
+          for (let v = 16; v < 20; v++) uv.setX(v, (i + (j + uv.getX(v)) / K) / cols);
+          const m = new THREE.Mesh(geo, [side, side, side, side, front, side]);
+          m.layers.enable(OCCLUDER);
+          const seg = new THREE.Group();
+          if (convex) { seg.position.set(R * Math.sin(phi), 0, zc + R * Math.cos(phi)); seg.rotation.y = phi; }
+          else { seg.position.set(R * Math.sin(phi), 0, zc - R * Math.cos(phi)); seg.rotation.y = -phi; }
+          m.position.z = -pd / 2;
+          seg.add(m);
+          pivot.add(seg);
+        }
+        return;
+      }
       const geo = new THREE.BoxGeometry(pw, H, pd);
       const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
       for (let v = 16; v < 20; v++) uv.setX(v, (i + uv.getX(v)) / cols); // face +Z
@@ -1453,7 +1481,22 @@ export class Viewport {
     const frames = ledColumns({ ...w, cols }, panel);
     if (usesSpider(rig, panel)) return this.buildSpider(h, w, panel, frames);
     if (usesOx(rig, panel)) return this.buildOx(h, w, panel, project);
-    if (rig.mode === 'flown') {
+    if (usesSpiderFly(rig, panel)) {
+      // Traulux suspensa: barra Spider de 500 mm em cima de cada coluna, com o conector de suspensão.
+      const t = rig.truss ? project.items.find((i): i is TrussItem => i.type === 'truss' && i.id === rig.truss) : undefined;
+      const topY = t ? t.pos[1] - trussType(t.model).size / 2 - w.pos[1] : H / 2 + 1.6;
+      const kit = rigKit(h);
+      for (const f of frames) {
+        const g = new THREE.Group();
+        g.position.set(f.center[0], 0, f.center[2]);
+        g.rotation.y = f.yawDeg * DEG;
+        h.add(g);
+        kit.box(g, pw * 0.985, SPIDER.baseH - 0.004, pd + 0.008, 0, H / 2 + SPIDER.baseH / 2, 0, kit.mats.dark);
+        kit.tube(g, kit.V(0, H / 2 + SPIDER.baseH, 0), kit.V(0, H / 2 + SPIDER.baseH + 0.05, 0), 0.02, kit.mats.steel);
+        lines.push(new THREE.Vector3(f.center[0], H / 2 + SPIDER.baseH + 0.05, f.center[2]), new THREE.Vector3(f.center[0], topY, f.center[2]));
+        if (!t) box(0.26, 0.38, 0.26, f.center[0], topY + 0.19, f.center[2], new THREE.MeshLambertMaterial({ color: 0x2b2f36 }));
+      }
+    } else if (rig.mode === 'flown') {
       const per = Math.max(1, Math.round(rig.barM / pw));
       const t = rig.truss ? project.items.find((i): i is TrussItem => i.type === 'truss' && i.id === rig.truss) : undefined;
       // Altura do fundo da truss em coordenadas da parede (sem pitch/roll).
@@ -1778,7 +1821,7 @@ export class Viewport {
     for (const [id, el] of this.labelEls) {
       const o = this.handles.get(id);
       if (!o) continue;
-      if (!o.visible) { el.style.display = 'none'; continue; }
+      if (!o.visible || isVenueId(id)) { el.style.display = 'none'; continue; }
       const box = new THREE.Box3().setFromObject(o);
       v.set((box.min.x + box.max.x) / 2, box.max.y, (box.min.z + box.max.z) / 2).project(this.camera);
       const visible = v.z > -1 && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;

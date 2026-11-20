@@ -7,6 +7,7 @@ import { Hit, Ray, intersectSurface, surfaceSize, surfaceWorld } from './surface
 import { H3, UNIT, WarpStats, applyH, homography, inscribedRect, warpMaps, warpStats } from './warp';
 import { MeshData, samples } from './mesh';
 import { Turn, contentRes, contentTurn, isPortrait } from './orient';
+import { venueSurfaces } from './presets';
 
 export interface ProjectorResult {
   id: string;
@@ -68,8 +69,9 @@ export interface FocusResult {
 
 const NU = 24, NV = 14, EDGE = 12;
 
+/** Superfícies que recebem projeção: as da cena e as da sala / pavilhão. */
 export const surfacesOf = (project: Project): SurfaceItem[] =>
-  project.items.filter((i): i is SurfaceItem => i.type === 'surface');
+  [...project.items.filter((i): i is SurfaceItem => i.type === 'surface'), ...venueSurfaces(project)];
 export const projectorsOf = (project: Project): ProjectorItem[] =>
   project.items.filter((i): i is ProjectorItem => i.type === 'projector');
 
@@ -343,7 +345,7 @@ const meshMapCache = new WeakMap<MeshData, { key: string; map: LuxMap }>();
 function meshLuxMap(surface: SurfaceItem, project: Project, cat: Catalog): LuxMap {
   const mesh = surface.mesh;
   // O cálculo com oclusão é pesado: só se repete quando os projetores ou as superfícies mudam.
-  const key = JSON.stringify([project.items.map((i) => (i.type === 'projector' || i.type === 'surface' ? { ...i, mesh: i.type === 'surface' ? i.mesh?.v.length : 0 } : null)), surface.id]);
+  const key = JSON.stringify([project.items.map((i) => (i.type === 'projector' || i.type === 'surface' ? { ...i, mesh: i.type === 'surface' ? i.mesh?.v.length : 0 } : null)), project.venue ?? null, surface.id]);
   const cached = mesh && meshMapCache.get(mesh);
   if (cached && cached.key === key) return cached.map;
   const surfaces = surfacesOf(project);

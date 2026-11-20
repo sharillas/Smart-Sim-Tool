@@ -66,6 +66,8 @@ export interface DbLed {
   ip?: string;
   /** Curvatura por junta em graus (negativo = convexo). */
   curve?: { min: number; max: number } | null;
+  /** Cabinet de canto: arco de N graus (a largura `panel.w` é o comprimento do arco na face). */
+  cornerDeg?: number;
   /** Ângulos que o fecho de curva permite (graus, positivos; vale para côncavo e convexo). */
   curveSteps?: number[];
   /** N.º máximo de painéis suspensos na vertical. */
@@ -102,6 +104,8 @@ export interface LedCapacity {
   pxPerPort10: number;
   maxWidth: number | null;
   maxHeight: number | null;
+  /** Saídas de fibra: portas Ethernet por OPT principal, n.º de OPT principais e de OPT de backup (cópias). */
+  fiber?: { perOpt: number; main: number; backup: number };
 }
 
 export interface DbDevice {
@@ -115,6 +119,8 @@ export interface DbDevice {
   /** Peso (kg) e medidas L × P × A (mm) da ficha. */
   kg?: number;
   sizeMm?: [number, number, number];
+  /** Conversor de fibra: 'SM' = single mode, 'MM' = multimode. */
+  fiberMode?: 'SM' | 'MM';
   /** Equipamento que existe em stock (aparece primeiro nas listas). */
   stock?: boolean;
   /** 'fabricante' | 'secundario' | 'generico'. */

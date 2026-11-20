@@ -220,6 +220,30 @@ export function generateDiagram(project: Project, cat: Catalog): Diagram {
         feed(p);
       }
       const ledOut = proc.ports.find((g) => g.dir === 'out' && g.type === 'led')?.id ?? 'out-led';
+      const fib = res.fiber;
+      if (fib?.converter && fib.links.length) {
+        // Fibra: OPT da controladora → OPT do conversor; Ethernet do conversor → portas da parede.
+        const conv = fib.converter;
+        // A n.ª OPT conta por ordem em todos os grupos de portas de fibra (há equipamentos com um grupo por OPT).
+        // Se o equipamento tiver grupos de backup à parte (etiqueta «BK» / «backup»), as fibras de backup vão para esses.
+        const nth = (dev: typeof proc, dir: 'in' | 'out', n: number, backup?: { idx: number; on: boolean }): { port: string; index: number } | null => {
+          let groups = dev.ports.filter((x) => x.dir === dir && x.type === 'fiber'), k = n;
+          const bk = groups.filter((g) => /\bbk\b|backup/i.test(g.label));
+          if (backup && bk.length && bk.length < groups.length) { groups = backup.on ? bk : groups.filter((g) => !bk.includes(g)); k = backup.idx; }
+          for (const g of groups) { if (k < g.count) return { port: g.id, index: k }; k -= g.count; }
+          return null;
+        };
+        const cOut = conv.ports.find((g) => g.dir === 'out' && g.type === 'led')?.id ?? 'out-led';
+        const cvts: DiagNode[] = [];
+        wall.x = 960;
+        for (let c = 0; c < fib.units; c++)
+          cvts.push(node({ kind: 'device', device: conv.id, label: `${conv.model}${fib.units > 1 ? ` #${c + 1}` : ''} — ${item.name}`, x: 660, y: y + c * (NODE_HEAD + 18 * NODE_ROW + 24) }));
+        for (const l of fib.links) {
+          const o = nth(proc, 'out', l.procOpt - 1, { idx: l.procIdx, on: l.backup }), i = nth(conv, 'in', l.cvtOpt - 1);
+          if (units[l.procUnit] && cvts[l.cvt] && o && i) link({ node: units[l.procUnit].id, ...o }, { node: cvts[l.cvt].id, ...i }, l.backup ? 'backup' : undefined);
+        }
+        fib.feed.forEach((f, i) => { if (f && cvts[f.cvt]) link({ node: cvts[f.cvt].id, port: cOut, index: f.port - 1 }, { node: wall.id, port: 'in-led', index: i }); });
+      } else
       for (let i = 0; i < ports; i++) {
         const u = Math.floor(i / proc.led.ethPorts);
         if (units[u]) link({ node: units[u].id, port: ledOut, index: i % proc.led.ethPorts }, { node: wall.id, port: 'in-led', index: i });

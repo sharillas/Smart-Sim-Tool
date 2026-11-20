@@ -1,7 +1,7 @@
 // Aba "Cablagem LED": cadeias de sinal por porta e circuitos de corrente, tile a tile.
 // As ligações desenham-se como no NovaStar SmartLCT: escolhe-se a porta e arrasta-se o rato pelos tiles.
 import { Corner, LedWallItem, LedWiring, wiringOf } from '../core/model';
-import { CHAIN_COLORS, ChainInfo, WiringResult, backupLabel, ctrlText, removeTile, strokeStart, strokeTo, trimChains } from '../core/wiring';
+import { CHAIN_COLORS, ChainInfo, WiringResult, backupLabel, ctrlText, fiberFeedLabel, fiberText, removeTile, strokeStart, strokeTo, trimChains } from '../core/wiring';
 import { CSV_FLAVOURS, CsvFlavour, controllerCsv, flavourOf } from '../core/ledexport';
 import { BOARD_TYPES, OUTLETS, OutletKind, PHASE_COLORS, PowerBoard, PowerCfg, newBoard, powerOf, slotsOf } from '../core/power';
 
@@ -106,6 +106,17 @@ export function createWiringTab(host: HTMLElement, ctx: AppCtx): Tab {
         layer === 'data' && (w.backup ?? 'none') === 'processor' && labelled('Modelo da controladora de backup',
           pick([['', 'O mesmo da principal'], ...procs.slice(1)], w.backupProcessor ?? '', (v) => edit(wall, (x) => { x.backupProcessor = v; })),
           'Pode ser outro modelo (ex.: MX40 Pro principal e MCTRL4K de backup); a app avisa se não aguentar as cadeias.'),
+        layer === 'data' && labelled('Ligação controladora → parede',
+          pick([['', 'Cabo de rede direto'], ...ctx.cat.devices().filter((d) => d.fiberMode).map((d): [string, string] => [d.id, `Fibra → ${d.brand} ${d.model} (${d.fiberMode === 'SM' ? 'single mode' : 'multimode'})`])],
+            w.fiber?.on ? w.fiber.converter : '', (v) => edit(wall, (x) => { x.fiber = v ? { on: true, converter: v, lengthM: x.fiber?.lengthM ?? 100, backup: x.fiber?.backup ?? false } : undefined; })),
+          w.fiber?.on ? (fiberText(res) ?? '') : 'Com fibra: as OPT (SFP, LC duplex) da controladora vão a um conversor junto da parede, que dá as portas Ethernet aos painéis.'),
+        layer === 'data' && w.fiber?.on && h('div', { class: 'inline' },
+          labelled('Comprimento da fibra (m)', (() => {
+            const i = h('input', { type: 'number', min: 1, step: 10, value: w.fiber!.lengthM });
+            i.addEventListener('change', () => edit(wall, (x) => { if (x.fiber) x.fiber.lengthM = Math.max(1, Math.round(+i.value) || 1); }));
+            return i;
+          })()),
+          labelled('Fibras de backup', pick([['0', 'Não'], ['1', 'Sim (OPT3/4)']], w.fiber!.backup ? '1' : '0', (v) => edit(wall, (x) => { if (x.fiber) x.fiber.backup = v === '1'; })))),
         layer === 'data' && h('div', { class: 'inline' },
           labelled('Controladoras de reserva', pick(['0', '1', '2', '3', '4'].map((q): [string, string] => [q, q === '0' ? 'Nenhuma' : q]), String(w.spares ?? 0),
             (v) => edit(wall, (x) => { x.spares = +v; })), 'Redundância: unidades prontas a trocar, sem cabos.'),
@@ -374,7 +385,7 @@ export function createWiringTab(host: HTMLElement, ctx: AppCtx): Tab {
       return h('div', { class: `chain${i === active ? ' sel' : ''}${over ? ' over' : ''}${tiles ? '' : ' empty'}`, onclick: () => { active = i; render(); } },
         h('i', { style: `background:${CHAIN_COLORS[i % CHAIN_COLORS.length]}` }),
         h('b', {}, slotName(res, i)),
-        h('small', {}, isData && tiles ? (backupLabel(res, i) ? `B: ${backupLabel(res, i)}` : '') : ''),
+        h('small', {}, isData && tiles ? [fiberFeedLabel(res, i), backupLabel(res, i) ? `B: ${backupLabel(res, i)}` : ''].filter(Boolean).join(' · ') : ''),
         h('span', {}, tiles ? `${tiles} tiles` : 'livre'),
         h('span', {}, tiles ? (isData ? `${big(load)} px` : `${big(load)} W · ${n(load / ctx.project().settings.mainsVoltage, 1)} A`) : ''),
         h('em', {}, tiles ? `${Math.round((tiles / cap) * 100)} %` : ''),
@@ -395,6 +406,7 @@ export function createWiringTab(host: HTMLElement, ctx: AppCtx): Tab {
         ['Capacidade por porta', `${big(res.pxPerPort)} px · ${cap} tiles`],
         ['Portas usadas', ports ? `${usedPorts} de ${ports * Math.max(1, res.processorsNeeded)}` : String(usedPorts)],
         ['Controladoras', res.processor ? ctrlText(res) : '—'],
+        ...(res.fiber ? [['Fibra', fiberText(res) ?? '']] as [string, string][] : []),
       ] : [
         ['Potência máxima', `${big(totalW)} W`],
         ['Circuitos', `${usedPorts} × ${res.wiring.circuitA} A`],

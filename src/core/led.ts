@@ -85,11 +85,13 @@ export function ledSpacing(walls: LedWallItem[], results: { id: string; ok: bool
   });
 }
 
-export interface ColumnFrame { center: Vec3; yawDeg: number }
+/** Coluna: centro e orientação da corda; nos cabinets de canto, o arco (graus, < 0 = convexo) e o raio (m). */
+export interface ColumnFrame { center: Vec3; yawDeg: number; arcDeg?: number; radius?: number }
 
 /** Posição e orientação de cada coluna no referencial local da parede (centro na origem, face para +Z). */
 export function ledColumns(item: LedWallItem, panel: DbLed): ColumnFrame[] {
   const w = panel.panel.w / 1000;
+  if (panel.cornerDeg) return cornerColumns(item, panel);
   const pts: [number, number][] = [[0, 0]];
   const head: number[] = [];
   for (let i = 0; i < item.cols; i++) {
@@ -104,6 +106,34 @@ export function ledColumns(item: LedWallItem, panel: DbLed): ColumnFrame[] {
   return head.map((h, i) => ({
     center: [(pts[i][0] + pts[i + 1][0]) / 2 - cx, 0, (pts[i][1] + pts[i + 1][1]) / 2 - cz],
     yawDeg: -h / DEG,
+  }));
+}
+
+/**
+ * Cabinets de canto (ex.: Traulux T-Rent canto, 90°): cada coluna é um arco de `cornerDeg` com o comprimento do arco igual à
+ * largura do cabinet (raio = largura / ângulo). As colunas seguem-se pela tangente, a começar na direção X.
+ */
+function cornerColumns(item: LedWallItem, panel: DbLed): ColumnFrame[] {
+  const th = (panel.cornerDeg! * Math.PI) / 180, R = panel.panel.w / 1000 / th, c = 2 * R * Math.sin(th / 2);
+  const s = item.cornerIn ? 1 : -1;
+  const pts: [number, number][] = [[0, 0]], head: number[] = [];
+  let t = 0;
+  for (let i = 0; i < item.cols; i++) {
+    const h = t + (s * th) / 2;
+    head.push(h);
+    const [x, z] = pts[i];
+    pts.push([x + c * Math.cos(h), z + c * Math.sin(h)]);
+    t += s * th + item.curveDeg * DEG;
+  }
+  // Sem rodar: o arco começa na direção X (continua uma parede reta encostada à esquerda) e vira 90° por coluna.
+  const n = item.cols, rot = 0;
+  const rp = pts.map(([x, z]): [number, number] => [x * Math.cos(rot) - z * Math.sin(rot), x * Math.sin(rot) + z * Math.cos(rot)]);
+  const cx = (rp[0][0] + rp[n][0]) / 2, zs = rp.map((p) => p[1]), cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+  return head.map((h, i) => ({
+    center: [(rp[i][0] + rp[i + 1][0]) / 2 - cx, 0, (rp[i][1] + rp[i + 1][1]) / 2 - cz],
+    yawDeg: -(h + rot) / DEG,
+    arcDeg: (s * th) / DEG,
+    radius: R,
   }));
 }
 

@@ -492,11 +492,13 @@
     "max": 90
    },
    "verified": "fabricante",
-   "note": "Cabinet de canto curvo de 250×500 mm para fazer 90° sem moldura. CAD do fabricante: arco de 90° com ~160 mm de raio (corda 225,8 mm), entre duas faces de 500 mm. A app desenha-o plano com 250 mm de largura. Para um canto, usa uma parede de 1 coluna entre duas paredes retas.",
+   "note": "Cabinet de canto curvo: arco de 90° com 250 mm na face (96 × 192 px), raio ~159 mm e corda 225,8 mm (CAD do fabricante). A app desenha-o como arco real; numa parede de canto, põe 1 coluna destes entre duas paredes retas (ou várias para um cubo).",
    "src": [
     "trauluxVr",
     "trauluxVrPage"
-   ]
+   ],
+   "cornerDeg": 90,
+   "stack": "traulux-spider"
   }
  ]
 }

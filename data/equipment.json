@@ -4472,11 +4472,13 @@
     "max": 90
    },
    "verified": "fabricante",
-   "note": "Cabinet de canto curvo de 250×500 mm para fazer 90° sem moldura. CAD do fabricante: arco de 90° com ~160 mm de raio (corda 225,8 mm), entre duas faces de 500 mm. A app desenha-o plano com 250 mm de largura. Para um canto, usa uma parede de 1 coluna entre duas paredes retas.",
+   "note": "Cabinet de canto curvo: arco de 90° com 250 mm na face (96 × 192 px), raio ~159 mm e corda 225,8 mm (CAD do fabricante). A app desenha-o como arco real; numa parede de canto, põe 1 coluna destes entre duas paredes retas (ou várias para um cubo).",
    "src": [
     "trauluxVr",
     "trauluxVrPage"
-   ]
+   ],
+   "cornerDeg": 90,
+   "stack": "traulux-spider"
   }
  ],
  "devices": [
@@ -4530,7 +4532,12 @@
     "pxPerPort8": 650000,
     "pxPerPort10": 320000,
     "maxWidth": 7680,
-    "maxHeight": 7680
+    "maxHeight": 7680,
+    "fiber": {
+     "perOpt": 8,
+     "main": 2,
+     "backup": 2
+    }
    },
    "verified": "fabricante",
    "note": "8,8 MP por DP/HDMI (8,3 MP por DVI). OPT1 leva as portas 1–8 e OPT2 as 9–16; OPT3/4 são cópias.",
@@ -4597,7 +4604,12 @@
     "pxPerPort8": 650000,
     "pxPerPort10": 325000,
     "maxWidth": 3840,
-    "maxHeight": null
+    "maxHeight": null,
+    "fiber": {
+     "perOpt": 8,
+     "main": 1,
+     "backup": 1
+    }
    },
    "verified": "fabricante",
    "note": "Até 3840×1080 a 60 Hz. Rotação de imagem. OPT1 leva as portas 1–8; OPT2 é cópia.",
@@ -4685,7 +4697,12 @@
     "pxPerPort8": 650000,
     "pxPerPort10": 325000,
     "maxWidth": 10240,
-    "maxHeight": 10240
+    "maxHeight": 10240,
+    "fiber": {
+     "perOpt": 10,
+     "main": 2,
+     "backup": 2
+    }
    },
    "verified": "fabricante",
    "note": "Ficha V1.5.1: 20 portas Gigabit (até 9 MP; usa-se 8,8 MP), 4 OPT 10G em modo de 20 ou 40 portas, 95 W máx., 7,5 kg. Com receiving cards A10s Pro, 10 bit carrega 480 000 px por porta em vez de 325 000.",
@@ -4719,7 +4736,7 @@
    "ports": [
     {
      "id": "in-opt",
-     "label": "OPT (1–2 principais, 3–4 backup)",
+     "label": "OPT SFP (LC duplex)",
      "dir": "in",
      "type": "fiber",
      "count": 4
@@ -4733,10 +4750,47 @@
     }
    ],
    "verified": "fabricante",
-   "note": "Conversor fibra ↔ Ethernet: OPT1 leva as portas 1–8 e OPT2 as 9–16; OPT3 e OPT4 são o backup de OPT1 e OPT2. Fonte redundante dupla, 10 W, 4,6 kg.",
+   "note": "Conversor fibra ↔ Ethernet, single mode: 4 SFP com LC duplex; OPT1 leva as portas 1–8 e OPT2 as 9–16; OPT3 e OPT4 são o backup de OPT1 e OPT2. Fonte redundante dupla, 10 W, 4,6 kg.",
    "src": [
     "stockManuais"
-   ]
+   ],
+   "fiberMode": "SM"
+  },
+  {
+   "id": "novastar-cvt4k-m",
+   "brand": "NovaStar",
+   "model": "CVT4K-M",
+   "category": "Conversor de fibra",
+   "powerW": 10,
+   "kg": 4.6,
+   "sizeMm": [
+    500.0,
+    386.0,
+    96.0
+   ],
+   "stock": true,
+   "ports": [
+    {
+     "id": "in-opt",
+     "label": "OPT SFP (LC duplex)",
+     "dir": "in",
+     "type": "fiber",
+     "count": 4
+    },
+    {
+     "id": "out-led",
+     "label": "Ethernet (Neutrik)",
+     "dir": "out",
+     "type": "led",
+     "count": 16
+    }
+   ],
+   "verified": "fabricante",
+   "note": "Conversor fibra ↔ Ethernet, multimode: 4 SFP com LC duplex; OPT1 leva as portas 1–8 e OPT2 as 9–16; OPT3 e OPT4 são o backup de OPT1 e OPT2. Fonte redundante dupla, 10 W, 4,6 kg.",
+   "src": [
+    "stockManuais"
+   ],
+   "fiberMode": "MM"
   },
   {
    "id": "brompton-tessera-sx40",

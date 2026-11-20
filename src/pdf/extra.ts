@@ -1,7 +1,7 @@
 // Folhas adicionais do PDF: cablagem de cada parede LED e diagrama de sinal.
 import type { Catalog, Signal } from '../core/db';
 import type { Project } from '../core/model';
-import { CHAIN_COLORS, ChainInfo, WiringResult, backupLabel, ctrlText } from '../core/wiring';
+import { CHAIN_COLORS, ChainInfo, WiringResult, backupLabel, ctrlText, fiberFeedLabel, fiberText } from '../core/wiring';
 import type { PowerPlan } from '../core/power';
 import { NODE_HEAD, NODE_ROW, NODE_W, SIGNALS, linkSignal, nodeHeight, nodeRows, nodeSubtitle, portPosition, routePoints } from '../core/diagram';
 import { BLACK, FRAME, GREY, LIGHT, MM, Sheet, TB, hex, int, num } from './sheet';
@@ -91,11 +91,11 @@ export function drawWiringSheet(s: Sheet, project: Project, cat: Catalog, r: Wir
   s.rect(FRAME.x0, FRAME.y0, TB.x - FRAME.x0, split - FRAME.y0, 0.35);
   const ports = r.processor?.led?.ethPorts ?? 0, volts = project.settings.mainsVoltage;
   const maxRows = Math.floor((split - FRAME.y0 - 14) / 4.6);
-  const bk = r.backup.mode !== 'none';
-  chainTable(s, FRAME.x0 + 4, split - 6, 'PORTAS DE SINAL', [['Porta', 20], ['Ctrl.', 10], ['Tiles', 10], ['Píxeis', 20], ['Carga', 12], ...(bk ? [['Backup', 20] as [string, number]] : [])],
+  const bk = r.backup.mode !== 'none', fb = !!r.fiber;
+  chainTable(s, FRAME.x0 + 4, split - 6, 'PORTAS DE SINAL', [['Porta', 20], ['Ctrl.', 10], ['Tiles', 10], ['Píxeis', 20], ['Carga', 12], ...(fb ? [['Fibra → conversor', 26] as [string, number]] : []), ...(bk ? [['Backup', 20] as [string, number]] : [])],
     r.data.map((c, i) => ({
       color: CHAIN_COLORS[i % CHAIN_COLORS.length], over: c.usage > 1.0001,
-      cells: [`P${i + 1}${ports ? ` · porta ${(i % ports) + 1}` : ''}`, ports ? `#${Math.floor(i / ports) + 1}` : '—', String(c.tiles.length), int(c.load), `${Math.round(c.usage * 100)} %`, ...(bk ? [backupLabel(r, i) ?? ''] : [])],
+      cells: [`P${i + 1}${ports ? ` · porta ${(i % ports) + 1}` : ''}`, ports ? `#${Math.floor(i / ports) + 1}` : '—', String(c.tiles.length), int(c.load), `${Math.round(c.usage * 100)} %`, ...(fb ? [fiberFeedLabel(r, i) ?? ''] : []), ...(bk ? [backupLabel(r, i) ?? ''] : [])],
     })), maxRows);
   const slotOf = (i: number) => plan?.circuits.find((c) => c.key === `${r.id}:${i}`)?.slot;
   const withSlots = !!plan?.boards.length;
@@ -119,6 +119,7 @@ export function drawWiringSheet(s: Sheet, project: Project, cat: Catalog, r: Wir
     ['Matriz / resolução', `${r.cols} × ${r.rows} tiles · ${r.resX} × ${r.resY} px (${num(r.totalPixels / 1e6, 2)} MP)`],
     ['Controladoras', ctrlText(r)],
     ['Backup', r.backup.mode === 'none' ? 'sem backup' : r.backup.mode === 'ports' ? 'anel — portas livres, cabo ao último painel' : `controladora espelho (${(r.backup.processor ?? r.processor)?.model ?? '—'}), cabo ao último painel`],
+    ...(r.fiber ? [['Fibra', fiberText(r) ?? '']] as [string, string][] : []),
     ['Capacidade por porta', `${int(r.pxPerPort)} px a ${r.wiring.fps} Hz, ${r.wiring.bitDepth} bit`],
     ['Portas usadas', ports ? `${r.data.length} de ${ports * Math.max(1, r.processorsNeeded)}` : String(r.data.length)],
     ['Potência máxima', `${int(totalW)} W · ${r.power.length} circuitos de ${r.wiring.circuitA} A`],

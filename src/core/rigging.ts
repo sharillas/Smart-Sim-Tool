@@ -10,7 +10,7 @@ import { OX, OX_BASE_H, OX_HW, OX_NOTE, isOx, oxLayout } from './prolightsox';
 export const RIG_NOTE = 'Verificação indicativa, com ferragens genéricas: confirma com o manual do fabricante do painel, um rigger certificado / engenheiro e as regras do local antes de montar.';
 
 export type RigMode = 'none' | 'flown' | 'stack';
-export type Attach = 'eyebolt' | 'clamp' | 'adapter';
+export type Attach = 'eyebolt' | 'clamp' | 'adapter' | 'wire';
 /** Sistema de estrutura: 'auto' = o do fabricante quando a app o tem (Traulux Spider, Prolights OX), senão o genérico. */
 export type StackSystem = 'auto' | 'generic';
 
@@ -56,10 +56,12 @@ export const defaultRig = (): LedRig => ({
 export const rigOf = (w: LedWallItem): LedRig => ({ ...defaultRig(), ...w.rig });
 /** O ground stack desta parede usa o sistema Spider da Traulux? */
 export const usesSpider = (rig: LedRig, panel: DbLed | undefined): boolean => rig.mode === 'stack' && rig.system !== 'generic' && isSpider(panel);
+/** Traulux suspensa: as mesmas barras do chão (Spider), com conector para manilha / estropo / cabo de aço / clamp. */
+export const usesSpiderFly = (rig: LedRig, panel: DbLed | undefined): boolean => rig.mode === 'flown' && rig.system !== 'generic' && isSpider(panel);
 /** Esta parede usa as ferragens Prolights OX (OXHGB / OXCJB / OXBS) — no chão e suspensa? */
 export const usesOx = (rig: LedRig, panel: DbLed | undefined): boolean => rig.mode !== 'none' && rig.system !== 'generic' && isOx(panel);
 /** Usa um sistema do fabricante modelado na app? */
-export const manufacturerSystem = (rig: LedRig, panel: DbLed | undefined): boolean => usesSpider(rig, panel) || usesOx(rig, panel);
+export const manufacturerSystem = (rig: LedRig, panel: DbLed | undefined): boolean => usesSpider(rig, panel) || usesOx(rig, panel) || usesSpiderFly(rig, panel);
 
 /** Suporte de pesos (invenção da casa): pino em cima do pé traseiro onde se enfiam discos de ferro de 10 kg (Ø300 × 25 mm). */
 export const DISC = { kg: 10, d: 0.3, t: 0.025 } as const;
@@ -87,6 +89,7 @@ export const HW = {
   eyebolt: { name: 'Olhal (eyebolt) M12', kg: 0.3, wll: 340 },
   clamp: { name: 'Clamp de truss (half coupler)', kg: 0.7, wll: 500 },
   adapter: { name: 'Adaptador de suspensão do fabricante', kg: 1.5, wll: 500 },
+  wire: { name: 'Cabo de aço Ø8 mm com olhais (WLL ~400 kg, coef. 10)', kg: 0.9, wll: 400 },
   base05: { name: 'Base plate 0,5 m', kg: 8 },
   base1: { name: 'Base plate 1 m', kg: 14 },
   stack: { name: 'Stack / escora traseira', kgPerM: 6 },
@@ -185,6 +188,15 @@ export function analyzeRig(w: LedWallItem, panel: DbLed | undefined, project: Pr
       add(n2, OX_HW.bar2.name); add(n1, OX_HW.bar1.name);
       add(cols * 2, HW.shackle.name); add(cols, HW.sling.name); add(cols, at.name);
       warnings.push(OX_NOTE);
+    } else if (usesSpiderFly(rig, panel)) {
+      // Traulux: a barra de 500 mm do Spider vai em cima de cada coluna, já com o conector de suspensão (um ponto por coluna).
+      const rigPerPoint = HW.shackle.kg * 2 + HW.sling.kg + at.kg;
+      bars = cols;
+      hardwareKg = cols * (SPIDER_HW.base.kg + rigPerPoint);
+      pointKg = rows * kg + SPIDER_HW.base.kg + rigPerPoint;
+      add(cols, 'Traulux Spider — barra 500 mm (base / flybar) com conector de suspensão');
+      add(cols * 2, HW.shackle.name); add(cols, HW.sling.name); add(cols, at.name);
+      warnings.push('Traulux suspensa: as mesmas barras do ground stack, em cima de cada coluna, com o conector para manilha, estropo, cabo de aço ou clamp de motor. Pesos estimados.');
     } else {
       // Fly bars: cada uma leva round(barM / largura do painel) colunas e tem um ponto de suspensão.
       const per = Math.max(1, Math.round(rig.barM / pw));

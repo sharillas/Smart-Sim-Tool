@@ -91,6 +91,7 @@ export function analyzeProject(project: Project, cat: Catalog, mapRes: [number, 
     addDev(w.processor, w.processorsNeeded);
     addDev(w.backup.processor, w.backup.processors);
     addDev(w.spares.processor, w.spares.count);
+    if (w.fiber) addDev(w.fiber.converter, w.fiber.units);
   }
   for (const n of project.diagram?.nodes ?? []) {
     const d = n.kind === 'device' ? cat.device(n.device ?? '') : undefined;
@@ -141,6 +142,9 @@ export function analyzeProject(project: Project, cat: Catalog, mapRes: [number, 
     const d = cat.device(id)!;
     push(d.category, d.brand, d.model, qty);
   }
+  for (const w of wiring)
+    if (w.fiber?.links.length)
+      push('Cabo', '—', `Fibra LC duplex ${w.fiber.mode === 'SM' ? 'single mode OS2' : 'multimode OM3/OM4'} ${w.fiber.lengthM} m`, w.fiber.links.length);
 
   // Quadros elétricos e cabos de alimentação dos circuitos LED.
   const pplan = powerPlan(project, wiring);

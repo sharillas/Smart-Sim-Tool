@@ -28,7 +28,8 @@ test('Base de dados: Flex com a ficha da Charmex e os Traulux reto/Flex com o si
   assert.deepEqual(flex.curveSteps, [0, 5, 10, 15, 30, 45]);
   assert.equal(flex.stack, 'traulux-spider');
   assert.equal(cat.led('traulux-trent-26-reto')!.stack, 'traulux-spider');
-  assert.equal(cat.led('traulux-trent-26-canto')!.stack, undefined);
+  assert.equal(cat.led('traulux-trent-26-canto')!.stack, 'traulux-spider');
+  assert.equal(cat.led('traulux-trent-26-canto')!.cornerDeg, 90);
 });
 
 test('Fecho de curva: só os ângulos do visor do fabricante', () => {
