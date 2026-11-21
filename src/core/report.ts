@@ -1,4 +1,5 @@
 // Análise completa do projeto: resultados por equipamento, totais elétricos e lista de material.
+import { frameOf, projectorKg } from './db';
 import type { Catalog } from './db';
 import type { LedWallItem, Project, SurfaceItem, TrussItem } from './model';
 import { LuxMap, ProjectorResult, analyzeProjector, projectorsOf, surfaceLuxMap, surfacesOf } from './coverage';
@@ -71,10 +72,10 @@ export function analyzeProject(project: Project, cat: Catalog, mapRes: [number, 
   }));
 
   const trusses = project.items.filter((i): i is TrussItem => i.type === 'truss')
-    .map((t) => analyzeTruss(t, project, (p) => cat.projector(p.model)?.kg ?? 0));
+    .map((t) => analyzeTruss(t, project, (p) => projectorKg(cat.projector(p.model), p)));
 
   const rigs = project.items.filter((i): i is LedWallItem => i.type === 'ledwall')
-    .map((w) => analyzeRig(w, cat.led(w.panel), project, (id) => cat.projector((project.items.find((i) => i.id === id) as { model?: string })?.model ?? '')?.kg ?? 0));
+    .map((w) => analyzeRig(w, cat.led(w.panel), project, (id) => { const p = project.items.find((i) => i.id === id) as { model?: string; frame?: boolean } | undefined; return projectorKg(cat.projector(p?.model ?? ''), p ?? {}); }));
   // Paredes penduradas numa truss somam-se à carga dessa truss.
   for (const r of rigs) {
     const w = project.items.find((i) => i.id === r.id) as LedWallItem;
@@ -125,6 +126,8 @@ export function analyzeProject(project: Project, cat: Catalog, mapRes: [number, 
       const p = cat.projector(item.model), l = cat.lens(item.lens);
       if (p) push('Projetor', p.brand, p.model, 1);
       if (l) push('Lente', l.brand, l.model, 1);
+      const f = frameOf(p, item);
+      if (p && f && !f.integrated) push('Frame de rigging', p.brand, f.order ? `${f.name} (${f.order})` : f.name, 1);
     } else if (item.type === 'ledwall') {
       const d = cat.led(item.panel);
       if (d) push('Painel LED', d.brand, d.model, Math.round(item.cols) * Math.round(item.rows));

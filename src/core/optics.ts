@@ -30,7 +30,7 @@ export function resolveOptics(item: ProjectorItem, cat: Catalog): Optics | null 
   let trRange: [number, number] = [1.5, 1.5];
   if (!lens) warnings.push('Sem lente selecionada — a usar throw ratio 1.5:1.');
   else if (lens.family !== projector.family || !lens.tr[projector.trCol])
-    warnings.push(`A lente ${lens.model} não tem throw ratio publicado para o ${projector.model}.`);
+    warnings.push(`A lente ${lens.model} não é compatível com o ${projector.model} (sem throw ratio publicado) — a usar 1.5:1.`);
   else trRange = lens.tr[projector.trCol];
 
   const tr = lerp(trRange[0], trRange[1], clamp(item.zoom, 0, 1));

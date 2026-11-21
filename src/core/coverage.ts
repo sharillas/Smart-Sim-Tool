@@ -1,5 +1,6 @@
 // Cobertura: o que cada projetor ilumina e o mapa de luz de cada superfície.
 import { DEG, Vec3, add, aimAngles, clamp, cross, dist, dot, len, mulMV, norm, rotYXZ, scale, sub } from './math';
+import { frameOf, projectorKg } from './db';
 import type { Catalog } from './db';
 import type { Project, ProjectorItem, SurfaceItem } from './model';
 import { Optics, blurPx, depthOfField, falloff, illuminance, pointToRaster, resolveOptics, worldRay } from './optics';
@@ -43,7 +44,11 @@ export interface ProjectorResult {
   incidenceDeg: number | null;
   powerW: number;
   currentA: number;
+  /** Peso a pendurar: projetor mais frame de rigging em uso. */
   weightKg: number;
+  /** Frame de rigging em uso ('' = sem frame) e o peso que soma. */
+  frameName: string;
+  frameKg: number;
   /** Warp / keystone: raster usado e resolução útil (no raster nativo). */
   warp: WarpStats;
   /** Orientação do conteúdo e a sua resolução (largura × altura como se vê na superfície). */
@@ -90,7 +95,7 @@ export function analyzeProjector(item: ProjectorItem, project: Project, cat: Cat
     id: item.id, name: item.name, ok: false, on: item.on, warnings: [], model: item.model, lensModel: '—',
     tr: 0, lumens: 0, res: [0, 0], throwDistance: null, centerHit: null, corners: [null, null, null, null],
     outline: [], hitFraction: 0, imageWidth: null, imageHeight: null, area: 0, luxAvg: 0, luxMin: 0, luxMax: 0,
-    nitsAvg: 0, contrast: 0, pixelMm: null, incidenceDeg: null, powerW: 0, currentA: 0, weightKg: 0,
+    nitsAvg: 0, contrast: 0, pixelMm: null, incidenceDeg: null, powerW: 0, currentA: 0, weightKg: 0, frameName: '', frameKg: 0,
     warp: warpStats(item.warp, [0, 0]), turn: contentTurn(item), contentRes: [0, 0], uniformity: 0, focus: null,
   };
   if (!o) return { ...base, warnings: [`Modelo de projetor desconhecido: ${item.model}`] };
@@ -205,7 +210,9 @@ export function analyzeProjector(item: ProjectorItem, project: Project, cat: Cat
     incidenceDeg: center.hit ? Math.acos(clamp(-dot(center.ray.d, center.hit.n), -1, 1)) / DEG : null,
     powerW,
     currentA: powerW / project.settings.mainsVoltage,
-    weightKg: o.projector.kg,
+    weightKg: projectorKg(o.projector, item),
+    frameName: frameOf(o.projector, item)?.name ?? '',
+    frameKg: frameOf(o.projector, item)?.kg ?? 0,
     warp: ws,
     turn: contentTurn(item),
     contentRes: contentRes(o.projector.res, contentTurn(item)),

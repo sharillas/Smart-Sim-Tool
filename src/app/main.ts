@@ -1,6 +1,6 @@
 // Smart Sim Tool — aplicação: estado do projeto, painéis e ligação à vista 3D.
 import equipment from '../../data/equipment.json';
-import { Catalog, EquipmentDb } from '../core/db';
+import { Catalog, EquipmentDb, frameOf } from '../core/db';
 import type { Vec3 } from '../core/math';
 import {
   Item, LedWallItem, Project, ProjectorItem, SurfaceItem, StageItem, SurfaceShape, TrussItem,
@@ -266,9 +266,15 @@ function hoverInfo(id: string): string | null {
   if (!it) return null;
   const warn = analysis.warnings.filter((w) => w.item === it.name).length;
   const tail = warn ? ` · ${warn} aviso${warn > 1 ? 's' : ''}` : '';
+  const text = hoverText(it, tail);
+  return text && it.locked ? `🔒 ${text}` : text;
+}
+
+function hoverText(it: Item, tail: string): string | null {
+  const id = it.id;
   if (it.type === 'projector') {
     const r = analysis.projectors.find((x) => x.id === id);
-    return `${it.name} — ${r?.model ?? it.model}${r?.lensModel && r.lensModel !== '—' ? ` · ${r.lensModel}` : ''} · ${r ? `${big(r.lumens)} lm · TR ${n(r.tr)}:1` : ''}${r?.imageWidth ? ` · imagem ${n(r.imageWidth)} m` : ''}${it.on ? '' : ' · desligado'}${tail}`;
+    return `${it.name} — ${r?.model ?? it.model}${r?.lensModel && r.lensModel !== '—' ? ` · ${r.lensModel}` : ''} · ${r ? `${big(r.lumens)} lm · TR ${n(r.tr)}:1` : ''}${r?.imageWidth ? ` · imagem ${n(r.imageWidth)} m` : ''}${r?.weightKg ? ` · ${n(r.weightKg, 0)} kg${r.frameName ? ' com frame' : ''}` : ''}${it.on ? '' : ' · desligado'}${tail}`;
   }
   if (it.type === 'ledwall') {
     const r = analysis.ledWalls.find((x) => x.id === id);
@@ -592,6 +598,15 @@ function projectorForm(box: HTMLElement, p: ProjectorItem): void {
   box.append(field('Lente', selectInput(
     lenses.map((l) => { const [a, b] = l.tr[model.trCol]; return { value: l.id, label: `${l.model} — ${a === b ? a : `${a}–${b}`}:1` }; }),
     () => p.lens, (v) => { p.lens = v; shiftToast(lockShift(p)); })));
+  // Frame de rigging do fabricante: soma o peso e aparece no 3D, no material e no desenho.
+  if (model.frame) {
+    const f = model.frame;
+    const size = `${Math.round(f.w * 1000)} × ${Math.round(f.d * 1000)} × ${Math.round(f.h * 1000)} mm`;
+    if (f.integrated) box.append(h('div', { class: 'field' }, h('span', {}, 'Frame de rigging'), h('small', {}, `${f.name} — já incluído no peso e nas medidas do projetor.`)));
+    else box.append(h('div', { class: 'field' }, h('span', {}, 'Frame de rigging'),
+      checkbox(`${f.name}${f.order ? ` (${f.order})` : ''}`, () => !!frameOf(model, p), (v) => { p.frame = v ? undefined : false; }),
+      h('small', { title: f.note ?? '' }, `+ ${n(f.kg, 1)} kg · ${size}`)));
+  }
 
   const lens = cat.lens(p.lens);
   const range = lens?.tr[model.trCol];
@@ -1686,7 +1701,8 @@ function renderResults(box: HTMLElement = $('results'), item: Item | undefined =
       ['Resolução útil', r.warp.on ? `${swapIf([r.warp.w, r.warp.h], r.turn).join(' × ')} (warp, ${n(r.warp.used * 100, 0)} %)` : `${r.contentRes[0]} × ${r.contentRes[1]}`],
       ['Fluxo', `${big(r.lumens)} lm`],
       ['Consumo', r.powerW ? `${big(r.powerW)} W · ${n(r.currentA, 1)} A` : 'sem dados'],
-      ['Peso', `${n(r.weightKg, 1)} kg`],
+      ['Peso', r.frameKg ? `${n(r.weightKg, 1)} kg (${n(r.weightKg - r.frameKg, 1)} + ${n(r.frameKg, 1)} do frame)` : `${n(r.weightKg, 1)} kg`],
+      ...(r.frameName ? [['Frame de rigging', r.frameName]] as [string, string][] : []),
     ]));
     const mine = ovl.filter((o) => o.a === item.id || o.b === item.id);
     if (overlapsWanted()) {

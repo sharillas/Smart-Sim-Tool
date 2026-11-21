@@ -1,5 +1,6 @@
 // Vistas ortográficas (planta, alçado, corte) como primitivas 2D em metros, para o PDF técnico.
 import { Vec3, add, mulMV, rotYXZ } from './math';
+import { frameOf } from './db';
 import type { Catalog } from './db';
 import type { LedWallItem, Project, ProjectorItem, SurfaceItem } from './model';
 import type { Analysis } from './report';
@@ -202,6 +203,11 @@ export function buildView(project: Project, analysis: Analysis, cat: Catalog, vi
     const corner = (x: number, y: number, z: number): Vec3 => add(p.pos, mulMV(R, [x, y, z]));
     for (const [a, b] of boxEdges(corner, [-body.w / 2, body.w / 2], [-body.h / 2, body.h / 2], [0, body.d]))
       prims.push({ k: 'poly', pts: [pr(a), pr(b)], closed: false, layer: 'projector' });
+    // Frame de rigging: caixa por fora, centrada no corpo.
+    const fr = frameOf(cat.projector(p.model), p);
+    if (fr && !fr.integrated)
+      for (const [a, b] of boxEdges(corner, [-fr.w / 2, fr.w / 2], [-fr.h / 2, fr.h / 2], [body.d / 2 - fr.d / 2, body.d / 2 + fr.d / 2]))
+        prims.push({ k: 'poly', pts: [pr(a), pr(b)], closed: false, layer: 'projector', color: '#7a828e' });
     const lens = pr(p.pos);
     addLabel(pr(corner(0, body.h / 2, body.d / 2)), p.name, view === 'plan' ? -6 : 2, p.color);
 

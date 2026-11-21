@@ -49,8 +49,6 @@ aside h2:not(:first-child) { border-top: 1px solid var(--line); margin-top: 10px
 #viewport { grid-area: view; position: relative; min-width: 0; min-height: 0; overflow: hidden; }
 #viewport canvas { display: block; }
 .labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-.label { position: absolute; left: 0; top: 0; padding: 1px 6px; font-size: 11px; background: rgba(20, 23, 28, 0.82); border: 1px solid var(--line); border-radius: 3px; white-space: nowrap; }
-.label.sel { border-color: var(--accent) !important; color: #fff; }
 #legend { position: absolute; left: 12px; bottom: 12px; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 5px 9px; background: rgba(20, 23, 28, 0.85); border: 1px solid var(--line); border-radius: 4px; font: 11px var(--mono); }
 #legendBar { display: block; width: 150px; height: 8px; border-radius: 2px; }
 
@@ -321,7 +319,7 @@ small.note { display: block; color: var(--dim); margin: -4px 0 8px; }
 #tree .row.dropbefore { box-shadow: inset 0 2px 0 var(--accent, #ff8a3d); }
 #tree .row.dropafter { box-shadow: inset 0 -2px 0 var(--accent, #ff8a3d); }
 /* Etiqueta ao passar o rato */
-.hovertip { position: absolute; left: 0; top: 0; max-width: 460px; padding: 4px 8px; font-size: 11.5px; background: rgba(12, 14, 18, 0.94); border: 1px solid #3c5a73; border-radius: 4px; color: #e6edf5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; z-index: 5; }
+.hovertip { position: absolute; left: 0; top: 0; max-width: 720px; padding: 4px 8px; font-size: 11.5px; background: rgba(12, 14, 18, 0.94); border: 1px solid #3c5a73; border-radius: 4px; color: #e6edf5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; z-index: 5; }
 /* Filtro de projetores */
 .pfilter input[type=search] { width: 100%; margin-bottom: 4px; }
 .pfilter .triple { margin-bottom: 4px; }

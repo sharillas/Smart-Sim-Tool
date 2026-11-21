@@ -83,6 +83,8 @@ export interface ProjectorItem extends Base {
   orient?: Orient;
   /** Distância de focagem ao longo do eixo (m); 0 ou ausente = automática (centro da imagem). */
   focusM?: number;
+  /** Frame de rigging do fabricante; ausente = ligado quando o modelo tem frame na base de dados. */
+  frame?: boolean;
 }
 
 /** Truss: reta (raio 0) ou curva no plano horizontal; `pos` é o centro do perfil a meio do comprimento. */

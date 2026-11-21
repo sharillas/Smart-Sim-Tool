@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
+import { frameOf } from '../core/db';
 import type { Catalog, DbLed } from '../core/db';
 import { DEG, Vec3 } from '../core/math';
 import type { Item, LedWallItem, Project, ProjectorItem, Settings, StageItem, SurfaceItem, TrussItem, Venue } from '../core/model';
@@ -260,7 +261,6 @@ export class Viewport {
   private overlay = new THREE.Group();
   private beams = new THREE.Group();
   private labels: HTMLDivElement;
-  private labelEls = new Map<string, HTMLDivElement>();
   private selected: string | null = null;
   private mode: ViewMode = 'persp';
   private gizmoBusy = false;
@@ -996,8 +996,6 @@ export class Viewport {
       this.scene.remove(h);
       disposeTree(h);
       this.handles.delete(id);
-      this.labelEls.get(id)?.remove();
-      this.labelEls.delete(id);
       this.projRT.delete(id);
     }
 
@@ -1012,10 +1010,6 @@ export class Viewport {
         h.rotation.order = 'YXZ';
         this.scene.add(h);
         this.handles.set(item.id, h);
-        const el = document.createElement('div');
-        el.className = 'label';
-        this.labels.appendChild(el);
-        this.labelEls.set(item.id, el);
       }
       h.position.set(item.pos[0], item.pos[1], item.pos[2]);
       h.rotation.set(item.rot[1] * DEG, item.rot[0] * DEG, item.rot[2] * DEG);
@@ -1045,10 +1039,6 @@ export class Viewport {
         } else if (map && mapMode !== 'luz') this.paint(h, map, mapMode, colors, luxScale);
       }
       h.visible = !item.hidden;
-      const el = this.labelEls.get(item.id)!;
-      el.textContent = item.locked ? `🔒 ${item.name}` : item.name;
-      el.classList.toggle('sel', item.id === selected);
-      el.style.borderColor = item.type === 'projector' ? item.color : '';
     }
 
     const selItem = project.items.find((i) => i.id === selected);
@@ -1232,7 +1222,8 @@ export class Viewport {
 
   // ── Projetores e LED ────────────────────────────────────────────────────
   private buildProjector(h: THREE.Group, p: ProjectorItem): void {
-    const model = buildProjectorModel(this.cat.projector(p.model));
+    const dbp = this.cat.projector(p.model);
+    const model = buildProjectorModel(dbp, frameOf(dbp, p));
     model.setState(p.color, p.on);
     h.add(model.group);
     h.userData.model = model;
@@ -1817,16 +1808,6 @@ export class Viewport {
     if (this.measureA && this.pvLabel.dataset.x) {
       const d = this.pvLabel.dataset;
       place(this.pvLabel, new THREE.Vector3(+d.x!, +d.y!, +d.z!));
-    }
-    for (const [id, el] of this.labelEls) {
-      const o = this.handles.get(id);
-      if (!o) continue;
-      if (!o.visible || isVenueId(id)) { el.style.display = 'none'; continue; }
-      const box = new THREE.Box3().setFromObject(o);
-      v.set((box.min.x + box.max.x) / 2, box.max.y, (box.min.z + box.max.z) / 2).project(this.camera);
-      const visible = v.z > -1 && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
-      el.style.display = visible ? '' : 'none';
-      if (visible) el.style.transform = `translate(-50%, -100%) translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h - 6}px)`;
     }
   }
 

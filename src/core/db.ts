@@ -7,6 +7,24 @@ export interface ShiftRange {
   note?: string;
 }
 
+/** Frame de rigging do fabricante (medidas por fora, em metros). */
+export interface DbFrame {
+  name: string;
+  /** N.º de artigo do fabricante. */
+  order?: string;
+  w: number;
+  h: number;
+  d: number;
+  /** Peso a somar ao do projetor (0 quando o peso do projetor já o inclui). */
+  kg: number;
+  /** Faz parte do projetor: não se pode tirar. */
+  integrated?: boolean;
+  note?: string;
+  src?: string[];
+}
+
+export type Chassis = 'udx' | 'udm' | 'f80' | 'flm' | 'rlm' | 'hdx';
+
 export interface DbProjector {
   id: string;
   brand: string;
@@ -26,8 +44,23 @@ export interface DbProjector {
   power?: { max?: number; typ?: number; stby?: number; note?: string };
   /** Uniformidade cantos/centro publicada (0–1); sem dados usa 0,85. */
   uniformity?: number;
+  /** Forma do chassis na vista 3D; sem valor usa o modelo genérico. */
+  chassis?: Chassis;
+  /** Frame de rigging oficial deste modelo. */
+  frame?: DbFrame;
   verified?: boolean;
   src?: string[];
+}
+
+/** Frame em uso: o do modelo, se existir e estiver ligado no projetor (ligado por omissão; o integrado está sempre). */
+export function frameOf(p: DbProjector | undefined, item: { frame?: boolean }): DbFrame | undefined {
+  const f = p?.frame;
+  return f && (f.integrated || item.frame !== false) ? f : undefined;
+}
+
+/** Peso a pendurar: projetor mais frame em uso. */
+export function projectorKg(p: DbProjector | undefined, item: { frame?: boolean }): number {
+  return (p?.kg ?? 0) + (frameOf(p, item)?.kg ?? 0);
 }
 
 export interface DbLens {

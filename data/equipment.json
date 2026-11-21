@@ -1,6 +1,6 @@
 {
  "schema": 2,
- "version": "2026.11.15",
+ "version": "2026.11.21",
  "origin": {
   "projectorsAndLenses": "MapSim db.json v2026.11.14.5 (Daniel Nunes) — specs oficiais dos fabricantes",
   "extra": "Smart Sim Tool — data/projectors-extra.json",
@@ -307,6 +307,102 @@
   "stockManuais": {
    "t": "Manuais NovaStar em stock (MCTRL4K Rev1.0.3, MCTRL R5 Rev1.0.1, MX40 Pro V1.5.1, CVT4K-S V1.0.1)",
    "u": "https://www.novastar.tech/"
+  },
+  "barcoUDM4K22": {
+   "t": "Barco UDM-4K22 — página de produto (especificações e lentes TLD+)",
+   "u": "https://www.barco.com/en/product/udm-4k22"
+  },
+  "barcoUDMsheet": {
+   "t": "Barco UDM-4K22 — Spec sheet (gama de lentes e lens shift)",
+   "u": "https://www.rentex.com/wp-content/uploads/2019/12/Barco-UDM-4K22-Mfr-Spec-Sheet.pdf"
+  },
+  "barcoF804K12": {
+   "t": "Barco F80-4K12 — página de produto",
+   "u": "https://www.barco.com/en/product/f80-4k12"
+  },
+  "barcoF80Q12": {
+   "t": "Barco F80-Q12 — página de produto",
+   "u": "https://www.barco.com/us-en/product/f80-q12"
+  },
+  "barcoF80Q9": {
+   "t": "Barco F80-Q9 — Spec sheet",
+   "u": "https://assets.barco.com/m/56c81483e737d9e4/original/F80-Q9-en-Spec-sheet.pdf"
+  },
+  "barcoF80Q7": {
+   "t": "Barco F80-Q7 — página de produto",
+   "u": "https://www.barco.com/us-en/product/f80-q7"
+  },
+  "barcoF804K7": {
+   "t": "Barco F80-4K7 — página de produto",
+   "u": "https://www.barco.com/us-en/product/f80-4k7"
+  },
+  "barcoF804K9": {
+   "t": "Barco F80-4K9 — página de produto",
+   "u": "https://www.barco.com/en/product/f80-4k9"
+  },
+  "barcoF80manual": {
+   "t": "Barco F80 — User manual R5906852 (especificações por modelo)",
+   "u": "https://www.manualslib.com/manual/2075470/Barco-F80.html?page=148"
+  },
+  "barcoF80lenses": {
+   "t": "Barco — Recommended projection lenses for F80 (TR e lens shift por lente, 2560×1600 e 2716×1600)",
+   "u": "https://shop.ccisolutions.com/StoreFront/jsp/pdf/BAR-F80-4K12_lensOverview.pdf"
+  },
+  "pcF80Q7": {
+   "t": "ProjectorCentral — Barco F80-Q7 (consumo, peso, lentes GLD com n.º de artigo)",
+   "u": "https://www.projectorcentral.com/barco-f80-q7.htm"
+  },
+  "pcF804K9": {
+   "t": "ProjectorCentral — Barco F80-4K9",
+   "u": "https://www.projectorcentral.com/Barco-F80-4K9.htm"
+  },
+  "barcoFLMHD20": {
+   "t": "Barco FLM-HD20 — Product sheet (lentes TLD+, lens shift, medidas, peso)",
+   "u": "https://www.electronicsdatasheets.com/download/53639953e34e243736f39ec1.pdf?format=pdf"
+  },
+  "barcoFLMHD20manual": {
+   "t": "Barco FLM HD20 — User guide R59770180 (especificações, pontos de rigging)",
+   "u": "https://www.manualslib.com/manual/627381/Barco-Flm-Hd20.html?page=205"
+  },
+  "barcoFLMR22": {
+   "t": "Barco FLM-R22+ — Spec sheet",
+   "u": "https://cdn01.4wall.com/cms/rentals/files/f5960186cb74eb.pdf"
+  },
+  "barcoFLMR22de": {
+   "t": "Barco FLM-R22+ — Spec sheet (DE): 22 000 lm centro / 21 000 ANSI",
+   "u": "https://assets.barco.com/m/ea0f4335547c3b2/original/FLM-R22-de-Spec-sheet.pdf"
+  },
+  "barcoFLMR20": {
+   "t": "Barco FLM R20+ — Spec sheet (lens shift −10/+110 % V, ±50 % H)",
+   "u": "https://assets.barco.com/m/548d1eddc459fdb4/original/FLM-R20-pt-Spec-sheet.pdf"
+  },
+  "barcoRLMW14": {
+   "t": "Barco RLM-W14 — Spec sheet (lentes TLD+, lens shift, medidas, peso)",
+   "u": "https://cdn01.4wall.com/cms/rentals/files/f5c87ef2168c85.pdf"
+  },
+  "rentexRLMW14": {
+   "t": "Rentex — Barco RLM-W14 (consumo 1 230 W a 110 V / 1 140 W a 240 V)",
+   "u": "https://www.rentex.com/wp-content/uploads/2016/07/Barco-RLM-W14-Spec-Sheet-from-Rentex.pdf"
+  },
+  "barcoHDXW14": {
+   "t": "Barco HDX user manual R5905032 — Specifications of the HDX W14",
+   "u": "https://www.barco.com/manuals/R5905032/pl5t0e6pakhp.html"
+  },
+  "barcoTLD12": {
+   "t": "Barco TLD+ lens (1.14:1 WUXGA) (1.23:1 SXGA+) — R9840775",
+   "u": "https://www.barco.com/en/support/tld-111"
+  },
+  "barcoUDXframe": {
+   "t": "Barco UDX Frame — Spec sheet (1018 × 844 × 445 mm, 27 kg)",
+   "u": "https://assets.barco.com/m/131fc83772731b6/original/UDX-Frame-nl-Spec-sheet.pdf"
+  },
+  "barcoUDMframe": {
+   "t": "Barco UDM Multifunctional Frame R9801970 (889 × 711 × 463 mm, 23 kg)",
+   "u": "https://www.barco.com/en/product/udm-multifunctional-frame"
+  },
+  "bhF80frame": {
+   "t": "B&H — Barco F80 Adjustable Multifunctional Rigging Frame R9802230 (644 × 373 × 763 mm, 23,2 kg)",
+   "u": "https://www.bhphotovideo.com/c/product/1399420-REG/barco_r9802230_f80_adjustable_multifunctional_rigging.html/overview"
   }
  },
  "conventions": {
@@ -317,7 +413,8 @@
    "epson": "full",
    "sony": "full",
    "sonyf": "full",
-   "sonyp": "full"
+   "sonyp": "full",
+   "barcof": "half"
   },
   "note": "Convenção de lens shift por fabricante — validar com as calculadoras oficiais antes de uso em obra."
  },
@@ -356,6 +453,19 @@
      "barcoW40pw"
     ],
     "note": "200-240 V ±10%, 20 A"
+   },
+   "chassis": "udx",
+   "frame": {
+    "name": "UDX Frame",
+    "order": "R9801194",
+    "w": 0.844,
+    "h": 0.445,
+    "d": 1.018,
+    "kg": 27,
+    "src": [
+     "barcoUDXframe"
+    ],
+    "note": "Barco: 101,8 × 84,4 × 44,5 cm, 27 kg."
    }
   },
   {
@@ -392,6 +502,19 @@
      "barco4K40pw"
     ],
     "note": "200-240 V ±10%, 20 A"
+   },
+   "chassis": "udx",
+   "frame": {
+    "name": "UDX Frame",
+    "order": "R9801194",
+    "w": 0.844,
+    "h": 0.445,
+    "d": 1.018,
+    "kg": 27,
+    "src": [
+     "barcoUDXframe"
+    ],
+    "note": "Barco: 101,8 × 84,4 × 44,5 cm, 27 kg."
    }
   },
   {
@@ -429,6 +552,19 @@
      "barcoW32"
     ],
     "note": "200-240 V ±10%, 20 A"
+   },
+   "chassis": "udx",
+   "frame": {
+    "name": "UDX Frame",
+    "order": "R9801194",
+    "w": 0.844,
+    "h": 0.445,
+    "d": 1.018,
+    "kg": 27,
+    "src": [
+     "barcoUDXframe"
+    ],
+    "note": "Barco: 101,8 × 84,4 × 44,5 cm, 27 kg."
    }
   },
   {
@@ -467,6 +603,19 @@
      "barcoSpec"
     ],
     "note": "200-240 V ±10%, 20 A"
+   },
+   "chassis": "udx",
+   "frame": {
+    "name": "UDX Frame",
+    "order": "R9801194",
+    "w": 0.844,
+    "h": 0.445,
+    "d": 1.018,
+    "kg": 27,
+    "src": [
+     "barcoUDXframe"
+    ],
+    "note": "Barco: 101,8 × 84,4 × 44,5 cm, 27 kg."
    }
   },
   {
@@ -503,6 +652,19 @@
      "barco4K28"
     ],
     "note": "Manual Barco: 200-240 V (±10%) \"32A\"; 120-160 V 20 A (potência reduzida)"
+   },
+   "chassis": "udx",
+   "frame": {
+    "name": "UDX Frame",
+    "order": "R9801194",
+    "w": 0.844,
+    "h": 0.445,
+    "d": 1.018,
+    "kg": 27,
+    "src": [
+     "barcoUDXframe"
+    ],
+    "note": "Barco: 101,8 × 84,4 × 44,5 cm, 27 kg."
    }
   },
   {
@@ -540,6 +702,19 @@
      "barcoW26"
     ],
     "note": "200-240 V ±10%, 20 A"
+   },
+   "chassis": "udx",
+   "frame": {
+    "name": "UDX Frame",
+    "order": "R9801194",
+    "w": 0.844,
+    "h": 0.445,
+    "d": 1.018,
+    "kg": 27,
+    "src": [
+     "barcoUDXframe"
+    ],
+    "note": "Barco: 101,8 × 84,4 × 44,5 cm, 27 kg."
    }
   },
   {
@@ -576,6 +751,19 @@
      "barco4K22"
     ],
     "note": "1900 W @ 230 V; 200-240 V ±10%, 20 A"
+   },
+   "chassis": "udx",
+   "frame": {
+    "name": "UDX Frame",
+    "order": "R9801194",
+    "w": 0.844,
+    "h": 0.445,
+    "d": 1.018,
+    "kg": 27,
+    "src": [
+     "barcoUDXframe"
+    ],
+    "note": "Barco: 101,8 × 84,4 × 44,5 cm, 27 kg."
    }
   },
   {
@@ -610,7 +798,8 @@
      "barcoHDX"
     ],
     "note": "200-240 V, 50-60 Hz; 2850 W; standby < 8 W"
-   }
+   },
+   "chassis": "hdx"
   },
   {
    "id": "griffyn-4k50",
@@ -1522,6 +1711,519 @@
     "max": 463,
     "note": "463 W (100–240 V) segundo a ProjectorCentral"
    }
+  },
+  {
+   "id": "udm-4k22",
+   "brand": "Barco",
+   "model": "UDM-4K22",
+   "family": "barco",
+   "trCol": "b4k",
+   "res": [
+    3840,
+    2400
+   ],
+   "resNote": "4K UHD 3840×2400; nativo WQXGA 2560×1600; 3× DLP 0.9\"",
+   "lumens": 19000,
+   "lumNote": "19 000 ANSI lm; 20 000 lm centro; 22 000 ISO, ±10%",
+   "body": {
+    "w": 0.54,
+    "h": 0.339,
+    "d": 0.725
+   },
+   "kg": 48,
+   "src": [
+    "barcoUDM4K22",
+    "barcoUDMsheet"
+   ],
+   "verified": true,
+   "series": "UDM Series (3-Chip DLP, laser fósforo)",
+   "chip": 0.9,
+   "uniformity": 0.95,
+   "power": {
+    "max": 2200,
+    "typ": 1800,
+    "stby": 2,
+    "src": [
+     "barcoUDM4K22"
+    ],
+    "note": "1800 W nominal / 2200 W máx. a 230 V; 1300 / 1530 W a 120 V"
+   },
+   "chassis": "udm",
+   "frame": {
+    "name": "UDM Multifunctional Frame",
+    "order": "R9801970",
+    "w": 0.711,
+    "h": 0.463,
+    "d": 0.889,
+    "kg": 23,
+    "src": [
+     "barcoUDMframe"
+    ],
+    "note": "Barco: 88,9 × 71,1 × 46,3 cm, 23 kg (uma ficha em alemão indica 36 kg líquidos)."
+   }
+  },
+  {
+   "id": "f80-q7",
+   "brand": "Barco",
+   "model": "F80-Q7",
+   "family": "barcof",
+   "trCol": "bf80",
+   "res": [
+    2560,
+    1600
+   ],
+   "resNote": "WQXGA 2560×1600; 1× DLP 0.64\"",
+   "lumens": 6600,
+   "lumNote": "6 600 ANSI lm; 7 000 lm centro",
+   "body": {
+    "w": 0.48,
+    "h": 0.227,
+    "d": 0.68
+   },
+   "kg": 25.5,
+   "src": [
+    "barcoF80Q7",
+    "barcoF80manual",
+    "pcF80Q7"
+   ],
+   "verified": true,
+   "series": "F80 Series (1-Chip DLP, laser fósforo)",
+   "chip": 0.64,
+   "uniformity": 0.9,
+   "power": {
+    "max": 850,
+    "src": [
+     "pcF80Q7"
+    ],
+    "note": "850 W segundo a ProjectorCentral; confirmar na ficha Barco"
+   },
+   "chassis": "f80",
+   "frame": {
+    "name": "F80 Adjustable Rigging Frame",
+    "order": "R9802230",
+    "w": 0.644,
+    "h": 0.373,
+    "d": 0.763,
+    "kg": 23.2,
+    "src": [
+     "bhF80frame"
+    ],
+    "note": "Medidas e peso de revendedor (B&H); n.º de artigo confirmado na Barco."
+   }
+  },
+  {
+   "id": "f80-q9",
+   "brand": "Barco",
+   "model": "F80-Q9",
+   "family": "barcof",
+   "trCol": "bf80",
+   "res": [
+    2560,
+    1600
+   ],
+   "resNote": "WQXGA 2560×1600; 1× DLP 0.64\"",
+   "lumens": 8500,
+   "lumNote": "8 500 ANSI lm; 9 000 lm centro; 9 600 ISO",
+   "body": {
+    "w": 0.48,
+    "h": 0.227,
+    "d": 0.68
+   },
+   "kg": 25.5,
+   "src": [
+    "barcoF80Q9",
+    "barcoF80manual"
+   ],
+   "verified": true,
+   "series": "F80 Series (1-Chip DLP, laser fósforo)",
+   "chip": 0.64,
+   "uniformity": 0.9,
+   "power": {
+    "max": 1100,
+    "typ": 950,
+    "stby": 0.5,
+    "src": [
+     "barcoF80Q9"
+    ],
+    "note": "950 W nominal / 1100 W máx."
+   },
+   "chassis": "f80",
+   "frame": {
+    "name": "F80 Adjustable Rigging Frame",
+    "order": "R9802230",
+    "w": 0.644,
+    "h": 0.373,
+    "d": 0.763,
+    "kg": 23.2,
+    "src": [
+     "bhF80frame"
+    ],
+    "note": "Medidas e peso de revendedor (B&H); n.º de artigo confirmado na Barco."
+   }
+  },
+  {
+   "id": "f80-q12",
+   "brand": "Barco",
+   "model": "F80-Q12",
+   "family": "barcof",
+   "trCol": "bf80x",
+   "res": [
+    2716,
+    1600
+   ],
+   "resNote": "WQXGA+ 2716×1600 nativo; 1× DLP 0.67\"",
+   "lumens": 10700,
+   "lumNote": "10 700 ANSI lm; 11 300 lm centro; 12 000 ISO",
+   "body": {
+    "w": 0.48,
+    "h": 0.227,
+    "d": 0.68
+   },
+   "kg": 26.8,
+   "src": [
+    "barcoF80Q12"
+   ],
+   "verified": true,
+   "series": "F80 Series (1-Chip DLP, laser fósforo)",
+   "chip": 0.67,
+   "uniformity": 0.9,
+   "power": {
+    "max": 1200,
+    "typ": 1050,
+    "stby": 0.5,
+    "src": [
+     "barcoF804K12"
+    ],
+    "note": "1050 W nominal / 1200 W máx. (mesma plataforma do F80-4K12)"
+   },
+   "chassis": "f80",
+   "frame": {
+    "name": "F80 Adjustable Rigging Frame",
+    "order": "R9802230",
+    "w": 0.644,
+    "h": 0.373,
+    "d": 0.763,
+    "kg": 23.2,
+    "src": [
+     "bhF80frame"
+    ],
+    "note": "Medidas e peso de revendedor (B&H); n.º de artigo confirmado na Barco."
+   }
+  },
+  {
+   "id": "f80-4k7",
+   "brand": "Barco",
+   "model": "F80-4K7",
+   "family": "barcof",
+   "trCol": "bf80x",
+   "res": [
+    3840,
+    2400
+   ],
+   "resNote": "4K UHD 3840×2400; nativo WQXGA+ 2716×1600 (fichas de 2017 indicam 2560×1600 — confirmar no equipamento); 1× DLP 0.67\"",
+   "lumens": 6600,
+   "lumNote": "6 600 ANSI lm; 7 000 lm centro",
+   "body": {
+    "w": 0.48,
+    "h": 0.227,
+    "d": 0.68
+   },
+   "kg": 25.5,
+   "src": [
+    "barcoF804K7",
+    "barcoF80manual"
+   ],
+   "verified": false,
+   "series": "F80 Series (1-Chip DLP, laser fósforo)",
+   "chip": 0.67,
+   "uniformity": 0.9,
+   "power": {
+    "max": 850,
+    "src": [
+     "pcF80Q7"
+    ],
+    "note": "Assumido igual ao F80-Q7 (mesma fonte de luz); confirmar na ficha Barco"
+   },
+   "chassis": "f80",
+   "frame": {
+    "name": "F80 Adjustable Rigging Frame",
+    "order": "R9802230",
+    "w": 0.644,
+    "h": 0.373,
+    "d": 0.763,
+    "kg": 23.2,
+    "src": [
+     "bhF80frame"
+    ],
+    "note": "Medidas e peso de revendedor (B&H); n.º de artigo confirmado na Barco."
+   }
+  },
+  {
+   "id": "f80-4k9",
+   "brand": "Barco",
+   "model": "F80-4K9",
+   "family": "barcof",
+   "trCol": "bf80x",
+   "res": [
+    3840,
+    2400
+   ],
+   "resNote": "4K UHD 3840×2400; nativo WQXGA+ 2716×1600 (fichas de 2017 indicam 2560×1600 — confirmar no equipamento); 1× DLP 0.67\"",
+   "lumens": 8500,
+   "lumNote": "8 500 ANSI lm; 9 000 lm centro",
+   "body": {
+    "w": 0.48,
+    "h": 0.227,
+    "d": 0.68
+   },
+   "kg": 25.5,
+   "src": [
+    "barcoF804K9",
+    "pcF804K9"
+   ],
+   "verified": false,
+   "series": "F80 Series (1-Chip DLP, laser fósforo)",
+   "chip": 0.67,
+   "uniformity": 0.9,
+   "power": {
+    "max": 1100,
+    "typ": 950,
+    "stby": 0.5,
+    "src": [
+     "barcoF804K9"
+    ],
+    "note": "950 W nominal / 1100 W máx."
+   },
+   "chassis": "f80",
+   "frame": {
+    "name": "F80 Adjustable Rigging Frame",
+    "order": "R9802230",
+    "w": 0.644,
+    "h": 0.373,
+    "d": 0.763,
+    "kg": 23.2,
+    "src": [
+     "bhF80frame"
+    ],
+    "note": "Medidas e peso de revendedor (B&H); n.º de artigo confirmado na Barco."
+   }
+  },
+  {
+   "id": "f80-4k12",
+   "brand": "Barco",
+   "model": "F80-4K12",
+   "family": "barcof",
+   "trCol": "bf80x",
+   "res": [
+    3840,
+    2400
+   ],
+   "resNote": "4K UHD 3840×2400; nativo WQXGA+ 2716×1600; 1× DLP 0.67\"",
+   "lumens": 10700,
+   "lumNote": "10 700 ANSI lm; 11 300 lm centro; 12 000 ISO",
+   "body": {
+    "w": 0.48,
+    "h": 0.227,
+    "d": 0.68
+   },
+   "kg": 26.8,
+   "src": [
+    "barcoF804K12"
+   ],
+   "verified": true,
+   "series": "F80 Series (1-Chip DLP, laser fósforo)",
+   "chip": 0.67,
+   "uniformity": 0.9,
+   "power": {
+    "max": 1200,
+    "typ": 1050,
+    "stby": 0.5,
+    "src": [
+     "barcoF804K12"
+    ],
+    "note": "1050 W nominal / 1200 W máx."
+   },
+   "chassis": "f80",
+   "frame": {
+    "name": "F80 Adjustable Rigging Frame",
+    "order": "R9802230",
+    "w": 0.644,
+    "h": 0.373,
+    "d": 0.763,
+    "kg": 23.2,
+    "src": [
+     "bhF80frame"
+    ],
+    "note": "Medidas e peso de revendedor (B&H); n.º de artigo confirmado na Barco."
+   }
+  },
+  {
+   "id": "flm-hd20",
+   "brand": "Barco",
+   "model": "FLM-HD20",
+   "family": "barco",
+   "trCol": "bflmhd",
+   "res": [
+    1920,
+    1080
+   ],
+   "resNote": "Full HD 1920×1080; 3× DLP 0.95\"",
+   "lumens": 20000,
+   "lumNote": "20 000 lm centro (Barco); valor ANSI não indicado na ficha consultada",
+   "body": {
+    "w": 0.707,
+    "h": 0.548,
+    "d": 1.025
+   },
+   "kg": 99,
+   "src": [
+    "barcoFLMHD20",
+    "barcoFLMHD20manual"
+   ],
+   "verified": false,
+   "series": "FLM Series (3-Chip DLP, xénon)",
+   "chip": 0.95,
+   "uniformity": 0.9,
+   "power": {
+    "max": 3700,
+    "src": [
+     "barcoFLMHD20"
+    ],
+    "note": "Calculado da dissipação máxima (12 625 BTU/h); 200–240 V"
+   },
+   "chassis": "flm",
+   "frame": {
+    "name": "Frame integrado (pega e pontos de rigging)",
+    "w": 0.707,
+    "h": 0.548,
+    "d": 1.025,
+    "kg": 0,
+    "integrated": true,
+    "src": [
+     "barcoFLMHD20manual"
+    ],
+    "note": "O FLM traz o quadro com pontos de rigging de fábrica; os 99 kg e as medidas já o incluem."
+   }
+  },
+  {
+   "id": "flm-r22",
+   "brand": "Barco",
+   "model": "FLM-R22+",
+   "family": "barco",
+   "trCol": "bflmsx",
+   "res": [
+    1400,
+    1050
+   ],
+   "resNote": "SXGA+ 1400×1050; 3× DLP 0.95\"",
+   "lumens": 21000,
+   "lumNote": "21 000 ANSI lm; 22 000 lm centro",
+   "body": {
+    "w": 0.707,
+    "h": 0.548,
+    "d": 1.025
+   },
+   "kg": 99,
+   "src": [
+    "barcoFLMR22",
+    "barcoFLMR22de"
+   ],
+   "verified": true,
+   "series": "FLM Series (3-Chip DLP, xénon)",
+   "chip": 0.95,
+   "uniformity": 0.9,
+   "power": {
+    "max": 3700,
+    "src": [
+     "barcoFLMHD20"
+    ],
+    "note": "Assumido igual ao FLM-HD20 (mesmo chassis); confirmar na ficha Barco"
+   },
+   "chassis": "flm",
+   "frame": {
+    "name": "Frame integrado (pega e pontos de rigging)",
+    "w": 0.707,
+    "h": 0.548,
+    "d": 1.025,
+    "kg": 0,
+    "integrated": true,
+    "src": [
+     "barcoFLMHD20manual"
+    ],
+    "note": "O FLM traz o quadro com pontos de rigging de fábrica; os 99 kg e as medidas já o incluem."
+   }
+  },
+  {
+   "id": "rlm-w14",
+   "brand": "Barco",
+   "model": "RLM-W14",
+   "family": "barco",
+   "trCol": "brlm",
+   "res": [
+    1920,
+    1200
+   ],
+   "resNote": "WUXGA 1920×1200; 3× DLP 0.96\"",
+   "lumens": 13500,
+   "lumNote": "13 500 ANSI lm; 14 500 lm centro, ±10%",
+   "body": {
+    "w": 0.631,
+    "h": 0.27,
+    "d": 0.504
+   },
+   "kg": 33.5,
+   "src": [
+    "barcoRLMW14",
+    "rentexRLMW14"
+   ],
+   "verified": true,
+   "series": "RLM Series (3-Chip DLP, 2 lâmpadas de 465 W)",
+   "chip": 0.96,
+   "uniformity": 0.9,
+   "power": {
+    "max": 1230,
+    "stby": 2,
+    "src": [
+     "rentexRLMW14"
+    ],
+    "note": "1230 W a 110 V; 1140 W a 240 V; standby < 2 W"
+   },
+   "chassis": "rlm"
+  },
+  {
+   "id": "hdx-w14",
+   "brand": "Barco",
+   "model": "HDX-W14",
+   "family": "barco",
+   "trCol": "bhdx",
+   "res": [
+    1920,
+    1200
+   ],
+   "resNote": "WUXGA 1920×1200; 3× DLP 0.96\"",
+   "lumens": 13000,
+   "lumNote": "13 000 ANSI lm; 14 000 lm centro, ±10%",
+   "body": {
+    "w": 0.475,
+    "h": 0.382,
+    "d": 0.725
+   },
+   "kg": 50,
+   "src": [
+    "barcoHDXW14"
+   ],
+   "verified": true,
+   "series": "HDX Series (3-Chip DLP, xénon)",
+   "chip": 0.96,
+   "power": {
+    "max": 2600,
+    "stby": 8,
+    "src": [
+     "barcoHDXW14"
+    ],
+    "note": "200–240 V, 50–60 Hz; 2600 W; standby < 8 W"
+   },
+   "chassis": "hdx"
   }
  ],
  "lenses": [
@@ -2811,6 +3513,10 @@
     "bw": [
      0.85,
      1.24
+    ],
+    "bhdx": [
+     0.85,
+     1.24
     ]
    },
    "formula": {
@@ -2831,7 +3537,21 @@
    "src": [
     "barcoLens",
     "barcoSpec"
-   ]
+   ],
+   "shiftBy": {
+    "bhdx": {
+     "v": [
+      -30,
+      120
+     ],
+     "h": [
+      -40,
+      40
+     ],
+     "verified": true,
+     "note": "Barco HDX: vertical −30% a +120%, horizontal ±40% com lentes zoom."
+    }
+   }
   },
   {
    "id": "R9862000",
@@ -2843,6 +3563,18 @@
     "bhdx": [
      0.67,
      0.67
+    ],
+    "bflmhd": [
+     0.67,
+     0.67
+    ],
+    "brlm": [
+     0.67,
+     0.67
+    ],
+    "bflmsx": [
+     0.73,
+     0.73
     ]
    },
    "formula": {
@@ -2884,6 +3616,18 @@
     "bhdx": [
      1.17,
      1.5
+    ],
+    "bflmhd": [
+     1.17,
+     1.5
+    ],
+    "brlm": [
+     1.17,
+     1.5
+    ],
+    "bflmsx": [
+     1.25,
+     1.6
     ]
    },
    "formula": {
@@ -2918,6 +3662,42 @@
      ],
      "verified": true,
      "note": "Barco HDX-W20: vertical −30% a +120%, horizontal ±40% com lentes zoom."
+    },
+    "bflmhd": {
+     "v": [
+      -10,
+      110
+     ],
+     "h": [
+      -50,
+      50
+     ],
+     "verified": true,
+     "note": "Barco FLM: vertical −10% a +110%, horizontal ±50% com lentes zoom (pequenas diferenças por lente)."
+    },
+    "bflmsx": {
+     "v": [
+      -10,
+      110
+     ],
+     "h": [
+      -50,
+      50
+     ],
+     "verified": true,
+     "note": "Barco FLM: vertical −10% a +110%, horizontal ±50% com lentes zoom (pequenas diferenças por lente)."
+    },
+    "brlm": {
+     "v": [
+      -70,
+      130
+     ],
+     "h": [
+      -30,
+      30
+     ],
+     "verified": true,
+     "note": "Barco RLM-W14: vertical −70% a +130%, horizontal ±30% com lentes zoom."
     }
    }
   },
@@ -2939,6 +3719,18 @@
     "bhdx": [
      1.39,
      1.89
+    ],
+    "bflmhd": [
+     1.39,
+     1.89
+    ],
+    "brlm": [
+     1.39,
+     1.89
+    ],
+    "bflmsx": [
+     1.5,
+     2
     ]
    },
    "formula": {
@@ -2973,6 +3765,42 @@
      ],
      "verified": true,
      "note": "Barco HDX-W20: vertical −30% a +120%, horizontal ±40% com lentes zoom."
+    },
+    "bflmhd": {
+     "v": [
+      -10,
+      110
+     ],
+     "h": [
+      -50,
+      50
+     ],
+     "verified": true,
+     "note": "Barco FLM: vertical −10% a +110%, horizontal ±50% com lentes zoom (pequenas diferenças por lente)."
+    },
+    "bflmsx": {
+     "v": [
+      -10,
+      110
+     ],
+     "h": [
+      -50,
+      50
+     ],
+     "verified": true,
+     "note": "Barco FLM: vertical −10% a +110%, horizontal ±50% com lentes zoom (pequenas diferenças por lente)."
+    },
+    "brlm": {
+     "v": [
+      -70,
+      130
+     ],
+     "h": [
+      -30,
+      30
+     ],
+     "verified": true,
+     "note": "Barco RLM-W14: vertical −70% a +130%, horizontal ±30% com lentes zoom."
     }
    }
   },
@@ -2994,6 +3822,18 @@
     "bhdx": [
      1.89,
      2.55
+    ],
+    "bflmhd": [
+     1.89,
+     2.55
+    ],
+    "brlm": [
+     1.89,
+     2.55
+    ],
+    "bflmsx": [
+     2,
+     2.8
     ]
    },
    "formula": {
@@ -3028,6 +3868,42 @@
      ],
      "verified": true,
      "note": "Barco HDX-W20: vertical −30% a +120%, horizontal ±40% com lentes zoom."
+    },
+    "bflmhd": {
+     "v": [
+      -10,
+      110
+     ],
+     "h": [
+      -50,
+      50
+     ],
+     "verified": true,
+     "note": "Barco FLM: vertical −10% a +110%, horizontal ±50% com lentes zoom (pequenas diferenças por lente)."
+    },
+    "bflmsx": {
+     "v": [
+      -10,
+      110
+     ],
+     "h": [
+      -50,
+      50
+     ],
+     "verified": true,
+     "note": "Barco FLM: vertical −10% a +110%, horizontal ±50% com lentes zoom (pequenas diferenças por lente)."
+    },
+    "brlm": {
+     "v": [
+      -70,
+      130
+     ],
+     "h": [
+      -30,
+      30
+     ],
+     "verified": true,
+     "note": "Barco RLM-W14: vertical −70% a +130%, horizontal ±30% com lentes zoom."
     }
    }
   },
@@ -3049,6 +3925,18 @@
     "bhdx": [
      2.56,
      4.13
+    ],
+    "bflmhd": [
+     2.56,
+     4.13
+    ],
+    "brlm": [
+     2.56,
+     4.13
+    ],
+    "bflmsx": [
+     2.8,
+     4.5
     ]
    },
    "formula": {
@@ -3083,6 +3971,42 @@
      ],
      "verified": true,
      "note": "Barco HDX-W20: vertical −30% a +120%, horizontal ±40% com lentes zoom."
+    },
+    "bflmhd": {
+     "v": [
+      -10,
+      110
+     ],
+     "h": [
+      -50,
+      50
+     ],
+     "verified": true,
+     "note": "Barco FLM: vertical −10% a +110%, horizontal ±50% com lentes zoom (pequenas diferenças por lente)."
+    },
+    "bflmsx": {
+     "v": [
+      -10,
+      110
+     ],
+     "h": [
+      -50,
+      50
+     ],
+     "verified": true,
+     "note": "Barco FLM: vertical −10% a +110%, horizontal ±50% com lentes zoom (pequenas diferenças por lente)."
+    },
+    "brlm": {
+     "v": [
+      -70,
+      130
+     ],
+     "h": [
+      -30,
+      30
+     ],
+     "verified": true,
+     "note": "Barco RLM-W14: vertical −70% a +130%, horizontal ±30% com lentes zoom."
     }
    }
   },
@@ -3104,6 +4028,18 @@
     "bhdx": [
      4.12,
      6.97
+    ],
+    "bflmhd": [
+     4.12,
+     6.97
+    ],
+    "brlm": [
+     4.12,
+     6.97
+    ],
+    "bflmsx": [
+     4.5,
+     7.5
     ]
    },
    "formula": {
@@ -3138,6 +4074,42 @@
      ],
      "verified": true,
      "note": "Barco HDX-W20: vertical −30% a +120%, horizontal ±40% com lentes zoom."
+    },
+    "bflmhd": {
+     "v": [
+      -10,
+      110
+     ],
+     "h": [
+      -50,
+      50
+     ],
+     "verified": true,
+     "note": "Barco FLM: vertical −10% a +110%, horizontal ±50% com lentes zoom (pequenas diferenças por lente)."
+    },
+    "bflmsx": {
+     "v": [
+      -10,
+      110
+     ],
+     "h": [
+      -50,
+      50
+     ],
+     "verified": true,
+     "note": "Barco FLM: vertical −10% a +110%, horizontal ±50% com lentes zoom (pequenas diferenças por lente)."
+    },
+    "brlm": {
+     "v": [
+      -70,
+      130
+     ],
+     "h": [
+      -30,
+      30
+     ],
+     "verified": true,
+     "note": "Barco RLM-W14: vertical −70% a +130%, horizontal ±30% com lentes zoom."
     }
    }
   },
@@ -3159,6 +4131,18 @@
     "bhdx": [
      6.92,
      10.21
+    ],
+    "bflmhd": [
+     6.92,
+     10.21
+    ],
+    "brlm": [
+     6.92,
+     10.21
+    ],
+    "bflmsx": [
+     7.5,
+     11.2
     ]
    },
    "formula": {
@@ -3193,6 +4177,42 @@
      ],
      "verified": true,
      "note": "Barco HDX-W20: vertical −30% a +120%, horizontal ±40% com lentes zoom."
+    },
+    "bflmhd": {
+     "v": [
+      -10,
+      110
+     ],
+     "h": [
+      -50,
+      50
+     ],
+     "verified": true,
+     "note": "Barco FLM: vertical −10% a +110%, horizontal ±50% com lentes zoom (pequenas diferenças por lente)."
+    },
+    "bflmsx": {
+     "v": [
+      -10,
+      110
+     ],
+     "h": [
+      -50,
+      50
+     ],
+     "verified": true,
+     "note": "Barco FLM: vertical −10% a +110%, horizontal ±50% com lentes zoom (pequenas diferenças por lente)."
+    },
+    "brlm": {
+     "v": [
+      -70,
+      130
+     ],
+     "h": [
+      -30,
+      30
+     ],
+     "verified": true,
+     "note": "Barco RLM-W14: vertical −70% a +130%, horizontal ±30% com lentes zoom."
     }
    }
   },
@@ -4039,6 +5059,241 @@
     "sonyPHZ61pc",
     "sonyPHZ51pc"
    ]
+  },
+  {
+   "id": "R9801724",
+   "brand": "Barco",
+   "model": "GLD 0.85–1.06 (R9801724)",
+   "type": "Zoom (curta)",
+   "family": "barcof",
+   "tr": {
+    "bf80": [
+     0.85,
+     1.06
+    ],
+    "bf80x": [
+     0.8,
+     1
+    ]
+   },
+   "formula": {
+    "kind": "tr"
+   },
+   "shift": {
+    "v": [
+     -110,
+     110
+    ],
+    "h": [
+     -53,
+     53
+    ],
+    "verified": true,
+    "note": "Barco (lentes recomendadas F80), chip 2560×1600: V ±110%, H ±53%."
+   },
+   "shiftBy": {
+    "bf80x": {
+     "v": [
+      -102,
+      102
+     ],
+     "h": [
+      -45,
+      45
+     ],
+     "verified": true,
+     "note": "Barco (lentes recomendadas F80), chip 2716×1600: V ±102%, H ±45%."
+    }
+   },
+   "src": [
+    "barcoF80lenses",
+    "pcF80Q7"
+   ]
+  },
+  {
+   "id": "R9801722",
+   "brand": "Barco",
+   "model": "GLD 1.06–1.43 (R9801722)",
+   "type": "Zoom",
+   "family": "barcof",
+   "tr": {
+    "bf80": [
+     1.06,
+     1.43
+    ],
+    "bf80x": [
+     1,
+     1.35
+    ]
+   },
+   "formula": {
+    "kind": "tr"
+   },
+   "shift": {
+    "v": [
+     -120,
+     120
+    ],
+    "h": [
+     -53,
+     53
+    ],
+    "verified": true,
+    "note": "Barco (lentes recomendadas F80), chip 2560×1600: V ±120%, H ±53%."
+   },
+   "shiftBy": {
+    "bf80x": {
+     "v": [
+      -112,
+      112
+     ],
+     "h": [
+      -50,
+      50
+     ],
+     "verified": true,
+     "note": "Barco (lentes recomendadas F80), chip 2716×1600: V ±112%, H ±50%."
+    }
+   },
+   "src": [
+    "barcoF80lenses",
+    "pcF80Q7"
+   ]
+  },
+  {
+   "id": "R9801719",
+   "brand": "Barco",
+   "model": "GLD 1.43–2.12 (R9801719 / R9801720)",
+   "type": "Zoom (standard)",
+   "family": "barcof",
+   "tr": {
+    "bf80": [
+     1.43,
+     2.12
+    ],
+    "bf80x": [
+     1.35,
+     2
+    ]
+   },
+   "formula": {
+    "kind": "tr"
+   },
+   "shift": {
+    "v": [
+     -105,
+     105
+    ],
+    "h": [
+     -53,
+     53
+    ],
+    "verified": true,
+    "note": "Barco (lentes recomendadas F80), chip 2560×1600: V ±105%, H ±53%."
+   },
+   "shiftBy": {
+    "bf80x": {
+     "v": [
+      -100,
+      100
+     ],
+     "h": [
+      -45,
+      45
+     ],
+     "verified": true,
+     "note": "Barco (lentes recomendadas F80), chip 2716×1600: V ±100%, H ±45%."
+    }
+   },
+   "src": [
+    "barcoF80lenses",
+    "pcF80Q7"
+   ]
+  },
+  {
+   "id": "R9801721",
+   "brand": "Barco",
+   "model": "GLD 2.12–3.18 (R9801721)",
+   "type": "Zoom (longa)",
+   "family": "barcof",
+   "tr": {
+    "bf80": [
+     2.12,
+     3.18
+    ],
+    "bf80x": [
+     2,
+     3
+    ]
+   },
+   "formula": {
+    "kind": "tr"
+   },
+   "shift": {
+    "v": [
+     -120,
+     120
+    ],
+    "h": [
+     -53,
+     53
+    ],
+    "verified": true,
+    "note": "Barco (lentes recomendadas F80), chip 2560×1600: V ±120%, H ±53%."
+   },
+   "shiftBy": {
+    "bf80x": {
+     "v": [
+      -112,
+      112
+     ],
+     "h": [
+      -50,
+      50
+     ],
+     "verified": true,
+     "note": "Barco (lentes recomendadas F80), chip 2716×1600: V ±112%, H ±50%."
+    }
+   },
+   "src": [
+    "barcoF80lenses",
+    "pcF80Q7"
+   ]
+  },
+  {
+   "id": "R9840775",
+   "brand": "Barco",
+   "model": "TLD+ 1.2 fixa (1.14:1 WUXGA) (R9840775)",
+   "type": "Fixa",
+   "family": "barco",
+   "tr": {
+    "bhdx": [
+     1.14,
+     1.14
+    ],
+    "bflmhd": [
+     1.14,
+     1.14
+    ],
+    "brlm": [
+     1.14,
+     1.14
+    ],
+    "bflmsx": [
+     1.23,
+     1.23
+    ]
+   },
+   "formula": {
+    "kind": "tr"
+   },
+   "shift": null,
+   "src": [
+    "barcoTLD12",
+    "barcoHDXW14",
+    "barcoFLMHD20",
+    "barcoRLMW14"
+   ]
   }
  ],
  "led": [
@@ -4549,8 +5804,8 @@
    "kg": 4.6,
    "sizeMm": [
     482.6,
-    372.0,
-    96.0
+    372,
+    96
    ],
    "stock": true
   },
@@ -4622,7 +5877,7 @@
    "sizeMm": [
     482.6,
     334.6,
-    52.0
+    52
    ],
    "stock": true
   },
@@ -4715,7 +5970,7 @@
    "kg": 7.5,
    "sizeMm": [
     482.6,
-    467.0,
+    467,
     94.2
    ],
    "stock": true
@@ -4728,9 +5983,9 @@
    "powerW": 10,
    "kg": 4.6,
    "sizeMm": [
-    500.0,
-    386.0,
-    96.0
+    500,
+    386,
+    96
    ],
    "stock": true,
    "ports": [
@@ -4764,9 +6019,9 @@
    "powerW": 10,
    "kg": 4.6,
    "sizeMm": [
-    500.0,
-    386.0,
-    96.0
+    500,
+    386,
+    96
    ],
    "stock": true,
    "ports": [
