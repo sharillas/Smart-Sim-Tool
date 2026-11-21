@@ -107,8 +107,8 @@ O ficheiro guarda só as decisões do utilizador. Tudo o que é calculado (lux, 
 
 | Tipo | Quantidade | Origem |
 |---|---|---|
-| Projetores | 26 — Barco (8), Epson (10), Panasonic (5), Christie (3) | db.json do MapSim v2026.11.14.4, specs oficiais |
-| Lentes | 40 — Panasonic (12), Barco (10), Epson (9), Christie (9) | idem |
+| Projetores | 45 — Barco (19), Epson (10), Sony (8), Panasonic (5), Christie (3) | db.json do MapSim, specs oficiais; `data/projectors-extra.json` (Sony VPL-F/P e, desde a 1.1.0, Barco UDM-4K22, F80, FLM, RLM-W14 e HDX-W14) |
+| Lentes | 62 — Barco (15), Sony (17), Panasonic (12), Epson (9), Christie (9) | idem |
 | Painéis LED | 11 — Traulux (4), Unilumin (3), Prolights (2), Fabulux (2) | pesquisa própria, `data/led.json` |
 | Controladoras LED | 3 — NovaStar MCTRL4K, MCTRL R5, MX40 Pro | fichas NovaStar, `data/av.json` |
 | Equipamento AV | 10 — Barco E2 Gen 2 e Encore3, Blackmagic Studio Camera 4K Pro G2 e 6K Pro, ATEM 1 M/E Constellation HD, e 5 genéricos | `data/av.json` |
@@ -146,7 +146,16 @@ Esta convenção vem da prática dos fabricantes mas não foi confrontada lente 
 
 ### Atualizar a base de dados
 
-`npm run db -- caminho/para/db.json` junta a db.json do MapSim com `data/projectors-extra.json`, `data/led.json` e `data/av.json`. Para acrescentar painéis ou equipamento, edita-se o ficheiro respetivo (com fonte) e volta-se a correr.
+`npm run db -- caminho/para/db.json` junta a db.json do MapSim com `data/projectors-extra.json`, `data/led.json` e `data/av.json`. Sem caminho (`npm run db`), usa o `equipment.json` atual como base e junta só o que mudou nesses ficheiros. Para acrescentar painéis ou equipamento, edita-se o ficheiro respetivo (com fonte) e volta-se a correr.
+
+`projectors-extra.json` tem ainda `lensPatches` e `projectorPatches`: acrescentam campos a entradas da base (colunas de throw ratio e shift por projetor nas lentes; frame e chassis nos projetores) sem as substituir.
+
+### Lentes compatíveis, frame e chassis (1.1.0)
+
+- **Compatibilidade:** `Catalog.lensesFor(p)` devolve as lentes da mesma `family` com `tr[p.trCol]`. Uma lente só tem throw ratio numa coluna se o fabricante a der como compatível com esse projetor; é isso que filtra as listas. Colunas Barco: `bw`, `b4k` (UDX e UDM), `bhdx` (HDX), `bflmhd`, `bflmsx` (FLM HD e SXGA+), `brlm` (RLM-W14), `bf80` e `bf80x` (F80 de 2560×1600 e de 2716×1600, família `barcof`, lentes GLD).
+- **Frame de rigging:** `DbProjector.frame` (nome, n.º de artigo, medidas por fora, peso, `integrated`) e `ProjectorItem.frame` (ausente = ligado). `frameOf` e `projectorKg` em `core/db.ts` dão o frame em uso e o peso a pendurar; daí saem o peso do projetor, a carga da truss e do rig, a linha «Frame de rigging» no material e o contorno no desenho. O FLM tem o frame integrado (peso já incluído).
+- **Chassis:** `DbProjector.chassis` escolhe a forma em `app/projectorModel.ts` (UDX, UDM, F80, FLM, RLM, HDX); sem valor usa-se o modelo genérico. Formas às medidas oficiais, não CAD exato.
+- **Por confirmar:** F80-4K7 e 4K9 (chip nativo e consumo), FLM (valor ANSI do HD20 e consumo), lens shift da TLD+ 1.2 fixa; lentes FLD/FLD+/FLDX no F80 (com adaptador) e os frames do RLM-W14 e do HDX ainda não estão na base de dados.
 
 ## 6. Cálculo
 
@@ -384,7 +393,7 @@ Núcleo de cálculo testado · base de dados · protótipo 3D · PDF A3 · shell
 - **Interface:**
   - **Painéis:** `--lw`/`--rw` no grid de `#app`, guardados em `smartsim.panels.v1`.
   - **Lista da cena:** arrastar dentro do mesmo tipo muda a ordem em `project.items`.
-  - **Vista 3D:** `onHoverInfo` dá o texto da etiqueta, com `BoxHelper` à volta do objeto.
+  - **Vista 3D:** `onHoverInfo` dá o texto da tooltip, com `BoxHelper` à volta do objeto. Desde a 1.1.0 não há etiquetas de nome fixas por cima dos objetos.
 
 ### Fase 3b — Diagrama de sinal
 - **Entregue na v0.2:** aba de diagrama com equipamento da base de dados, elementos da cena, ligações por tipo de sinal, geração a partir da cena e folha no PDF.

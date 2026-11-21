@@ -138,6 +138,12 @@ Abre **`dist/SmartSim.html`** com duplo clique (Chrome ou Edge). Não precisa de
   - **Fibra:** controladora (MCTRL4K, MCTRL R5, MX40 Pro) → fibras LC duplex (SFP) → NovaStar CVT4K-S (single mode) ou CVT4K-M (multimode) → Ethernet aos painéis, com fibras de backup; no material, no diagrama e no PDF.
   - **Canto Traulux:** arco real de 90° (96 × 192 px), encaixa entre duas paredes retas.
   - **Traulux suspensa:** as barras Spider do chão em cima de cada coluna, com conector para manilha, estropo, cabo de aço ou clamp.
+- **1.1.0:**
+  - **Vista 3D sem etiquetas:** os nomes por cima dos objetos saíram; ficam na tooltip ao passar o rato (com o cadeado dos trancados), na lista da cena e no PDF.
+  - **Projetores Barco:** UDM-4K22, F80 (Q7, Q9, Q12, 4K7, 4K9, 4K12), FLM-HD20, FLM-R22+, RLM-W14 e HDX-W14.
+  - **Lentes compatíveis:** cada projetor só mostra as lentes que a Barco dá para ele, com o throw ratio do seu chip — GLD no F80 (0.85–1.06 a 2.12–3.18; 0.8–1.0 a 2.0–3.0 no chip de 2716×1600) e TLD+ nos restantes, incluindo a TLD+ 1.2 fixa.
+  - **Frame de rigging:** UDX Frame (27 kg), UDM Multifunctional Frame (23 kg), F80 Adjustable Rigging Frame (23,2 kg) e o quadro integrado do FLM. Ligado por omissão em cada projetor; soma ao peso, à carga da truss, ao material e aparece no desenho.
+  - **3D por chassis:** UDX, UDM, F80, FLM, RLM e HDX com forma própria, às medidas oficiais.
   - **Sala / pavilhão:** chão, paredes e teto recebem projeção.
 
 `docs/exemplo-desenho-tecnico.pdf` é o PDF do projeto de demonstração.
@@ -163,7 +169,7 @@ npm run pdf         # gera out/demo.pdf a partir do projeto demo
 
 ## Base de dados
 
-`data/equipment.json` — 34 projetores, 57 lentes, 11 painéis LED, 3 controladoras LED e 10 equipamentos AV. Projetores e lentes vêm da db.json do MapSim, mais os de `data/projectors-extra.json` (Sony VPL-F e VPL-P com as lentes VPLL); os LED estão em `data/led.json` e as controladoras e o equipamento AV em `data/av.json`. Para regenerar:
+`data/equipment.json` — 45 projetores, 62 lentes, 12 painéis LED e 21 controladoras e equipamentos AV. Projetores e lentes vêm da db.json do MapSim, mais os de `data/projectors-extra.json` (Sony VPL-F e VPL-P com as lentes VPLL; Barco UDM, F80, FLM, RLM-W14 e HDX-W14 com as lentes GLD e TLD+, os frames de rigging e os patches às lentes TLD+ existentes); os LED estão em `data/led.json` e as controladoras e o equipamento AV em `data/av.json`. Para regenerar:
 
 ```
 npm run db -- caminho/para/db.json
