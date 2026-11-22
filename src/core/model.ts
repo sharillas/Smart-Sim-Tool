@@ -27,6 +27,8 @@ export interface Settings {
   ambientLux: number;
   /** Queda de luz nas bordas da lente (vinheta); ausente = ligada. */
   vignette?: boolean;
+  /** PDF: juntar as folhas de montagem de cada parede LED (sinal e corrente, uma parede por folha). */
+  pdfAssembly?: boolean;
 }
 
 interface Base {
@@ -87,6 +89,34 @@ export interface ProjectorItem extends Base {
   frame?: boolean;
 }
 
+/** Peça de truss do catálogo (canto, box corner ou base de chão); `pos` é o centro do nó (na base, o centro no chão). */
+export interface TrussPartItem extends Base {
+  type: 'trusspart';
+  /** Id da peça (core/trussparts.ts). */
+  part: string;
+}
+
+/**
+ * Estrutura de truss paramétrica: box de 4 pernas ou pórtico de 2. Gera troços, cantos e bases (core/structure.ts).
+ * `pos` é o centro da implantação ao nível do chão; de `rot` só conta o yaw. Medidas pedidas, por fora.
+ */
+export interface StructureItem extends Base {
+  type: 'structure';
+  kind: 'box4' | 'goalpost';
+  /** Id do tipo de truss (core/truss.ts). */
+  model: string;
+  width: number;
+  /** Só no box de 4 pernas. */
+  depth: number;
+  height: number;
+  /** Cantos: box corner com attachments ou canto fixo (C012 no box, C003 no pórtico). */
+  corner: 'box' | 'fixed';
+  /** Bases de chão nas pernas. */
+  base: boolean;
+  /** Peça usada como base (core/trussparts.ts); ausente = a base normal da série. */
+  basePart?: string;
+}
+
 /** Truss: reta (raio 0) ou curva no plano horizontal; `pos` é o centro do perfil a meio do comprimento. */
 export interface TrussItem extends Base {
   type: 'truss';
@@ -122,6 +152,16 @@ export type Corner = 'bl' | 'br' | 'tl' | 'tr';
 export interface LedWiring {
   /** Id da controladora na base de dados ('' = por escolher). */
   processor: string;
+  /**
+   * N.º de controladoras principais pelas quais se divide o sinal da parede (0 ou ausente = as necessárias).
+   * Em encaminhamento automático, cada uma leva uma fatia de colunas seguidas e recebe só essa parte da imagem.
+   */
+  controllers?: number;
+  /**
+   * Sinal que chega a cada controladora (core/wiring.ts inputChoices: um conector da controladora ou um limite da fonte): limita o recorte que ela pode receber.
+   * Ausente ou 'auto' = só os limites da própria controladora.
+   */
+  input?: string;
   fps: number;
   bitDepth: 8 | 10;
   dataMode: 'auto' | 'manual';
@@ -193,9 +233,16 @@ export interface StageItem extends Base {
   rows: number;
   rails?: { front?: boolean; back?: boolean; left?: boolean; right?: boolean };
   stairs?: 'none' | 'front' | 'back' | 'left' | 'right';
+  /**
+   * Como é a escada (core/stagedex.ts stairLayout). 'module' = módulos de escada de 1 m × 20 cm de altura, empilhados
+   * até à altura do palco e lado a lado na largura; 'deck' = degraus feitos com estrados em pernas.
+   * `width` em metros (arredonda ao módulo ou ao deck), `tread` = profundidade do degrau dos módulos, `rise` = altura
+   * do degrau em estrados, `deck` = estrado dos degraus, `offset` = desvio ao longo do lado (0 = ao centro).
+   */
+  stair?: { kind?: 'module' | 'deck'; width?: number; tread?: number; rise?: number; deck?: string; offset?: number };
 }
 
-export type Item = SurfaceItem | ProjectorItem | LedWallItem | TrussItem | StageItem;
+export type Item = SurfaceItem | ProjectorItem | LedWallItem | TrussItem | StageItem | TrussPartItem | StructureItem;
 
 /** Distância medida com a régua (pontos em metros). */
 export interface Measure { id: string; a: Vec3; b: Vec3 }
@@ -274,6 +321,14 @@ export function newTruss(n: number, model: string): TrussItem {
   return { id: newId('t'), type: 'truss', name: `Truss ${n}`, model, length: 6, radius: 0, pos: [0, 6, 8], rot: [0, 0, 0] };
 }
 
+export function newTrussPart(n: number, part: string): TrussPartItem {
+  return { id: newId('tp'), type: 'trusspart', name: `Peça ${n}`, part, pos: [0, 4, 8], rot: [0, 0, 0] };
+}
+
+export function newStructure(n: number, model: string): StructureItem {
+  return { id: newId('st'), type: 'structure', name: `Box ${n}`, kind: 'box4', model, width: 4, depth: 4, height: 4, corner: 'fixed', base: true, pos: [0, 0, 6], rot: [0, 0, 0] };
+}
+
 export function newStage(n: number, deck: string): StageItem {
   return { id: newId('st'), type: 'stage', name: `Estrado ${n}`, deck, cols: 4, rows: 3, pos: [0, 0.6, 4], rot: [0, 0, 0], rails: { back: true, left: true, right: true }, stairs: 'front' };
 }
@@ -289,15 +344,15 @@ export function emptyProject(): Project {
 }
 
 /** Projeto de demonstração: tela 10×3,5 m com blend de 2 projetores e um ledwall lateral. */
-export function demoProject(): Project {
+export function demoProject(projector = 'pt-rq25k', lens = 'ET-D75LE20'): Project {
   const p = emptyProject();
   p.meta = { ...p.meta, name: 'Demo — Auditório', client: 'Cliente exemplo', venue: 'Sala principal', author: 'Smart Sim Tool' };
   p.items = [
     { id: 's-tela', type: 'surface', name: 'Tela principal', shape: 'plane', width: 10, height: 3.5, radius: 0, arcDeg: 0,
       convex: false, twoSided: false, gain: 1, pos: [0, 3.25, 0], rot: [0, 0, 0] },
-    { id: 'p-1', type: 'projector', name: 'P1', model: 'pt-rq25k', lens: 'ET-D75LE20', zoom: 0.5556, shiftV: -50, shiftH: 0,
+    { id: 'p-1', type: 'projector', name: 'P1', model: projector, lens, zoom: 0.5556, shiftV: -50, shiftH: 0,
       color: PROJECTOR_COLORS[0], on: true, pos: [-2.2, 5, 14], rot: [0, 0, 0] },
-    { id: 'p-2', type: 'projector', name: 'P2', model: 'pt-rq25k', lens: 'ET-D75LE20', zoom: 0.5556, shiftV: -50, shiftH: 0,
+    { id: 'p-2', type: 'projector', name: 'P2', model: projector, lens, zoom: 0.5556, shiftV: -50, shiftH: 0,
       color: PROJECTOR_COLORS[1], on: true, pos: [2.2, 5, 14], rot: [0, 0, 0] },
     { id: 'l-1', type: 'ledwall', name: 'LED lateral', panel: 'unilumin-upad4-26', cols: 8, rows: 6, curveDeg: 0, brightnessPct: 100,
       pos: [8.2, 1.5, 1.2], rot: [-25, 0, 0], wiring: { ...defaultWiring(), processor: 'novastar-mctrl-r5' } },

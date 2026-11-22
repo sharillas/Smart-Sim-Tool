@@ -6,8 +6,10 @@ import type { LedWallItem, Project, ProjectorItem, SurfaceItem } from './model';
 import type { Analysis } from './report';
 import { ledColumns } from './led';
 import { surfaceWorld } from './surface';
-import { stageSize } from './stagedex';
-import { chordOffsets, trussType, trussWorld } from './truss';
+import { stageSize, stairLayout, stageWorld } from './stagedex';
+import { chordOffsets, trussLocal, trussType, trussWorld } from './truss';
+import { SERIES, trussPart } from './trussparts';
+import { allPieces } from './structure';
 
 export type ViewKind = 'plan' | 'front' | 'side';
 export type P2 = [number, number];
@@ -16,7 +18,7 @@ export type Layer = 'surface' | 'led' | 'ledgrid' | 'projector' | 'beam' | 'imag
 export type Prim =
   | { k: 'poly'; pts: P2[]; closed: boolean; layer: Layer; color?: string; fill?: boolean }
   | { k: 'text'; at: P2; s: string; color?: string; dyMm: number }
-  | { k: 'dim'; a: P2; b: P2; offsetMm: number; s: string };
+  | { k: 'dim'; a: P2; b: P2; offsetMm: number; s: string; /** Cota da caixa de um objeto: desenha-se por fora do conjunto. */ outer?: boolean };
 
 export interface ViewDrawing {
   kind: ViewKind;
@@ -65,19 +67,19 @@ export function buildView(project: Project, analysis: Analysis, cat: Catalog, vi
   const prims: Prim[] = [];
   const pr = (p: Vec3) => projectPoint(view, p);
   const dims = new Map<string, Prim>();
-  const addDim = (a: P2, b: P2, offsetMm: number) => {
+  const addDim = (a: P2, b: P2, offsetMm: number, outer = false) => {
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (length < 0.05) return;
     const key = [a, b].flat().map((n) => n.toFixed(2)).join(',');
-    dims.set(key, { k: 'dim', a, b, offsetMm, s: fmt(length) });
+    dims.set(key, { k: 'dim', a, b, offsetMm, s: fmt(length), outer });
   };
   /** Cotas da caixa envolvente de um objeto nesta vista. */
   const bboxDims = (pts: P2[], far = false) => {
     const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-    if (view === 'plan') addDim([x0, y1], [x1, y1], 7);
-    if (view === 'front') { addDim([x0, y0], [x1, y0], -7); addDim([x0, y0], [x0, y1], 7); }
-    if (view === 'side') addDim([x1, y0], [x1, y1], far ? -15 : -7);
+    if (view === 'plan') addDim([x0, y1], [x1, y1], 7, true);
+    if (view === 'front') { addDim([x0, y0], [x1, y0], -7, true); addDim([x0, y0], [x0, y1], 7, true); }
+    if (view === 'side') addDim([x1, y0], [x1, y1], far ? -15 : -7, true);
     return { cx: (x0 + x1) / 2, y1 };
   };
   const labels = new Map<string, Prim & { k: 'text' }>();
@@ -152,21 +154,50 @@ export function buildView(project: Project, analysis: Analysis, cat: Catalog, vi
     }
   }
 
-  // Truss: os tubos principais (contorno do perfil ao longo do eixo).
-  for (const item of project.items) {
-    if (item.type !== 'truss') continue;
-    const T = trussType(item.model), N = item.radius ? 32 : 1;
-    const offs = chordOffsets(T);
-    for (const [a, b] of offs) {
-      const pts: P2[] = [];
-      for (let i = 0; i <= N; i++) {
-        const w = trussWorld(item, -item.length / 2 + (item.length * i) / N);
-        const lat: Vec3 = [-w.tan[2], 0, w.tan[0]];
-        pts.push(pr([w.p[0] + lat[0] * a, w.p[1] + b, w.p[2] + lat[2] * a]));
+  // Truss: os tubos principais (contorno do perfil ao longo do eixo), dos troços soltos e dos das estruturas.
+  const trussColor = '#7a828e';
+  for (const item of allPieces(project)) {
+    const M = rotYXZ(item.rot[0], item.rot[1], item.rot[2]);
+    const world = (l: Vec3): P2 => pr(add(item.pos, mulMV(M, l)));
+    if (item.type === 'truss') {
+      const T = trussType(item.model), N = item.radius ? 32 : 1;
+      for (const [a, b] of chordOffsets(T)) {
+        const pts: P2[] = [];
+        for (let i = 0; i <= N; i++) {
+          const l = trussLocal(item, -item.length / 2 + (item.length * i) / N);
+          pts.push(world([l.p[0] - l.tan[2] * a, l.p[1] + b, l.p[2] + l.tan[0] * a]));
+        }
+        prims.push({ k: 'poly', pts, closed: false, layer: 'surface', color: trussColor });
       }
-      prims.push({ k: 'poly', pts, closed: false, layer: 'surface', color: '#7a828e' });
+      // Topos do troço, para se ver onde acaba cada peça.
+      for (const sEnd of [-item.length / 2, item.length / 2]) {
+        const l = trussLocal(item, sEnd);
+        prims.push({ k: 'poly', pts: chordOffsets(T).map(([a, b]) => world([l.p[0] - l.tan[2] * a, l.p[1] + b, l.p[2] + l.tan[0] * a])), closed: true, layer: 'surface', color: trussColor });
+      }
+      if (!item.id.includes(':')) addLabel(pr(trussWorld(item, 0).p), item.name, view === 'plan' ? -6 : 2);
+      continue;
     }
-    addLabel(pr(trussWorld(item, 0).p), item.name, view === 'plan' ? -6 : 2);
+    // Canto ou box corner: um braço do nó a cada porta. Base: a chapa no chão.
+    const type = trussPart(item.part), k = SERIES[type.series], h = k.outer / 2;
+    const box = (x: [number, number], y: [number, number], z: [number, number]): void => {
+      for (const [a, b] of boxEdges((bx, by, bz) => add(item.pos, mulMV(M, [bx, by, bz])), x, y, z))
+        prims.push({ k: 'poly', pts: [pr(a), pr(b)], closed: false, layer: 'surface', color: trussColor });
+    };
+    const plate = type.plate ?? k.plate;
+    if (type.kind === 'base') box([-plate / 2, plate / 2], [0, 0.02], [-plate / 2, plate / 2]);
+    else {
+      box([-h, h], [-h, h], [-h, h]);
+      for (const pt of type.ports) {
+        const r = (axis: number): [number, number] => (pt.dir[axis] > 0.5 ? [h, k.reach] : pt.dir[axis] < -0.5 ? [-k.reach, -h] : [-h, h]);
+        if (type.kind === 'corner' || analysis.trussParts.find((x) => x.id === item.id)?.ways !== 0) box(r(0), r(1), r(2));
+      }
+    }
+    if (!item.id.includes(':')) addLabel(pr(item.pos), item.name, view === 'plan' ? -6 : 2);
+  }
+  // Uma etiqueta por estrutura, com as medidas reais por fora.
+  for (const st of analysis.structures) {
+    const it = project.items.find((x) => x.id === st.id);
+    if (it) addLabel(pr([it.pos[0], it.pos[1] + st.dims.height, it.pos[2]]), `${st.name} — ${st.dims.width.toFixed(2)} × ${st.kind === 'box4' ? `${st.dims.depth.toFixed(2)} × ` : ''}${st.dims.height.toFixed(2)} m`, view === 'plan' ? -6 : 4);
   }
 
   // Sala / pavilhão: contorno do chão e do teto.
@@ -190,6 +221,11 @@ export function buildView(project: Project, analysis: Analysis, cat: Catalog, vi
         prims.push({ k: 'poly', pts: [P(x0, H, z0), P(x0 + deck.w, H, z0), P(x0 + deck.w, H, z0 + deck.d), P(x0, H, z0 + deck.d)], closed: true, layer: 'surface', color: '#8a6a45' });
       }
     for (const [x, z] of [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]]) prims.push({ k: 'poly', pts: [P(x, 0, z), P(x, H, z)], closed: false, layer: 'surface', color: '#8a6a45' });
+    for (const b of stairLayout(item)?.boxes ?? []) {
+      if (!b.cap) continue;
+      const Q = (x: number, z: number): P2 => pr(stageWorld(item, x, b.y1, z));
+      prims.push({ k: 'poly', pts: [Q(b.x0, b.z0), Q(b.x1, b.z0), Q(b.x1, b.z1), Q(b.x0, b.z1)], closed: true, layer: 'surface', color: '#8a6a45' });
+    }
     addLabel(P(0, H, 0), item.name, view === 'plan' ? -6 : 2);
   }
 

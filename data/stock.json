@@ -1,0 +1,53 @@
+{
+ "_note": "Equipamento em stock: só estes projetores e lentes entram na base de dados da aplicação (data/equipment-stock.json). Quantidades = stock atual. As lentes incorporadas dos projetores de lente fixa entram com o projetor.",
+ "projectors": {
+  "vpl-ew435": 7,
+  "vpl-ch370": 8,
+  "vpl-ex100": 8,
+  "f80-4k12": 4,
+  "vpl-phz10": 10,
+  "vpl-fx35": 12,
+  "vpl-ew226": 7,
+  "udm-4k22": 2,
+  "vpl-fh500l": 1,
+  "vpl-fhz700l": 6,
+  "vpl-fx500l": 1,
+  "flm-hd20": 1,
+  "hdx-w20": 1,
+  "hdx-w18": 2,
+  "vpl-fh30": 1,
+  "vpl-fh35": 1,
+  "rlm-w14": 2
+ },
+ "lenses": {
+  "R9862020": 1,
+  "R9862000": 1,
+  "R9862040": 4,
+  "R9862005": 4,
+  "EN44": 2,
+  "R9801721": 4,
+  "R9862030": 2,
+  "R9801719": 2,
+  "EN62": 2,
+  "R9829997": 4,
+  "R9862010": 2,
+  "EN16": 2,
+  "VPLL-ZM32": 1,
+  "VPLL-ZP41": 3,
+  "VPLL-ZM102": 2,
+  "VPLL-FM22": 4,
+  "VPLL-ZM42": 1,
+  "VPLL-Z4019": 4,
+  "VPLL-Z4045": 2,
+  "VPLL-Z4025": 5
+ },
+ "builtin": [
+  "VPL-FH3X-STD",
+  "VPL-FX35-STD",
+  "VPL-PHZ10-FIX",
+  "VPL-CH370-FIX",
+  "VPL-EW435-FIX",
+  "VPL-EW226-FIX",
+  "VPL-EX100-FIX"
+ ]
+}

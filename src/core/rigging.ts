@@ -2,7 +2,8 @@
 // (base plates, stacks e lastro), com verificação INDICATIVA de suspensão, derrube e lastro.
 // Ferragens genéricas com pesos e WLL típicos: não substitui o manual do fabricante nem um rigger/engenheiro.
 import type { DbLed } from './db';
-import type { LedWallItem, Project, TrussItem } from './model';
+import type { LedWallItem, Project } from './model';
+import { allTrusses } from './structure';
 import { projectorsOnTruss, trussType } from './truss';
 import { SPIDER, SPIDER_HW, SPIDER_NOTE, isSpider, spiderLayout } from './traulux';
 import { OX, OX_BASE_H, OX_HW, OX_NOTE, isOx, oxLayout } from './prolightsox';
@@ -213,7 +214,7 @@ export function analyzeRig(w: LedWallItem, panel: DbLed | undefined, project: Pr
     if (pointKg * DYNAMIC > pointWLL) problems.push(`Cada ponto leva ${r1(pointKg)} kg (× ${DYNAMIC} = ${r1(pointKg * DYNAMIC)} kg): acima da WLL do elo mais fraco (${pointWLL} kg — ${pointWLL === at.wll ? at.name : HW.sling.name}).`);
     // Motores: no truss (com o peso dele e dos projetores) ou um por ponto.
     let total = ledKg + hardwareKg, span = width;
-    const t = rig.truss ? project.items.find((i): i is TrussItem => i.type === 'truss' && i.id === rig.truss) : undefined;
+    const t = rig.truss ? allTrusses(project).find((i) => i.id === rig.truss) : undefined;
     if (rig.truss && !t) warnings.push('A truss escolhida já não existe: os pontos ficam livres.');
     if (t) {
       const tt = trussType(t.model);

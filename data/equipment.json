@@ -1,6 +1,6 @@
 {
  "schema": 2,
- "version": "2026.11.21",
+ "version": "2026.11.22",
  "origin": {
   "projectorsAndLenses": "MapSim db.json v2026.11.14.5 (Daniel Nunes) — specs oficiais dos fabricantes",
   "extra": "Smart Sim Tool — data/projectors-extra.json",
@@ -403,6 +403,102 @@
   "bhF80frame": {
    "t": "B&H — Barco F80 Adjustable Multifunctional Rigging Frame R9802230 (644 × 373 × 763 mm, 23,2 kg)",
    "u": "https://www.bhphotovideo.com/c/product/1399420-REG/barco_r9802230_f80_adjustable_multifunctional_rigging.html/overview"
+  },
+  "pcFH500L": {
+   "t": "ProjectorCentral — Sony VPL-FH500L (lentes opcionais e throw ratio, medidas, peso, consumo)",
+   "u": "https://www.projectorcentral.com/sony-vpl-fh500l.htm"
+  },
+  "pcFX500L": {
+   "t": "ProjectorCentral — Sony VPL-FX500L (lentes opcionais e throw ratio, medidas, peso, consumo)",
+   "u": "https://www.projectorcentral.com/sony-vpl-fx500l.htm"
+  },
+  "pcFHZ700L": {
+   "t": "ProjectorCentral — Sony VPL-FHZ700L (lentes opcionais e throw ratio)",
+   "u": "https://www.projectorcentral.com/sony-vpl-fhz700b.htm"
+  },
+  "sonyFHZ700L": {
+   "t": "Sony VPL-FHZ700L — especificações (pro.sony): medidas, peso, lentes compatíveis",
+   "u": "https://pro.sony/en_GL/pdf/vpl-fhz700l"
+  },
+  "sonyFHZ700Lds": {
+   "t": "Sony VPL-FHZ700L — datasheet (cópia Full Compass): 7000 lm, 530 × 213 × 545 mm, 22 kg",
+   "u": "https://www.fullcompass.com/common/files/21788-SonyVPLFHZ700LDatasheet.pdf"
+  },
+  "sonyFX500L": {
+   "t": "Sony VPL-FX500L — especificações (pro.sony): shift V ±96 %, H ±64 %, lentes compatíveis, 20 kg",
+   "u": "https://pro.sony/en_IL/pdf/vpl-fx500l"
+  },
+  "sonyFH500Lds": {
+   "t": "Sony VPL-FH500L — datasheet (cópia): shift V ±113 %, H ±63 %",
+   "u": "https://static-sl.insales.ru/files/1/6221/6764621/original/Sony_VPL_FH500L_DS.pdf"
+  },
+  "sonyZM102": {
+   "t": "Icecat — Sony VPLL-ZM102: 3,35–4,92 (XGA) / 3,28–4,83 (WUXGA)",
+   "u": "https://icecat.co.uk/en-id/p/sony/vpll-zm102/projection+lenses-0272426157556-vpll-zm102-504595.html"
+  },
+  "sonyF500adapter": {
+   "t": "Sony PK-F500LA2 — adaptador para VPLL-FM22, ZM32, ZM42 e ZM102 na série VPL-F500L",
+   "u": "https://pro.sony/en_AU/pdf/pk-f500la2"
+  },
+  "pcFH30": {
+   "t": "ProjectorCentral — Sony VPL-FH30",
+   "u": "https://www.projectorcentral.com/sony-vpl-fh30.htm"
+  },
+  "pcFH35": {
+   "t": "ProjectorCentral — Sony VPL-FH35",
+   "u": "https://www.projectorcentral.com/sony-vpl-fh35.htm"
+  },
+  "pcFX35": {
+   "t": "ProjectorCentral — Sony VPL-FX35",
+   "u": "https://www.projectorcentral.com/sony-vpl-fx35.htm"
+  },
+  "pcPHZ10": {
+   "t": "ProjectorCentral — Sony VPL-PHZ10",
+   "u": "https://www.projectorcentral.com/sony-vpl-phz10.htm"
+  },
+  "sonyLaserKit": {
+   "t": "Sony Laser Projector Toolkit (pro.sony): VPL-PHZ10 — TR 1,28–1,88, shift V +20…+55 %, H ±10 %, 510 × 128,5 × 354,6 mm, 8,7 kg",
+   "u": "https://pro.sony/s3/2017/11/03103607/Sony-Laser-Projector-Toolkit-EN.pdf"
+  },
+  "pcEW435": {
+   "t": "ProjectorCentral — Sony VPL-EW435",
+   "u": "https://www.projectorcentral.com/sony-vpl-ew435.htm"
+  },
+  "pcEX100": {
+   "t": "ProjectorCentral — Sony VPL-EX100",
+   "u": "https://www.projectorcentral.com/sony-vpl-ex100.htm"
+  },
+  "pcCH370": {
+   "t": "ProjectorCentral — Sony VPL-CH370",
+   "u": "https://www.projectorcentral.com/sony-vpl-ch370.htm"
+  },
+  "pcEW225": {
+   "t": "ProjectorCentral — Sony VPL-EW225 (mesma série E200, zoom 1,3×): TR 1,38–1,80, medidas, peso, consumo",
+   "u": "https://www.projectorcentral.com/sony-vpl-ew225.htm"
+  },
+  "frontumEW226": {
+   "t": "Frontum — Sony VPL-EW226: 2600 lm, 1280 × 800 (agregador)",
+   "u": "https://frontum.co.uk/projectors/sony-vpl-ew226"
+  },
+  "pcHDXW18": {
+   "t": "ProjectorCentral — Barco HDX-W18: 16 500 lm ANSI, medidas, peso, consumo",
+   "u": "https://www.projectorcentral.com/barco-hdx-w18.htm"
+  },
+  "barcoF80lensMan": {
+   "t": "Barco F80 — manual, lentes disponíveis (throw ratio por chip 0,64\" e 0,67\")",
+   "u": "https://www.barco.com/manuals/R5906853KO/qijnlwvdm2d2.html"
+  },
+  "barcoEN44": {
+   "t": "Barco FLD+ 2.5–4.6 (EN44), R9801211 — F80: 3,51–6,45 : 1, com adaptador FLD/FLD+",
+   "u": "https://www.barco.com/en/product/long-throw-zoom-high-resolution-en44"
+  },
+  "barcoEN62": {
+   "t": "Barco FLDX 0.8 : 1 (EN62) — ficha: F80 1,06 : 1",
+   "u": "https://assets.barco.com/asset/8e3c9fe6-4897-4c92-939b-aa8c85a35c55/FLDX-0-8-1-EN62-lens-en-Spec-sheet.pdf"
+  },
+  "barcoCalc": {
+   "t": "Barco Lens Calculator — throw ratio e lens shift por projetor e lente (dados da página, lidos a 22/11/2026)",
+   "u": "https://lenscalculator.barco.com/"
   }
  },
  "conventions": {
@@ -414,7 +510,8 @@
    "sony": "full",
    "sonyf": "full",
    "sonyp": "full",
-   "barcof": "half"
+   "barcof": "half",
+   "sonyfix": "full"
   },
   "note": "Convenção de lens shift por fabricante — validar com as calculadoras oficiais antes de uso em obra."
  },
@@ -777,8 +874,8 @@
     1200
    ],
    "resNote": "WUXGA 1920×1200; 3× DLP 0.96\"",
-   "lumens": 18500,
-   "lumNote": "20 000 lm centro (Barco); 18 500 ANSI; xénon 2.5 kW, FLEX 10–20 k",
+   "lumens": 20000,
+   "lumNote": "20 000 lm — valor do Barco Lens Calculator (22/11/2026); 18 500 lm ANSI",
    "body": {
     "w": 0.475,
     "h": 0.382,
@@ -1723,8 +1820,8 @@
     2400
    ],
    "resNote": "4K UHD 3840×2400; nativo WQXGA 2560×1600; 3× DLP 0.9\"",
-   "lumens": 19000,
-   "lumNote": "19 000 ANSI lm; 20 000 lm centro; 22 000 ISO, ±10%",
+   "lumens": 20000,
+   "lumNote": "20 000 lm — valor do Barco Lens Calculator (22/11/2026); 19 000 lm ANSI",
    "body": {
     "w": 0.54,
     "h": 0.339,
@@ -2019,8 +2116,8 @@
     2400
    ],
    "resNote": "4K UHD 3840×2400; nativo WQXGA+ 2716×1600; 1× DLP 0.67\"",
-   "lumens": 10700,
-   "lumNote": "10 700 ANSI lm; 11 300 lm centro; 12 000 ISO",
+   "lumens": 12000,
+   "lumNote": "12 000 lm — valor do Barco Lens Calculator (22/11/2026); 10 700 lm ANSI",
    "body": {
     "w": 0.48,
     "h": 0.227,
@@ -2069,7 +2166,7 @@
    ],
    "resNote": "Full HD 1920×1080; 3× DLP 0.95\"",
    "lumens": 20000,
-   "lumNote": "20 000 lm centro (Barco); valor ANSI não indicado na ficha consultada",
+   "lumNote": "20 000 lm — valor do Barco Lens Calculator (22/11/2026)",
    "body": {
     "w": 0.707,
     "h": 0.548,
@@ -2164,8 +2261,8 @@
     1200
    ],
    "resNote": "WUXGA 1920×1200; 3× DLP 0.96\"",
-   "lumens": 13500,
-   "lumNote": "13 500 ANSI lm; 14 500 lm centro, ±10%",
+   "lumens": 14500,
+   "lumNote": "14 500 lm — valor do Barco Lens Calculator (22/11/2026); 13 500 lm ANSI",
    "body": {
     "w": 0.631,
     "h": 0.27,
@@ -2222,6 +2319,373 @@
      "barcoHDXW14"
     ],
     "note": "200–240 V, 50–60 Hz; 2600 W; standby < 8 W"
+   },
+   "chassis": "hdx"
+  },
+  {
+   "id": "vpl-fh500l",
+   "brand": "Sony",
+   "model": "VPL-FH500L",
+   "family": "sony",
+   "trCol": "s5fh",
+   "res": [
+    1920,
+    1200
+   ],
+   "resNote": "WUXGA 1920×1200; 3LCD 0,95\"",
+   "lumens": 7000,
+   "lumNote": "7 000 lm (ANSI), 2 lâmpadas UHP de 330 W",
+   "body": {
+    "w": 0.53,
+    "h": 0.213,
+    "d": 0.545
+   },
+   "kg": 20,
+   "src": [
+    "pcFH500L",
+    "sonyFH500Lds"
+   ],
+   "verified": false,
+   "series": "VPL-F500L / FHZ700L (3LCD, lente intermutável, sem lente de série)",
+   "chip": 0.95,
+   "power": {
+    "max": 490,
+    "note": "490 W segundo a ProjectorCentral"
+   }
+  },
+  {
+   "id": "vpl-fx500l",
+   "brand": "Sony",
+   "model": "VPL-FX500L",
+   "family": "sony",
+   "trCol": "s5fx",
+   "res": [
+    1024,
+    768
+   ],
+   "resNote": "XGA 1024×768; 3LCD 0,99\"",
+   "lumens": 7000,
+   "lumNote": "7 000 lm (5 600 lm em modo standard), 2 lâmpadas UHP de 330 W",
+   "body": {
+    "w": 0.53,
+    "h": 0.213,
+    "d": 0.545
+   },
+   "kg": 20,
+   "src": [
+    "pcFX500L",
+    "sonyFX500L"
+   ],
+   "verified": false,
+   "series": "VPL-F500L / FHZ700L (3LCD, lente intermutável, sem lente de série)",
+   "chip": 0.99,
+   "power": {
+    "max": 480,
+    "note": "480 W segundo a ProjectorCentral"
+   }
+  },
+  {
+   "id": "vpl-fhz700l",
+   "brand": "Sony",
+   "model": "VPL-FHZ700L",
+   "family": "sony",
+   "trCol": "s5fz",
+   "res": [
+    1920,
+    1200
+   ],
+   "resNote": "WUXGA 1920×1200; 3LCD 0,95\"",
+   "lumens": 7000,
+   "lumNote": "7 000 lm (5 600 lm em modo standard), laser",
+   "body": {
+    "w": 0.53,
+    "h": 0.213,
+    "d": 0.545
+   },
+   "kg": 22,
+   "src": [
+    "sonyFHZ700Lds",
+    "sonyFHZ700L",
+    "pcFHZ700L"
+   ],
+   "verified": false,
+   "series": "VPL-F500L / FHZ700L (3LCD, lente intermutável, sem lente de série)",
+   "chip": 0.95,
+   "power": {
+    "max": 497,
+    "note": "497 W (folha de produto Sony)"
+   }
+  },
+  {
+   "id": "vpl-fh30",
+   "brand": "Sony",
+   "model": "VPL-FH30",
+   "family": "sonyfix",
+   "trCol": "sxfh3",
+   "res": [
+    1920,
+    1200
+   ],
+   "resNote": "WUXGA 1920×1200; 3LCD 0,76\"",
+   "lumens": 4300,
+   "lumNote": "4 300 lm ANSI (3 400 lm em Eco)",
+   "body": {
+    "w": 0.39,
+    "h": 0.148,
+    "d": 0.477
+   },
+   "kg": 8,
+   "src": [
+    "pcFH30"
+   ],
+   "verified": false,
+   "series": "VPL-F30/35 (3LCD, lente standard de série)",
+   "chip": 0.76,
+   "power": {
+    "max": 400,
+    "note": "400 W segundo a ProjectorCentral"
+   }
+  },
+  {
+   "id": "vpl-fh35",
+   "brand": "Sony",
+   "model": "VPL-FH35",
+   "family": "sonyfix",
+   "trCol": "sxfh3",
+   "res": [
+    1920,
+    1200
+   ],
+   "resNote": "WUXGA 1920×1200; 3LCD 0,76\"",
+   "lumens": 5200,
+   "lumNote": "5 200 lm ANSI (3 900 lm em modo standard)",
+   "body": {
+    "w": 0.389,
+    "h": 0.147,
+    "d": 0.475
+   },
+   "kg": 8.2,
+   "src": [
+    "pcFH35"
+   ],
+   "verified": false,
+   "series": "VPL-F30/35 (3LCD, lente standard de série)",
+   "chip": 0.76,
+   "power": {
+    "max": 460,
+    "note": "460 W segundo a ProjectorCentral"
+   }
+  },
+  {
+   "id": "vpl-fx35",
+   "brand": "Sony",
+   "model": "VPL-FX35",
+   "family": "sonyfix",
+   "trCol": "sxfx35",
+   "res": [
+    1024,
+    768
+   ],
+   "resNote": "XGA 1024×768; 3LCD",
+   "lumens": 5000,
+   "lumNote": "5 000 lm ANSI (4 000 lm em modo standard)",
+   "body": {
+    "w": 0.39,
+    "h": 0.15,
+    "d": 0.48
+   },
+   "kg": 7.9,
+   "src": [
+    "pcFX35"
+   ],
+   "verified": false,
+   "series": "VPL-F30/35 (3LCD, lente standard de série)",
+   "chip": 0.79,
+   "power": {
+    "max": 380,
+    "note": "380 W segundo a ProjectorCentral"
+   }
+  },
+  {
+   "id": "vpl-phz10",
+   "brand": "Sony",
+   "model": "VPL-PHZ10",
+   "family": "sonyfix",
+   "trCol": "sxphz10",
+   "res": [
+    1920,
+    1200
+   ],
+   "resNote": "WUXGA 1920×1200; 3LCD 0,76\"",
+   "lumens": 5000,
+   "lumNote": "5 000 lm (4 000 lm standard), laser",
+   "body": {
+    "w": 0.51,
+    "h": 0.1285,
+    "d": 0.3546
+   },
+   "kg": 8.7,
+   "src": [
+    "sonyLaserKit",
+    "pcPHZ10"
+   ],
+   "verified": false,
+   "series": "VPL-P (3LCD laser, lente fixa com zoom 1,45×)",
+   "chip": 0.76,
+   "power": {
+    "note": "Consumo não indicado nas fontes consultadas"
+   }
+  },
+  {
+   "id": "vpl-ch370",
+   "brand": "Sony",
+   "model": "VPL-CH370",
+   "family": "sonyfix",
+   "trCol": "sxch370",
+   "res": [
+    1920,
+    1200
+   ],
+   "resNote": "WUXGA 1920×1200; 3LCD 0,64\"",
+   "lumens": 5000,
+   "lumNote": "5 000 lm ANSI (3 100 lm em Eco)",
+   "body": {
+    "w": 0.406,
+    "h": 0.113,
+    "d": 0.33
+   },
+   "kg": 5.7,
+   "src": [
+    "pcCH370"
+   ],
+   "verified": false,
+   "series": "VPL-C (3LCD, lente fixa com zoom 1,45×)",
+   "chip": 0.64,
+   "power": {
+    "max": 388,
+    "note": "388 W segundo a ProjectorCentral"
+   }
+  },
+  {
+   "id": "vpl-ew435",
+   "brand": "Sony",
+   "model": "VPL-EW435",
+   "family": "sonyfix",
+   "trCol": "sxew435",
+   "res": [
+    1280,
+    800
+   ],
+   "resNote": "WXGA 1280×800; 3LCD 0,59\"",
+   "lumens": 3100,
+   "lumNote": "3 100 lm ANSI",
+   "body": {
+    "w": 0.366,
+    "h": 0.096,
+    "d": 0.251
+   },
+   "kg": 3.9,
+   "src": [
+    "pcEW435"
+   ],
+   "verified": false,
+   "series": "VPL-E (3LCD portátil, lente fixa com zoom 1,3×)",
+   "chip": 0.59,
+   "power": {
+    "max": 318,
+    "note": "318 W segundo a ProjectorCentral"
+   }
+  },
+  {
+   "id": "vpl-ew226",
+   "brand": "Sony",
+   "model": "VPL-EW226",
+   "family": "sonyfix",
+   "trCol": "sxew226",
+   "res": [
+    1280,
+    800
+   ],
+   "resNote": "WXGA 1280×800; 3LCD",
+   "lumens": 2600,
+   "lumNote": "2 600 lm (agregador; ficha Sony não encontrada)",
+   "body": {
+    "w": 0.365,
+    "h": 0.096,
+    "d": 0.252
+   },
+   "kg": 4,
+   "src": [
+    "frontumEW226",
+    "pcEW225"
+   ],
+   "verified": false,
+   "series": "VPL-E (3LCD portátil, lente fixa com zoom 1,3×)",
+   "chip": 0.59,
+   "power": {
+    "max": 287,
+    "note": "Medidas, peso e consumo do VPL-EW225: mesma série (confirmado pelo utilizador)."
+   }
+  },
+  {
+   "id": "vpl-ex100",
+   "brand": "Sony",
+   "model": "VPL-EX100",
+   "family": "sonyfix",
+   "trCol": "sxex100",
+   "res": [
+    1024,
+    768
+   ],
+   "resNote": "XGA 1024×768; 3LCD 0,63\"",
+   "lumens": 2300,
+   "lumNote": "2 300 lm ANSI (1 500 lm em Eco)",
+   "body": {
+    "w": 0.312,
+    "h": 0.129,
+    "d": 0.277
+   },
+   "kg": 3.2,
+   "src": [
+    "pcEX100"
+   ],
+   "verified": false,
+   "series": "VPL-E (3LCD portátil, lente fixa com zoom 1,3×)",
+   "chip": 0.63,
+   "power": {
+    "max": 300,
+    "note": "300 W segundo a ProjectorCentral"
+   }
+  },
+  {
+   "id": "hdx-w18",
+   "brand": "Barco",
+   "model": "HDX-W18 (kit 20K)",
+   "family": "barco",
+   "trCol": "bhdx",
+   "res": [
+    1920,
+    1200
+   ],
+   "resNote": "WUXGA 1920×1200; 3× DLP 0,96\"",
+   "lumens": 20000,
+   "lumNote": "20 000 lm — valor do Barco Lens Calculator (22/11/2026); com kit de upgrade para 20K (indicação do utilizador), de origem 18 000 lm na calculadora; 18 500 lm ANSI",
+   "body": {
+    "w": 0.475,
+    "h": 0.382,
+    "d": 0.725
+   },
+   "kg": 50,
+   "src": [
+    "pcHDXW18"
+   ],
+   "verified": false,
+   "series": "HDX Series (3-Chip DLP, xénon)",
+   "chip": 0.96,
+   "power": {
+    "max": 2850,
+    "stby": 8,
+    "note": "Consumo do HDX-W20 FLEX (mesma lâmpada após o kit 20K); de origem 2850 W."
    },
    "chassis": "hdx"
   }
@@ -3441,6 +3905,18 @@
     "bw": [
      0.39,
      0.39
+    ],
+    "bhdx": [
+     0.38,
+     0.38
+    ],
+    "bflmhd": [
+     0.38,
+     0.38
+    ],
+    "brlm": [
+     0.38,
+     0.38
     ]
    },
    "formula": {
@@ -3461,7 +3937,45 @@
    "src": [
     "barcoLens",
     "barcoSpec"
-   ]
+   ],
+   "shiftBy": {
+    "bhdx": {
+     "v": [
+      -100,
+      130
+     ],
+     "h": [
+      -10,
+      20
+     ],
+     "verified": true,
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
+    },
+    "bflmhd": {
+     "v": [
+      -100,
+      130
+     ],
+     "h": [
+      -10,
+      20
+     ],
+     "verified": true,
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
+    },
+    "brlm": {
+     "v": [
+      -100,
+      130
+     ],
+     "h": [
+      -10,
+      20
+     ],
+     "verified": true,
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
+    }
+   }
   },
   {
    "id": "R9862001",
@@ -3475,6 +3989,18 @@
      0.93
     ],
     "bw": [
+     0.67,
+     0.88
+    ],
+    "bhdx": [
+     0.67,
+     0.88
+    ],
+    "bflmhd": [
+     0.65,
+     0.85
+    ],
+    "brlm": [
      0.67,
      0.88
     ]
@@ -3497,7 +4023,45 @@
    "src": [
     "barcoLens",
     "barcoSpec"
-   ]
+   ],
+   "shiftBy": {
+    "bhdx": {
+     "v": [
+      -100,
+      110
+     ],
+     "h": [
+      -10,
+      10
+     ],
+     "verified": true,
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
+    },
+    "bflmhd": {
+     "v": [
+      -100,
+      110
+     ],
+     "h": [
+      -10,
+      10
+     ],
+     "verified": true,
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
+    },
+    "brlm": {
+     "v": [
+      -100,
+      110
+     ],
+     "h": [
+      -10,
+      10
+     ],
+     "verified": true,
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
+    }
+   }
   },
   {
    "id": "R9801414",
@@ -3507,7 +4071,7 @@
    "family": "barco",
    "tr": {
     "b4k": [
-     0.93,
+     0.92,
      1.33
     ],
     "bw": [
@@ -3515,7 +4079,15 @@
      1.24
     ],
     "bhdx": [
-     0.85,
+     0.86,
+     1.24
+    ],
+    "bflmhd": [
+     0.8,
+     1.16
+    ],
+    "brlm": [
+     0.86,
      1.24
     ]
    },
@@ -3542,21 +4114,57 @@
     "bhdx": {
      "v": [
       -30,
-      120
+      100
      ],
      "h": [
       -40,
       40
      ],
      "verified": true,
-     "note": "Barco HDX: vertical −30% a +120%, horizontal ±40% com lentes zoom."
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
+    },
+    "bflmhd": {
+     "v": [
+      -30,
+      100
+     ],
+     "h": [
+      -40,
+      40
+     ],
+     "verified": true,
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
+    },
+    "brlm": {
+     "v": [
+      -70,
+      100
+     ],
+     "h": [
+      -30,
+      30
+     ],
+     "verified": true,
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
+    },
+    "b4k": {
+     "v": [
+      -100,
+      100
+     ],
+     "h": [
+      -30,
+      30
+     ],
+     "verified": true,
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
     }
    }
   },
   {
    "id": "R9862000",
    "brand": "Barco",
-   "model": "TLD+ 0.73 fixa (0.67:1 WUXGA) (R9862000)",
+   "model": "TLD+ 0.73 fixa (R9842041; antiga R9862000)",
    "type": "Fixa",
    "family": "barco",
    "tr": {
@@ -3596,7 +4204,45 @@
     "barcoTLD067",
     "barcoHDX",
     "agR9862000"
-   ]
+   ],
+   "shiftBy": {
+    "bhdx": {
+     "v": [
+      -35,
+      35
+     ],
+     "h": [
+      -20,
+      20
+     ],
+     "verified": true,
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
+    },
+    "bflmhd": {
+     "v": [
+      -35,
+      35
+     ],
+     "h": [
+      -20,
+      20
+     ],
+     "verified": true,
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
+    },
+    "brlm": {
+     "v": [
+      -35,
+      35
+     ],
+     "h": [
+      -20,
+      20
+     ],
+     "verified": true,
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
+    }
+   }
   },
   {
    "id": "R9862005",
@@ -3606,7 +4252,7 @@
    "family": "barco",
    "tr": {
     "b4k": [
-     1.25,
+     1.24,
      1.6
     ],
     "bw": [
@@ -3614,16 +4260,16 @@
      1.5
     ],
     "bhdx": [
-     1.17,
-     1.5
+     1.16,
+     1.49
     ],
     "bflmhd": [
-     1.17,
-     1.5
+     1.16,
+     1.49
     ],
     "brlm": [
-     1.17,
-     1.5
+     1.16,
+     1.49
     ],
     "bflmsx": [
      1.25,
@@ -3661,19 +4307,19 @@
       40
      ],
      "verified": true,
-     "note": "Barco HDX-W20: vertical −30% a +120%, horizontal ±40% com lentes zoom."
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
     },
     "bflmhd": {
      "v": [
-      -10,
-      110
+      -30,
+      120
      ],
      "h": [
-      -50,
-      50
+      -40,
+      40
      ],
      "verified": true,
-     "note": "Barco FLM: vertical −10% a +110%, horizontal ±50% com lentes zoom (pequenas diferenças por lente)."
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
     },
     "bflmsx": {
      "v": [
@@ -3697,7 +4343,19 @@
       30
      ],
      "verified": true,
-     "note": "Barco RLM-W14: vertical −70% a +130%, horizontal ±30% com lentes zoom."
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
+    },
+    "b4k": {
+     "v": [
+      -100,
+      130
+     ],
+     "h": [
+      -30,
+      30
+     ],
+     "verified": true,
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
     }
    }
   },
@@ -3710,7 +4368,7 @@
    "tr": {
     "b4k": [
      1.49,
-     2.03
+     2.02
     ],
     "bw": [
      1.39,
@@ -3722,7 +4380,7 @@
     ],
     "bflmhd": [
      1.39,
-     1.89
+     1.85
     ],
     "brlm": [
      1.39,
@@ -3764,19 +4422,19 @@
       40
      ],
      "verified": true,
-     "note": "Barco HDX-W20: vertical −30% a +120%, horizontal ±40% com lentes zoom."
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
     },
     "bflmhd": {
      "v": [
-      -10,
-      110
+      -30,
+      120
      ],
      "h": [
-      -50,
-      50
+      -40,
+      40
      ],
      "verified": true,
-     "note": "Barco FLM: vertical −10% a +110%, horizontal ±50% com lentes zoom (pequenas diferenças por lente)."
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
     },
     "bflmsx": {
      "v": [
@@ -3800,7 +4458,19 @@
       30
      ],
      "verified": true,
-     "note": "Barco RLM-W14: vertical −70% a +130%, horizontal ±30% com lentes zoom."
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
+    },
+    "b4k": {
+     "v": [
+      -100,
+      130
+     ],
+     "h": [
+      -30,
+      30
+     ],
+     "verified": true,
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
     }
    }
   },
@@ -3812,24 +4482,24 @@
    "family": "barco",
    "tr": {
     "b4k": [
-     2.02,
-     2.73
+     2.01,
+     2.75
     ],
     "bw": [
      1.89,
      2.55
     ],
     "bhdx": [
-     1.89,
-     2.55
+     1.88,
+     2.57
     ],
     "bflmhd": [
-     1.89,
-     2.55
+     1.85,
+     2.59
     ],
     "brlm": [
-     1.89,
-     2.55
+     1.88,
+     2.57
     ],
     "bflmsx": [
      2,
@@ -3867,19 +4537,19 @@
       40
      ],
      "verified": true,
-     "note": "Barco HDX-W20: vertical −30% a +120%, horizontal ±40% com lentes zoom."
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
     },
     "bflmhd": {
      "v": [
-      -10,
-      110
+      -30,
+      120
      ],
      "h": [
-      -50,
-      50
+      -40,
+      40
      ],
      "verified": true,
-     "note": "Barco FLM: vertical −10% a +110%, horizontal ±50% com lentes zoom (pequenas diferenças por lente)."
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
     },
     "bflmsx": {
      "v": [
@@ -3903,7 +4573,19 @@
       30
      ],
      "verified": true,
-     "note": "Barco RLM-W14: vertical −70% a +130%, horizontal ±30% com lentes zoom."
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
+    },
+    "b4k": {
+     "v": [
+      -100,
+      130
+     ],
+     "h": [
+      -30,
+      30
+     ],
+     "verified": true,
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
     }
    }
   },
@@ -3915,24 +4597,24 @@
    "family": "barco",
    "tr": {
     "b4k": [
-     2.74,
-     4.43
+     2.69,
+     4.41
     ],
     "bw": [
      2.56,
      4.13
     ],
     "bhdx": [
-     2.56,
-     4.13
+     2.51,
+     4.12
     ],
     "bflmhd": [
      2.56,
-     4.13
+     4.16
     ],
     "brlm": [
-     2.56,
-     4.13
+     2.51,
+     4.12
     ],
     "bflmsx": [
      2.8,
@@ -3970,19 +4652,19 @@
       40
      ],
      "verified": true,
-     "note": "Barco HDX-W20: vertical −30% a +120%, horizontal ±40% com lentes zoom."
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
     },
     "bflmhd": {
      "v": [
-      -10,
-      110
+      -30,
+      120
      ],
      "h": [
-      -50,
-      50
+      -40,
+      40
      ],
      "verified": true,
-     "note": "Barco FLM: vertical −10% a +110%, horizontal ±50% com lentes zoom (pequenas diferenças por lente)."
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
     },
     "bflmsx": {
      "v": [
@@ -4006,7 +4688,19 @@
       30
      ],
      "verified": true,
-     "note": "Barco RLM-W14: vertical −70% a +130%, horizontal ±30% com lentes zoom."
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
+    },
+    "b4k": {
+     "v": [
+      -100,
+      130
+     ],
+     "h": [
+      -30,
+      30
+     ],
+     "verified": true,
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
     }
    }
   },
@@ -4018,24 +4712,24 @@
    "family": "barco",
    "tr": {
     "b4k": [
-     4.42,
-     7.46
+     4.37,
+     7.35
     ],
     "bw": [
      4.12,
      6.97
     ],
     "bhdx": [
-     4.12,
-     6.97
+     4.08,
+     6.86
     ],
     "bflmhd": [
-     4.12,
-     6.97
+     4.16,
+     6.93
     ],
     "brlm": [
-     4.12,
-     6.97
+     4.08,
+     6.86
     ],
     "bflmsx": [
      4.5,
@@ -4073,19 +4767,19 @@
       40
      ],
      "verified": true,
-     "note": "Barco HDX-W20: vertical −30% a +120%, horizontal ±40% com lentes zoom."
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
     },
     "bflmhd": {
      "v": [
-      -10,
-      110
+      -30,
+      120
      ],
      "h": [
-      -50,
-      50
+      -40,
+      40
      ],
      "verified": true,
-     "note": "Barco FLM: vertical −10% a +110%, horizontal ±50% com lentes zoom (pequenas diferenças por lente)."
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
     },
     "bflmsx": {
      "v": [
@@ -4109,7 +4803,19 @@
       30
      ],
      "verified": true,
-     "note": "Barco RLM-W14: vertical −70% a +130%, horizontal ±30% com lentes zoom."
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
+    },
+    "b4k": {
+     "v": [
+      -100,
+      130
+     ],
+     "h": [
+      -30,
+      30
+     ],
+     "verified": true,
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
     }
    }
   },
@@ -4121,24 +4827,24 @@
    "family": "barco",
    "tr": {
     "b4k": [
-     7.41,
-     11.03
+     7.22,
+     10.83
     ],
     "bw": [
      6.92,
      10.21
     ],
     "bhdx": [
-     6.92,
-     10.21
+     6.74,
+     10.11
     ],
     "bflmhd": [
-     6.92,
-     10.21
+     6.93,
+     10.34
     ],
     "brlm": [
-     6.92,
-     10.21
+     6.74,
+     10.11
     ],
     "bflmsx": [
      7.5,
@@ -4176,19 +4882,19 @@
       40
      ],
      "verified": true,
-     "note": "Barco HDX-W20: vertical −30% a +120%, horizontal ±40% com lentes zoom."
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
     },
     "bflmhd": {
      "v": [
-      -10,
-      110
+      -30,
+      120
      ],
      "h": [
-      -50,
-      50
+      -40,
+      40
      ],
      "verified": true,
-     "note": "Barco FLM: vertical −10% a +110%, horizontal ±50% com lentes zoom (pequenas diferenças por lente)."
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
     },
     "bflmsx": {
      "v": [
@@ -4212,7 +4918,19 @@
       30
      ],
      "verified": true,
-     "note": "Barco RLM-W14: vertical −70% a +130%, horizontal ±30% com lentes zoom."
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
+    },
+    "b4k": {
+     "v": [
+      -100,
+      130
+     ],
+     "h": [
+      -30,
+      30
+     ],
+     "verified": true,
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
     }
    }
   },
@@ -4693,6 +5411,18 @@
     "sfhz": [
      2.41,
      3.07
+    ],
+    "s5fh": [
+     2.62,
+     3.36
+    ],
+    "s5fx": [
+     2.67,
+     3.42
+    ],
+    "s5fz": [
+     2.62,
+     3.36
     ]
    },
    "shift": {
@@ -4710,7 +5440,45 @@
    "src": [
     "sonyFHZ131",
     "sonyFHZman"
-   ]
+   ],
+   "shiftBy": {
+    "s5fh": {
+     "v": [
+      -48,
+      48
+     ],
+     "h": [
+      -31,
+      31
+     ],
+     "verified": false,
+     "note": "Sony: até V ±113 %, H ±63 % (FH500L/FHZ700L) e V ±96 %, H ±64 % (FX500L) com lentes motorizadas, em % de meia imagem; aqui em % da imagem inteira e pelo menor dos dois. Confirmar no manual."
+    },
+    "s5fx": {
+     "v": [
+      -48,
+      48
+     ],
+     "h": [
+      -31,
+      31
+     ],
+     "verified": false,
+     "note": "Sony: até V ±113 %, H ±63 % (FH500L/FHZ700L) e V ±96 %, H ±64 % (FX500L) com lentes motorizadas, em % de meia imagem; aqui em % da imagem inteira e pelo menor dos dois. Confirmar no manual."
+    },
+    "s5fz": {
+     "v": [
+      -48,
+      48
+     ],
+     "h": [
+      -31,
+      31
+     ],
+     "verified": false,
+     "note": "Sony: até V ±113 %, H ±63 % (FH500L/FHZ700L) e V ±96 %, H ±64 % (FX500L) com lentes motorizadas, em % de meia imagem; aqui em % da imagem inteira e pelo menor dos dois. Confirmar no manual."
+    }
+   }
   },
   {
    "id": "VPLL-Z4025",
@@ -4722,6 +5490,18 @@
     "sfhz": [
      3.02,
      5.58
+    ],
+    "s5fh": [
+     3.3,
+     6.11
+    ],
+    "s5fx": [
+     3.36,
+     6.23
+    ],
+    "s5fz": [
+     3.3,
+     6.11
     ]
    },
    "shift": {
@@ -4739,7 +5519,45 @@
    "src": [
     "sonyFHZ131",
     "sonyFHZman"
-   ]
+   ],
+   "shiftBy": {
+    "s5fh": {
+     "v": [
+      -48,
+      48
+     ],
+     "h": [
+      -31,
+      31
+     ],
+     "verified": false,
+     "note": "Sony: até V ±113 %, H ±63 % (FH500L/FHZ700L) e V ±96 %, H ±64 % (FX500L) com lentes motorizadas, em % de meia imagem; aqui em % da imagem inteira e pelo menor dos dois. Confirmar no manual."
+    },
+    "s5fx": {
+     "v": [
+      -48,
+      48
+     ],
+     "h": [
+      -31,
+      31
+     ],
+     "verified": false,
+     "note": "Sony: até V ±113 %, H ±63 % (FH500L/FHZ700L) e V ±96 %, H ±64 % (FX500L) com lentes motorizadas, em % de meia imagem; aqui em % da imagem inteira e pelo menor dos dois. Confirmar no manual."
+    },
+    "s5fz": {
+     "v": [
+      -48,
+      48
+     ],
+     "h": [
+      -31,
+      31
+     ],
+     "verified": false,
+     "note": "Sony: até V ±113 %, H ±63 % (FH500L/FHZ700L) e V ±96 %, H ±64 % (FX500L) com lentes motorizadas, em % de meia imagem; aqui em % da imagem inteira e pelo menor dos dois. Confirmar no manual."
+    }
+   }
   },
   {
    "id": "VPLL-Z4045",
@@ -4751,6 +5569,18 @@
     "sfhz": [
      5.56,
      7.5
+    ],
+    "s5fh": [
+     6.08,
+     10.52
+    ],
+    "s5fx": [
+     6.19,
+     10.72
+    ],
+    "s5fz": [
+     6.08,
+     10.52
     ]
    },
    "shift": {
@@ -4768,7 +5598,45 @@
    "src": [
     "sonyFHZ131",
     "sonyFHZman"
-   ]
+   ],
+   "shiftBy": {
+    "s5fh": {
+     "v": [
+      -48,
+      48
+     ],
+     "h": [
+      -31,
+      31
+     ],
+     "verified": false,
+     "note": "Sony: até V ±113 %, H ±63 % (FH500L/FHZ700L) e V ±96 %, H ±64 % (FX500L) com lentes motorizadas, em % de meia imagem; aqui em % da imagem inteira e pelo menor dos dois. Confirmar no manual."
+    },
+    "s5fx": {
+     "v": [
+      -48,
+      48
+     ],
+     "h": [
+      -31,
+      31
+     ],
+     "verified": false,
+     "note": "Sony: até V ±113 %, H ±63 % (FH500L/FHZ700L) e V ±96 %, H ±64 % (FX500L) com lentes motorizadas, em % de meia imagem; aqui em % da imagem inteira e pelo menor dos dois. Confirmar no manual."
+    },
+    "s5fz": {
+     "v": [
+      -48,
+      48
+     ],
+     "h": [
+      -31,
+      31
+     ],
+     "verified": false,
+     "note": "Sony: até V ±113 %, H ±63 % (FH500L/FHZ700L) e V ±96 %, H ±64 % (FX500L) com lentes motorizadas, em % de meia imagem; aqui em % da imagem inteira e pelo menor dos dois. Confirmar no manual."
+    }
+   }
   },
   {
    "id": "VPLL-Z8008",
@@ -5102,7 +5970,7 @@
       45
      ],
      "verified": true,
-     "note": "Barco (lentes recomendadas F80), chip 2716×1600: V ±102%, H ±45%."
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
     }
    },
    "src": [
@@ -5152,7 +6020,7 @@
       50
      ],
      "verified": true,
-     "note": "Barco (lentes recomendadas F80), chip 2716×1600: V ±112%, H ±50%."
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
     }
    },
    "src": [
@@ -5202,7 +6070,7 @@
       45
      ],
      "verified": true,
-     "note": "Barco (lentes recomendadas F80), chip 2716×1600: V ±100%, H ±45%."
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
     }
    },
    "src": [
@@ -5252,7 +6120,7 @@
       50
      ],
      "verified": true,
-     "note": "Barco (lentes recomendadas F80), chip 2716×1600: V ±112%, H ±50%."
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
     }
    },
    "src": [
@@ -5293,6 +6161,564 @@
     "barcoHDXW14",
     "barcoFLMHD20",
     "barcoRLMW14"
+   ],
+   "shiftBy": {
+    "bhdx": {
+     "v": [
+      -30,
+      110
+     ],
+     "h": [
+      -40,
+      40
+     ],
+     "verified": true,
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
+    },
+    "bflmhd": {
+     "v": [
+      -30,
+      120
+     ],
+     "h": [
+      -40,
+      40
+     ],
+     "verified": true,
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
+    },
+    "brlm": {
+     "v": [
+      -70,
+      130
+     ],
+     "h": [
+      -30,
+      30
+     ],
+     "verified": true,
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
+    }
+   }
+  },
+  {
+   "id": "VPL-FH3X-STD",
+   "brand": "Sony",
+   "model": "Lente standard VPL-FH30/FH35 (zoom 1,6×)",
+   "type": "Zoom (incorporada)",
+   "family": "sonyfix",
+   "tr": {
+    "sxfh3": [
+     1.39,
+     2.23
+    ]
+   },
+   "shift": {
+    "v": [
+     0,
+     60
+    ],
+    "h": [
+     -32,
+     32
+    ],
+    "verified": false,
+    "note": "Fonte secundária: V +60 %, H ±32 %."
+   },
+   "src": [
+    "pcFH30",
+    "pcFH35"
+   ]
+  },
+  {
+   "id": "VPL-FX35-STD",
+   "brand": "Sony",
+   "model": "Lente standard VPL-FX35 (zoom 1,6×)",
+   "type": "Zoom (incorporada)",
+   "family": "sonyfix",
+   "tr": {
+    "sxfx35": [
+     1.44,
+     2.3
+    ]
+   },
+   "shift": {
+    "v": [
+     0,
+     51
+    ],
+    "h": [
+     -33,
+     33
+    ],
+    "verified": false,
+    "note": "Fonte secundária: V +51 %, H ±33 %."
+   },
+   "src": [
+    "pcFX35"
+   ]
+  },
+  {
+   "id": "VPL-PHZ10-FIX",
+   "brand": "Sony",
+   "model": "Lente fixa VPL-PHZ10 (zoom 1,45×)",
+   "type": "Zoom (incorporada)",
+   "family": "sonyfix",
+   "tr": {
+    "sxphz10": [
+     1.28,
+     1.88
+    ]
+   },
+   "shift": {
+    "v": [
+     20,
+     55
+    ],
+    "h": [
+     -10,
+     10
+    ],
+    "verified": false,
+    "note": "Sony: shift manual, V +20 % a +55 %, H ±10 %."
+   },
+   "src": [
+    "sonyLaserKit"
+   ]
+  },
+  {
+   "id": "VPL-CH370-FIX",
+   "brand": "Sony",
+   "model": "Lente fixa VPL-CH370 (zoom 1,45×)",
+   "type": "Zoom (incorporada)",
+   "family": "sonyfix",
+   "tr": {
+    "sxch370": [
+     1.5,
+     2.2
+    ]
+   },
+   "shift": {
+    "v": [
+     -5,
+     5
+    ],
+    "h": [
+     -4,
+     4
+    ],
+    "verified": false,
+    "note": "Fonte secundária: V ±5 %, H ±4 %."
+   },
+   "src": [
+    "pcCH370"
+   ]
+  },
+  {
+   "id": "VPL-EW435-FIX",
+   "brand": "Sony",
+   "model": "Lente fixa VPL-EW435 (zoom 1,3×)",
+   "type": "Zoom (incorporada)",
+   "family": "sonyfix",
+   "tr": {
+    "sxew435": [
+     1.37,
+     1.8
+    ]
+   },
+   "shift": {
+    "v": [
+     0,
+     0
+    ],
+    "h": [
+     0,
+     0
+    ],
+    "verified": false,
+    "note": "Sem lens shift."
+   },
+   "src": [
+    "pcEW435"
+   ]
+  },
+  {
+   "id": "VPL-EW226-FIX",
+   "brand": "Sony",
+   "model": "Lente fixa VPL-EW226 (zoom 1,3×)",
+   "type": "Zoom (incorporada)",
+   "family": "sonyfix",
+   "tr": {
+    "sxew226": [
+     1.38,
+     1.8
+    ]
+   },
+   "shift": {
+    "v": [
+     0,
+     0
+    ],
+    "h": [
+     0,
+     0
+    ],
+    "verified": false,
+    "note": "Sem lens shift. Throw ratio do VPL-EW225: mesma série e mesma lente de zoom 1,3× (confirmado pelo utilizador)."
+   },
+   "src": [
+    "pcEW225"
+   ]
+  },
+  {
+   "id": "VPL-EX100-FIX",
+   "brand": "Sony",
+   "model": "Lente fixa VPL-EX100 (zoom 1,3×)",
+   "type": "Zoom (incorporada)",
+   "family": "sonyfix",
+   "tr": {
+    "sxex100": [
+     1.41,
+     1.82
+    ]
+   },
+   "shift": {
+    "v": [
+     0,
+     0
+    ],
+    "h": [
+     0,
+     0
+    ],
+    "verified": false,
+    "note": "Sem lens shift."
+   },
+   "src": [
+    "pcEX100"
+   ]
+  },
+  {
+   "id": "VPLL-ZM32",
+   "brand": "Sony",
+   "model": "VPLL-ZM32",
+   "type": "Zoom manual (curta)",
+   "family": "sony",
+   "tr": {
+    "s5fh": [
+     1.45,
+     1.59
+    ],
+    "s5fx": [
+     1.48,
+     1.62
+    ],
+    "s5fz": [
+     1.45,
+     1.59
+    ]
+   },
+   "shift": {
+    "v": [
+     0,
+     0
+    ],
+    "h": [
+     0,
+     0
+    ],
+    "verified": false,
+    "note": "Gama de lens shift com esta lente manual não publicada nas fontes consultadas: a app assume sem shift. Sony: usa o adaptador PK-F500LA2; no VPL-FH500L pode ser preciso tirar o espaçador de origem para focar (indicação do utilizador, por confirmar). No VPL-FHZ700L não consta da lista de lentes da Sony: entra por indicação do utilizador, com o throw ratio do FH500L (mesmo painel WUXGA de 0,95\")."
+   },
+   "src": [
+    "pcFH500L",
+    "pcFX500L",
+    "sonyF500adapter"
+   ]
+  },
+  {
+   "id": "VPLL-ZM42",
+   "brand": "Sony",
+   "model": "VPLL-ZM42",
+   "type": "Zoom manual (standard)",
+   "family": "sony",
+   "tr": {
+    "s5fh": [
+     1.83,
+     2.32
+    ],
+    "s5fx": [
+     1.87,
+     2.3
+    ],
+    "s5fz": [
+     1.83,
+     2.32
+    ]
+   },
+   "shift": {
+    "v": [
+     0,
+     0
+    ],
+    "h": [
+     0,
+     0
+    ],
+    "verified": false,
+    "note": "Gama de lens shift com esta lente manual não publicada nas fontes consultadas: a app assume sem shift. Sony: usa o adaptador PK-F500LA2; no VPL-FH500L pode ser preciso tirar o espaçador de origem para focar (indicação do utilizador, por confirmar)."
+   },
+   "src": [
+    "pcFH500L",
+    "pcFX500L",
+    "pcFHZ700L",
+    "sonyF500adapter"
+   ]
+  },
+  {
+   "id": "VPLL-ZM102",
+   "brand": "Sony",
+   "model": "VPLL-ZM102",
+   "type": "Zoom manual (longa)",
+   "family": "sony",
+   "tr": {
+    "s5fh": [
+     3.28,
+     4.83
+    ],
+    "s5fx": [
+     3.35,
+     4.92
+    ],
+    "s5fz": [
+     3.28,
+     4.83
+    ]
+   },
+   "shift": {
+    "v": [
+     0,
+     0
+    ],
+    "h": [
+     0,
+     0
+    ],
+    "verified": false,
+    "note": "Gama de lens shift com esta lente manual não publicada nas fontes consultadas: a app assume sem shift. Sony: usa o adaptador PK-F500LA2; no VPL-FH500L pode ser preciso tirar o espaçador de origem para focar (indicação do utilizador, por confirmar)."
+   },
+   "src": [
+    "pcFH500L",
+    "pcFX500L",
+    "sonyZM102",
+    "sonyF500adapter"
+   ]
+  },
+  {
+   "id": "VPLL-FM22",
+   "brand": "Sony",
+   "model": "VPLL-FM22 (fixa)",
+   "type": "Fixa (curta)",
+   "family": "sony",
+   "tr": {
+    "s5fh": [
+     0.87,
+     0.87
+    ],
+    "s5fx": [
+     0.89,
+     0.89
+    ],
+    "s5fz": [
+     0.87,
+     0.87
+    ]
+   },
+   "shift": {
+    "v": [
+     0,
+     0
+    ],
+    "h": [
+     0,
+     0
+    ],
+    "verified": false,
+    "note": "Gama de lens shift com esta lente manual não publicada nas fontes consultadas: a app assume sem shift. Sony: usa o adaptador PK-F500LA2; no VPL-FH500L pode ser preciso tirar o espaçador de origem para focar (indicação do utilizador, por confirmar)."
+   },
+   "src": [
+    "pcFH500L",
+    "pcFX500L",
+    "sonyF500adapter"
+   ]
+  },
+  {
+   "id": "VPLL-ZP41",
+   "brand": "Sony",
+   "model": "VPLL-ZP41",
+   "type": "Zoom motorizado (standard)",
+   "family": "sony",
+   "tr": {
+    "s5fh": [
+     2.48,
+     3.02
+    ],
+    "s5fx": [
+     2.53,
+     3.08
+    ]
+   },
+   "shift": {
+    "v": [
+     -48,
+     48
+    ],
+    "h": [
+     -31,
+     31
+    ],
+    "verified": false,
+    "note": "Sony: até V ±113 %, H ±63 % (FH500L/FHZ700L) e V ±96 %, H ±64 % (FX500L) com lentes motorizadas, em % de meia imagem; aqui em % da imagem inteira e pelo menor dos dois. Confirmar no manual. No FH500L a ProjectorCentral lista 2,48–2,71; o fim da gama (3,02) vem da proporção XGA/WUXGA das outras lentes (valor aceite pelo utilizador). Lente descontinuada. Precisa do adaptador PK-F500LA1."
+   },
+   "src": [
+    "pcFX500L",
+    "pcFH500L"
+   ]
+  },
+  {
+   "id": "EN44",
+   "brand": "Barco",
+   "model": "FLD+ 2.5–4.6 EN44 (R9801211)",
+   "type": "Zoom (longa)",
+   "family": "barcof",
+   "tr": {
+    "bf80": [
+     3.5,
+     6.45
+    ],
+    "bf80x": [
+     3.3,
+     6.08
+    ]
+   },
+   "formula": {
+    "kind": "tr"
+   },
+   "shift": {
+    "v": [
+     -100,
+     100
+    ],
+    "h": [
+     -40,
+     40
+    ],
+    "verified": false,
+    "note": "Barco F80: vertical até 125 % e horizontal até 50 %, conforme a lente; sem tabela por lente — valor prudente. Precisa do adaptador FLD/FLD+ (R9801442)."
+   },
+   "src": [
+    "barcoCalc",
+    "barcoF80lensMan",
+    "barcoEN44"
+   ],
+   "shiftBy": {
+    "bf80x": {
+     "v": [
+      -125,
+      125
+     ],
+     "h": [
+      -53,
+      53
+     ],
+     "verified": true,
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
+    }
+   }
+  },
+  {
+   "id": "EN16",
+   "brand": "Barco",
+   "model": "FLD+ 3.8–6.5 EN16 (R9801249)",
+   "type": "Zoom (muito longa)",
+   "family": "barcof",
+   "tr": {
+    "bf80": [
+     5.7,
+     9.75
+    ],
+    "bf80x": [
+     5.37,
+     9.19
+    ]
+   },
+   "formula": {
+    "kind": "tr"
+   },
+   "shift": {
+    "v": [
+     -100,
+     100
+    ],
+    "h": [
+     -40,
+     40
+    ],
+    "verified": false,
+    "note": "Barco F80: vertical até 125 % e horizontal até 50 %, conforme a lente; sem tabela por lente — valor prudente. Precisa do adaptador FLD/FLD+ (R9801442)."
+   },
+   "src": [
+    "barcoCalc",
+    "barcoF80lensMan"
+   ],
+   "shiftBy": {
+    "bf80x": {
+     "v": [
+      -125,
+      125
+     ],
+     "h": [
+      -53,
+      53
+     ],
+     "verified": true,
+     "note": "Barco Lens Calculator (22/11/2026), % de meia imagem."
+    }
+   }
+  },
+  {
+   "id": "EN62",
+   "brand": "Barco",
+   "model": "FLDX 0.8 EN62 (fixa)",
+   "type": "Fixa (grande angular, no eixo)",
+   "family": "barcof",
+   "tr": {
+    "bf80": [
+     1.06,
+     1.06
+    ],
+    "bf80x": [
+     1,
+     1
+    ]
+   },
+   "formula": {
+    "kind": "tr"
+   },
+   "shift": {
+    "v": [
+     0,
+     0
+    ],
+    "h": [
+     0,
+     0
+    ],
+    "verified": false,
+    "note": "Lente no eixo (sem shift). Ficha Barco: F80 1,06 : 1; não consta do Barco Lens Calculator para o F80-4K12. O valor do chip de 0,67\" (1,00) é a proporção das outras lentes (0,94×), por confirmar. Precisa de adaptador e de software específico no F80."
+   },
+   "src": [
+    "barcoEN62"
    ]
   }
  ],
@@ -5788,6 +7214,34 @@
     "pxPerPort10": 320000,
     "maxWidth": 7680,
     "maxHeight": 7680,
+    "inputs": [
+     {
+      "id": "dp",
+      "label": "DP 1.2",
+      "w": 4096,
+      "h": 2160,
+      "maxPixels": 8800000,
+      "maxWidth": 7680,
+      "maxHeight": 7680
+     },
+     {
+      "id": "hdmi",
+      "label": "HDMI 2.0",
+      "w": 4096,
+      "h": 2160,
+      "maxPixels": 8800000,
+      "maxWidth": 7680,
+      "maxHeight": 7680
+     },
+     {
+      "id": "dvi",
+      "label": "DVI dual-link (cada)",
+      "w": 3840,
+      "h": 1080,
+      "maxWidth": 3840,
+      "maxHeight": 3840
+     }
+    ],
     "fiber": {
      "perOpt": 8,
      "main": 2,
@@ -5953,6 +7407,32 @@
     "pxPerPort10": 325000,
     "maxWidth": 10240,
     "maxHeight": 10240,
+    "inputs": [
+     {
+      "id": "hdmi",
+      "label": "HDMI 2.0",
+      "w": 4096,
+      "h": 2160,
+      "maxPixels": 8800000,
+      "maxWidth": 8192,
+      "maxHeight": 8192
+     },
+     {
+      "id": "dp",
+      "label": "DP 1.2",
+      "w": 4096,
+      "h": 2160,
+      "maxPixels": 8800000,
+      "maxWidth": 8192,
+      "maxHeight": 8192
+     },
+     {
+      "id": "sdi",
+      "label": "12G-SDI",
+      "w": 4096,
+      "h": 2160
+     }
+    ],
     "fiber": {
      "perOpt": 10,
      "main": 2,
@@ -6082,7 +7562,21 @@
     "pxPerPort8": 525000,
     "pxPerPort10": 262000,
     "maxWidth": null,
-    "maxHeight": null
+    "maxHeight": null,
+    "inputs": [
+     {
+      "id": "hdmi",
+      "label": "HDMI 2.0",
+      "w": 4096,
+      "h": 2160
+     },
+     {
+      "id": "sdi",
+      "label": "12G-SDI",
+      "w": 4096,
+      "h": 2160
+     }
+    ]
    },
    "verified": "secundario",
    "note": "4 saídas de 10G, cada uma para uma Tessera XD com 10 portas de 1G: conta 40 portas de 525 000 px (8 bit, 60 Hz). 9 MP nominais. 10/12 bit reduzem a capacidade (valor de 10 bit estimado em metade).",
@@ -6126,7 +7620,21 @@
     "pxPerPort8": 525000,
     "pxPerPort10": 262000,
     "maxWidth": null,
-    "maxHeight": null
+    "maxHeight": null,
+    "inputs": [
+     {
+      "id": "hdmi",
+      "label": "HDMI 2.0",
+      "w": 4096,
+      "h": 2160
+     },
+     {
+      "id": "sdi",
+      "label": "12G-SDI",
+      "w": 4096,
+      "h": 2160
+     }
+    ]
    },
    "verified": "secundario",
    "note": "8 portas de 1G, 525 000 px por porta a 8 bit / 60 Hz, 4,5 MP no total. 10/12 bit reduzem a capacidade (valor de 10 bit estimado em metade). Entradas a confirmar na ficha.",
@@ -6163,7 +7671,15 @@
     "pxPerPort8": 525000,
     "pxPerPort10": 262000,
     "maxWidth": null,
-    "maxHeight": null
+    "maxHeight": null,
+    "inputs": [
+     {
+      "id": "dvi",
+      "label": "DVI-D",
+      "w": 1920,
+      "h": 1080
+     }
+    ]
    },
    "verified": "secundario",
    "note": "4 portas de 1G, 525 000 px por porta a 8 bit / 60 Hz. Entrada DVI-D até 1080p60. Total = 4 × 525 000.",
@@ -6206,7 +7722,21 @@
     "pxPerPort8": 525000,
     "pxPerPort10": 262000,
     "maxWidth": null,
-    "maxHeight": null
+    "maxHeight": null,
+    "inputs": [
+     {
+      "id": "dvi",
+      "label": "DVI-I",
+      "w": 1920,
+      "h": 1080
+     },
+     {
+      "id": "sdi",
+      "label": "3G-SDI",
+      "w": 1920,
+      "h": 1080
+     }
+    ]
    },
    "verified": "secundario",
    "note": "2 MP nominais em 4 portas de 1G, com processamento e escala na frente. 525 000 px por porta a 8 bit / 60 Hz.",
@@ -6256,7 +7786,21 @@
     "pxPerPort8": 650000,
     "pxPerPort10": 325000,
     "maxWidth": 16384,
-    "maxHeight": 8192
+    "maxHeight": 8192,
+    "inputs": [
+     {
+      "id": "dp",
+      "label": "DP 1.4",
+      "w": 4096,
+      "h": 2160
+     },
+     {
+      "id": "hdmi",
+      "label": "HDMI 2.0",
+      "w": 4096,
+      "h": 2160
+     }
+    ]
    },
    "verified": "secundario",
    "note": "20 portas de 1G (650 000 px cada) e 2 fibras de 10G (FIBER 1 = portas 1–10, FIBER 2 = 11–20; não em simultâneo com as Ethernet). Cerca de 13 MP. Dados de revendedores: confirmar na ficha da Colorlight.",
@@ -6313,7 +7857,33 @@
     "pxPerPort8": 650000,
     "pxPerPort10": 325000,
     "maxWidth": 16384,
-    "maxHeight": 8192
+    "maxHeight": 8192,
+    "inputs": [
+     {
+      "id": "dp",
+      "label": "DP 1.4",
+      "w": 4096,
+      "h": 2160
+     },
+     {
+      "id": "hdmi",
+      "label": "HDMI 2.0",
+      "w": 4096,
+      "h": 2160
+     },
+     {
+      "id": "hdmi14",
+      "label": "HDMI 1.4",
+      "w": 1920,
+      "h": 1200
+     },
+     {
+      "id": "dvi",
+      "label": "DVI",
+      "w": 1920,
+      "h": 1200
+     }
+    ]
    },
    "verified": "secundario",
    "note": "16 portas de 1G, 10,48 MP, até 16 384 px de largura ou 8 192 de altura. Dados de revendedores: confirmar na ficha da Colorlight.",

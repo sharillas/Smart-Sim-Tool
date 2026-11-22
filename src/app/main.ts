@@ -1,15 +1,19 @@
 // Smart Sim Tool — aplicação: estado do projeto, painéis e ligação à vista 3D.
-import equipment from '../../data/equipment.json';
+// Base de dados da aplicação: só o equipamento em stock (o catálogo completo está em data/equipment.json).
+import equipment from '../../data/equipment-stock.json';
 import { Catalog, EquipmentDb, frameOf } from '../core/db';
+import { add } from '../core/math';
 import type { Vec3 } from '../core/math';
 import {
-  Item, LedWallItem, Project, ProjectorItem, SurfaceItem, StageItem, SurfaceShape, TrussItem,
-  PROJECTOR_COLORS, defaultVenue, demoProject, emptyProject, newId, newLedWall, newProjector, newSurface, newStage, newTruss, parseProject,
+  Item, LedWallItem, Project, ProjectorItem, SurfaceItem, StageItem, StructureItem, SurfaceShape, TrussItem, TrussPartItem,
+  PROJECTOR_COLORS, defaultVenue, demoProject, emptyProject, newId, newLedWall, newProjector, newSurface, newStage, newStructure, newTruss, newTrussPart, parseProject,
 } from '../core/model';
 import { TRUSS_NOTE, TRUSS_TYPES, trussArcDeg, trussType } from '../core/truss';
+import { SERIES, TRUSS_PARTS, WorldPort, attachAt, freePorts, partsOfSeries, piecePorts, portSnap, seriesOf, trussPart } from '../core/trussparts';
+import { allPieces, allTrusses, explodeStructure, structureDims, structurePieces } from '../core/structure';
 import { DISC, LedRig, RIG_NOTE, VERDICT_LABEL, defaultRig, discRule, rigOf, usesDiscs, usesOx, usesSpider, usesSpiderFly } from '../core/rigging';
 import { OX_BASE_H, isOx } from '../core/prolightsox';
-import { DECKS, STAGE_NOTE, stageSize } from '../core/stagedex';
+import { stairLayout, DECKS, STAGE_NOTE, stageSize } from '../core/stagedex';
 import { SPIDER, isSpider } from '../core/traulux';
 import { ArrayOpts, applyFit, fitTruss, planArray } from '../core/arrays';
 import { mpcdiFile } from '../core/mpcdi';
@@ -55,9 +59,13 @@ function saveLibrary(): void {
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const inFrame = (() => { try { return window.self !== window.top; } catch { return true; } })();
 
+/** Projetor e lente do exemplo quando o catálogo é o de stock. */
+const DEMO_STOCK = ['udm-4k22', 'R9862010'] as const;
+
 /** Projeto de demonstração já com o diagrama de sinal gerado. */
 function demo(): Project {
-  const p = demoProject();
+  // Com a base de dados de stock, o exemplo usa projetores e lentes que existem.
+  const p = cat.projector('pt-rq25k') ? demoProject() : demoProject(DEMO_STOCK[0], DEMO_STOCK[1]);
   p.diagram = generateDiagram(p, cat);
   return p;
 }
@@ -97,10 +105,20 @@ const view = new Viewport($('viewport'), cat, {
     if (!dragging) { commit(); dragging = true; }
     item.pos = pos.map((v) => Math.round(v * 1000) / 1000) as Vec3;
     item.rot = rot.map((v) => Math.round(v * 100) / 100) as Vec3;
+    // Peças de truss: ao largar, encaixa na ponta livre mais próxima (Alt = livre).
+    if (done && !altDown && (item.type === 'truss' || item.type === 'trusspart')) {
+      const d = portSnap(piecePorts(item), allPieces(project).filter((p) => p.id !== item.id).flatMap(piecePorts));
+      if (d) { item.pos = add(item.pos, d).map((v) => Math.round(v * 10000) / 10000) as Vec3; toast('Peça encaixada.'); }
+    }
     update(false);
     if (done) dragging = false;
   },
 });
+
+let altDown = false;
+window.addEventListener('keydown', (e) => { if (e.key === 'Alt') altDown = true; });
+window.addEventListener('keyup', (e) => { if (e.key === 'Alt') altDown = false; });
+window.addEventListener('blur', () => { altDown = false; });
 
 function pushHistory(snapshot: string): void {
   history.push(snapshot);
@@ -288,19 +306,28 @@ function hoverText(it: Item, tail: string): string | null {
     const r = analysis.trusses.find((x) => x.id === id);
     return `${it.name} — ${r ? `${r.type.brand} ${r.type.model} · ${n(r.length)} m · ${n(r.weightKg + r.loadKg, 0)} kg com carga` : ''}${tail}`;
   }
+  if (it.type === 'trusspart') {
+    const r = analysis.trussParts.find((x) => x.id === id);
+    return `${it.name} — ${r ? `Prolyte ${r.label}${r.kind === 'box' ? ` · ${r.ways} vias` : ''} · ${n(r.kg, 1)} kg${r.est ? ' (est.)' : ''}` : ''}${tail}`;
+  }
+  if (it.type === 'structure') {
+    const r = analysis.structures.find((x) => x.id === id);
+    return `${it.name} — ${r ? `${STRUCT_KIND[it.kind]} ${trussType(it.model).model} · ${n(r.dims.width)} × ${it.kind === 'box4' ? `${n(r.dims.depth)} × ` : ''}${n(r.dims.height)} m · ${n(r.totalKg, 0)} kg com carga` : ''}${tail}`;
+  }
   const r = analysis.surfaces.find((x) => x.id === id);
   return `${it.name} — ${r ? `${n(r.w)} × ${n(r.h)} m · cobertura ${n(r.map.coverage * 100, 0)} %${r.map.luxAvg ? ` · ${big(r.map.luxAvg)} lux` : ''}` : ''}${tail}`;
 }
 
 // ── Árvore da cena ────────────────────────────────────────────────────────
 let dragId: string | null = null;
-const ICON: Record<Item['type'], string> = { projector: '◣', surface: '▭', ledwall: '▦', truss: '⊟', stage: '▬' };
-const TYPE_NAME: Record<Item['type'], string> = { projector: 'Projetor', surface: 'Superfície', ledwall: 'Parede LED', truss: 'Truss', stage: 'Estrado' };
+const ICON: Record<Item['type'], string> = { projector: '◣', surface: '▭', ledwall: '▦', truss: '⊟', stage: '▬', trusspart: '⌜', structure: '⊞' };
+const STRUCT_KIND: Record<StructureItem['kind'], string> = { box4: 'Box de 4 pernas', goalpost: 'Pórtico de 2 pernas' };
+const TYPE_NAME: Record<Item['type'], string> = { projector: 'Projetor', surface: 'Superfície', ledwall: 'Parede LED', truss: 'Truss', stage: 'Estrado', trusspart: 'Peça de truss', structure: 'Estrutura de truss' };
 
 function renderTree(): void {
   const list = $('tree');
   list.replaceChildren();
-  const groups: [Item['type'], string][] = [['surface', 'Superfícies'], ['projector', 'Projetores'], ['ledwall', 'Paredes LED'], ['truss', 'Truss'], ['stage', 'Estrados']];
+  const groups: [Item['type'], string][] = [['surface', 'Superfícies'], ['projector', 'Projetores'], ['ledwall', 'Paredes LED'], ['structure', 'Estruturas de truss'], ['truss', 'Truss'], ['trusspart', 'Peças de truss'], ['stage', 'Estrados']];
   for (const [type, title] of groups) {
     const items = project.items.filter((i) => i.type === type);
     if (!items.length) continue;
@@ -380,7 +407,7 @@ function itemMenu(item: Item, x: number, y: number): void {
 function duplicateItem(item: Item): void {
   commit();
   const c = structuredClone(item) as Item;
-  c.id = newId({ projector: 'p', surface: 's', ledwall: 'l', truss: 't', stage: 'st' }[item.type]);
+  c.id = newId({ projector: 'p', surface: 's', ledwall: 'l', truss: 't', stage: 'st', trusspart: 'tp', structure: 'st' }[item.type]);
   c.name = `${item.name} (cópia)`;
   c.pos = [item.pos[0] + 1, item.pos[1], item.pos[2]];
   delete c.locked; delete c.hidden;
@@ -413,6 +440,13 @@ function openInfo(item: Item): void {
     const tt = trussType(item.model);
     head.push(['Modelo', `${tt.brand} ${tt.model} (${tt.profile === 'square' ? 'quadrada' : 'triangular'} ${Math.round(tt.size * 1000)} mm)`],
       ['Comprimento', `${n(item.length)} m`], ['Curva', item.radius ? `R ${n(Math.abs(item.radius))} m, ${n(trussArcDeg(item), 1)}°` : 'reta']);
+  } else if (item.type === 'trusspart') {
+    const tp = trussPart(item.part);
+    head.push(['Peça', `Prolyte ${tp.code} — ${tp.name}`]);
+  } else if (item.type === 'structure') {
+    const dm = structureDims(item);
+    head.push(['Estrutura', `${STRUCT_KIND[item.kind]} em ${trussType(item.model).brand} ${trussType(item.model).model}`],
+      ['Medidas por fora', `${n(dm.width)} × ${item.kind === 'box4' ? `${n(dm.depth)} × ` : ''}${n(dm.height)} m`]);
   } else if (item.type === 'stage') {
     const { w, d, deck } = stageSize(item);
     head.push(['Deck', `Prolyte StageDex ${deck.line} ${deck.w}×${deck.d} m`], ['Tamanho', `${n(w)} × ${n(d)} m a ${n(item.pos[1])} m`]);
@@ -447,18 +481,20 @@ function lockShift(p: ProjectorItem): string | null {
 let shiftToastAt = 0;
 const shiftToast = (msg: string | null) => { if (msg && Date.now() - shiftToastAt > 2500) { shiftToastAt = Date.now(); toast(msg, true); } };
 
-function addItem(kind: 'projector' | 'ledwall' | 'truss' | 'stage' | SurfaceShape): void {
+function addItem(kind: 'projector' | 'ledwall' | 'truss' | 'stage' | 'trusspart' | 'structure' | SurfaceShape): void {
   commit();
   const count = (t: Item['type']) => project.items.filter((i) => i.type === t).length + 1;
   let item: Item;
   if (kind === 'projector') {
-    const m = cat.projector(sys.settings.defProjector) ?? cat.projector('pt-rq25k')!;
+    const m = cat.projector(sys.settings.defProjector) ?? cat.projector('pt-rq25k') ?? cat.db.projectors[0];
     const lenses = cat.lensesFor(m);
     item = newProjector(count('projector'), m.id, (m.id === 'pt-rq25k' ? 'ET-D75LE20' : lenses[Math.floor(lenses.length / 2)]?.id) ?? '');
   }
   else if (kind === 'ledwall') item = newLedWall(count('ledwall'), cat.db.led[0].id);
   else if (kind === 'truss') item = newTruss(count('truss'), TRUSS_TYPES[0].id);
   else if (kind === 'stage') item = newStage(count('stage'), DECKS[0].id);
+  else if (kind === 'trusspart') item = newTrussPart(count('trusspart'), 'c003-30v');
+  else if (kind === 'structure') item = newStructure(count('structure'), 'prolyte-h30v');
   else item = newSurface(kind, count('surface'));
   project.items.push(item);
   selected = item.id;
@@ -536,6 +572,8 @@ function renderForm(): void {
   else if (item.type === 'surface') surfaceForm(box, item);
   else if (item.type === 'truss') trussForm(box, item);
   else if (item.type === 'stage') stageForm(box, item);
+  else if (item.type === 'trusspart') trussPartForm(box, item);
+  else if (item.type === 'structure') structureForm(box, item);
   else ledForm(box, item);
 
   box.append(vec3Row('Posição (m)', () => item.pos, ['X', 'Y', 'Z'], 0.1), vec3Row('Rotação (°)', () => item.rot, ['Yaw', 'Pitch', 'Roll'], 1));
@@ -566,7 +604,7 @@ function projectorForm(box: HTMLElement, p: ProjectorItem): void {
     modelSel.replaceChildren();
     for (const x of list) {
       if (!groups.has(x.brand)) { const g = h('optgroup', { label: x.brand }); groups.set(x.brand, g); modelSel.append(g); }
-      groups.get(x.brand)!.append(h('option', { value: x.id }, `${x.model} — ${big(x.lumens)} lm, ${x.res[0]}×${x.res[1]}`));
+      groups.get(x.brand)!.append(h('option', { value: x.id }, `${x.model} — ${big(x.lumens)} lm, ${x.res[0]}×${x.res[1]}${x.stock !== undefined ? ` · stock ${x.stock}` : ''}`));
     }
     modelSel.value = p.model;
     count.textContent = `${list.length} de ${cat.db.projectors.length} projetores`;
@@ -596,7 +634,7 @@ function projectorForm(box: HTMLElement, p: ProjectorItem): void {
   if (!model) return;
   const lenses = cat.lensesFor(model);
   box.append(field('Lente', selectInput(
-    lenses.map((l) => { const [a, b] = l.tr[model.trCol]; return { value: l.id, label: `${l.model} — ${a === b ? a : `${a}–${b}`}:1` }; }),
+    lenses.map((l) => { const [a, b] = l.tr[model.trCol]; return { value: l.id, label: `${l.model} — ${a === b ? a : `${a}–${b}`}:1${l.stock !== undefined ? ` · stock ${l.stock}` : ''}` }; }),
     () => p.lens, (v) => { p.lens = v; shiftToast(lockShift(p)); })));
   // Frame de rigging do fabricante: soma o peso e aparece no 3D, no material e no desenho.
   if (model.frame) {
@@ -809,7 +847,8 @@ function rigSection(box: HTMLElement, w: LedWallItem): void {
     box.append(sel('Sistema', [['auto', maker], ['generic', cur.mode === 'stack' ? 'Genérico (base plates + escoras)' : 'Genérico (fly bars)']], () => cur.system, (v) => { rig().system = v as LedRig['system']; }));
   const H = panel ? Math.round(w.rows) * (panel.panel.h / 1000) : 0;
   if (cur.mode === 'flown') {
-    const trusses = project.items.filter((i): i is TrussItem => i.type === 'truss');
+    // Truss soltas e vigas das estruturas (as pernas não servem para pendurar).
+    const trusses = allTrusses(project).filter((t) => !t.id.includes(':perna'));
     if (usesOx(cur, panel)) box.append(h('p', { class: 'note' }, 'Fly bars Prolights OXHGB02 (2 colunas) e OXHGB01 (1 coluna, e nas paredes curvas): um olhal por coluna.'));
     if (usesSpiderFly(cur, panel)) box.append(h('p', { class: 'note' }, 'Traulux: a barra de 500 mm do Spider em cima de cada coluna, com o conector para manilha, estropo, cabo de aço ou clamp de motor.'));
     box.append(h('div', { class: 'inline' },
@@ -913,7 +952,8 @@ function renderProjectForm(box: HTMLElement): void {
     h('div', { class: 'inline' },
       field('Tensão (V)', numInput(() => project.settings.mainsVoltage, (v) => { project.settings.mainsVoltage = Math.max(1, v); }, 1)),
       field('Luz ambiente (lux)', numInput(() => project.settings.ambientLux, (v) => { project.settings.ambientLux = Math.max(0, v); }, 1))),
-    checkbox('Queda de luz nas bordas da lente (vinheta)', () => project.settings.vignette !== false, (v) => { project.settings.vignette = v ? undefined : false; }));
+    checkbox('Queda de luz nas bordas da lente (vinheta)', () => project.settings.vignette !== false, (v) => { project.settings.vignette = v ? undefined : false; }),
+    checkbox('PDF: juntar folhas de montagem por parede LED (sinal e corrente, uma parede por folha)', () => !!project.settings.pdfAssembly, (v) => { project.settings.pdfAssembly = v || undefined; }));
   venueSection(box);
   if (project.items.some((i) => i.type === 'projector'))
     box.append(h('div', { class: 'actions' }, h('button', { onclick: () => openPatterns(null) }, 'Test patterns de todos os projetores…')));
@@ -953,6 +993,22 @@ function stageForm(box: HTMLElement, st: StageItem): void {
     ...(['front', 'back', 'left', 'right'] as const).map((k) => checkbox({ front: 'Frente', back: 'Trás', left: 'Esquerda', right: 'Direita' }[k], () => !!r[k], (v) => { r[k] = v; })))));
   box.append(field('Escada', selectInput([['none', 'Sem escada'], ['front', 'À frente'], ['back', 'Atrás'], ['left', 'À esquerda'], ['right', 'À direita']].map(([value, label]) => ({ value, label })),
     () => st.stairs ?? 'none', (v) => { st.stairs = v as StageItem['stairs']; })));
+  if (st.stairs && st.stairs !== 'none') {
+    const cfg = (st.stair ??= {}), lay = stairLayout(st);
+    box.append(field('Tipo de escada', selectInput([{ value: 'module', label: 'Módulos de escada (1 m × 20 cm), empilhados' }, { value: 'deck', label: 'Estrados em degraus (decks em pernas)' }],
+      () => cfg.kind ?? 'module', (v) => { cfg.kind = v as 'module' | 'deck'; cfg.width = undefined; })));
+    if (cfg.kind === 'deck')
+      box.append(h('div', { class: 'inline' },
+        field('Deck dos degraus', selectInput(DECKS.map((x) => ({ value: x.id, label: `${x.line} ${x.w}×${x.d} m` })), () => cfg.deck ?? 'topline-10x5', (v) => { cfg.deck = v; cfg.width = undefined; })),
+        field('Altura do degrau', selectInput([0.2, 0.3, 0.4].map((r) => ({ value: String(r), label: `${r * 100} cm` })), () => String(cfg.rise ?? 0.2), (v) => { cfg.rise = +v; }))));
+    else
+      box.append(field('Profundidade do degrau', selectInput([0.2, 0.25, 0.3, 0.4].map((r) => ({ value: String(r), label: `${r * 100} cm` })), () => String(cfg.tread ?? 0.2), (v) => { cfg.tread = +v; })));
+    const unit = lay?.deck?.w ?? 1;
+    box.append(h('div', { class: 'inline' },
+      field('Largura da escada (m)', numInput(() => lay?.width ?? unit, (v) => { cfg.width = Math.max(unit, Math.round(v / unit) * unit); }, unit, true), `Em passos de ${unit} m (${cfg.kind === 'deck' ? 'um deck' : 'um módulo'})`),
+      field('Desvio no lado (m)', numInput(() => cfg.offset ?? 0, (v) => { cfg.offset = v; }, 0.5, true), '0 = ao centro; − e + deslocam')));
+    if (lay) box.append(h('p', { class: 'note' }, `${lay.steps} degraus de ${Math.round(lay.rise * 100)} cm × ${Math.round(lay.tread * 100)} cm · ${lay.width.toFixed(2)} m de largura · sai ${lay.run.toFixed(2)} m do palco · ${lay.kind === 'module' ? `${lay.modules} módulos` : `${lay.decks} decks, ${lay.legs.reduce((t, l) => t + l.qty, 0)} pernas`}`));
+  }
 }
 
 function trussForm(box: HTMLElement, t: TrussItem): void {
@@ -961,7 +1017,14 @@ function trussForm(box: HTMLElement, t: TrussItem): void {
   box.append(h('div', { class: 'inline' },
     field('Comprimento (m)', numInput(() => t.length, (v) => { t.length = Math.max(0.25, v); }, 0.5)),
     field('Raio (m, 0 = reta)', numInput(() => t.radius, (v) => { t.radius = Math.abs(v) < 0.5 ? 0 : v; }, 0.5))));
+  if (!t.radius) box.append(checkbox('Vertical (perna)', () => Math.abs(Math.abs(t.rot[2]) - 90) < 1, (v) => { t.rot = [t.rot[0], 0, v ? 90 : 0]; }));
+  portsSection(box, t);
   box.append(h('small', { class: 'note' }, 'Raio positivo: côncava para +Z (como o cilindro); negativo: para o outro lado. Projetores a menos de 0,8 m do eixo contam como pendurados.'));
+  fitSection(box, t);
+}
+
+/** «Ajuste automático» dos projetores pendurados numa truss (solta ou viga de uma estrutura). */
+function fitSection(box: HTMLElement, t: TrussItem): void {
   const surfaces = project.items.filter((i): i is SurfaceItem => i.type === 'surface');
   if (!surfaces.length) return;
   const target = h('select', {}, ...surfaces.map((x) => h('option', { value: x.id }, x.name)));
@@ -977,6 +1040,99 @@ function trussForm(box: HTMLElement, t: TrussItem): void {
         toast(r.warnings.length ? r.warnings.join(' ') : `${r.fits.size} projetores ajustados.`, r.warnings.length > 0);
       } }, 'Ajustar projetores')));
 }
+
+// ── Peças de truss e estruturas ─────────────────────────────────────────────
+const DIR_NAME = (d: Vec3): string => {
+  const [ax, name] = ([[d[0], 'direita (+X)'], [-d[0], 'esquerda (−X)'], [d[1], 'cima'], [-d[1], 'baixo'], [d[2], 'frente (+Z)'], [-d[2], 'trás (−Z)']] as [number, string][])
+    .sort((a, b) => b[0] - a[0])[0];
+  return ax > 0.9 ? name : `${name}, inclinada`;
+};
+let attachChoice = 'len:2';
+
+/** Pontas livres de uma peça solta, com «acrescentar aqui»: a peça nova nasce encaixada e orientada. */
+function portsSection(box: HTMLElement, piece: TrussItem | TrussPartItem): void {
+  const all = allPieces(project), ports = piecePorts(piece), series = ports[0]?.series;
+  if (!series) {
+    if (piece.type === 'truss' && !piece.radius) box.append(h('small', { class: 'note' }, 'Este modelo não tem cantos nem bases na base de dados (só X30V, H30V e H40V).'));
+    return;
+  }
+  const free = freePorts(piece, all);
+  box.append(h('h3', { class: 'sub' }, 'Pontas e encaixe'));
+  if (!free.length) { box.append(h('small', { class: 'note' }, `As ${ports.length} pontas estão ligadas.`)); return; }
+  // O troço novo usa o modelo desta peça, ou o da primeira truss da mesma série no projeto.
+  const model = piece.type === 'truss' ? piece.model
+    : (all.find((p): p is TrussItem => p.type === 'truss' && seriesOf(p.model) === series)?.model ?? (series === '30V' ? 'prolyte-h30v' : 'prolyte-h40v'));
+  const T = trussType(model);
+  const opts = [
+    ...T.segments.map((L) => ({ value: `len:${L}`, label: `Troço ${T.model} de ${L} m`, group: 'Troço reto' })),
+    ...partsOfSeries(series).map((p) => ({ value: `part:${p.id}`, label: `${p.code} — ${p.name}`, group: 'Cantos e bases' })),
+  ];
+  if (!opts.some((o) => o.value === attachChoice)) attachChoice = opts[0].value;
+  box.append(field('Peça a acrescentar', selectInput(opts, () => attachChoice, (v) => { attachChoice = v; })));
+  const addAt = (port: WorldPort): void => {
+    const [kind, val] = attachChoice.split(':');
+    const count = (t: Item['type']) => project.items.filter((i) => i.type === t).length + 1;
+    const made = kind === 'len' ? attachAt(port, { length: +val, model }, `Truss ${count('truss')}`) : attachAt(port, { part: val }, `Peça ${count('trusspart')}`);
+    if (!made) return toast('Esta peça não tem como se virar para essa ponta.', true);
+    commit();
+    project.items.push(made);
+    selected = made.id;
+    update(true);
+  };
+  for (const pt of free)
+    box.append(h('div', { class: 'actions wrap' },
+      h('span', { class: 'grow' }, `Ponta ${DIR_NAME(pt.dir)}`),
+      h('button', { title: 'Cria a peça escolhida já encaixada nesta ponta', onclick: () => addAt(pt) }, 'Acrescentar aqui')));
+  box.append(h('small', { class: 'note' }, 'Ao arrastar uma peça, a ponta encaixa na ponta livre mais próxima da mesma série (a menos de 15 cm). Alt = livre.'));
+}
+
+function trussPartForm(box: HTMLElement, t: TrussPartItem): void {
+  box.append(field('Peça', selectInput(TRUSS_PARTS.map((p) => ({ value: p.id, label: `${p.code} — ${p.name}`, group: `Prolyte série ${p.series}` })),
+    () => t.part, (v) => { t.part = v; })));
+  portsSection(box, t);
+}
+
+function structureForm(box: HTMLElement, s: StructureItem): void {
+  box.append(field('Tipo', selectInput((Object.keys(STRUCT_KIND) as StructureItem['kind'][]).map((k) => ({ value: k, label: STRUCT_KIND[k] })),
+    () => s.kind, (v) => { s.kind = v as StructureItem['kind']; })));
+  box.append(field('Truss', selectInput(TRUSS_TYPES.filter((x) => seriesOf(x.id)).map((x) => ({ value: x.id, label: `${x.model} — quadrada ${Math.round(x.size * 1000)} mm`, group: x.brand })),
+    () => s.model, (v) => { s.model = v; })));
+  const step = SERIES[seriesOf(s.model) ?? '30V'].step;
+  box.append(h('div', { class: 'inline' },
+    field('Largura (m)', numInput(() => s.width, (v) => { s.width = Math.max(1, v); }, step, true)),
+    ...(s.kind === 'box4' ? [field('Profundidade (m)', numInput(() => s.depth, (v) => { s.depth = Math.max(1, v); }, step, true))] : []),
+    field('Altura (m)', numInput(() => s.height, (v) => { s.height = Math.max(1, v); }, step, true))));
+  const d = structureDims(s);
+  box.append(h('small', { class: 'note' }, `Medidas por fora. Com comprimentos de catálogo fica ${n(d.width)} × ${s.kind === 'box4' ? `${n(d.depth)} × ` : ''}${n(d.height)} m; `
+    + `altura livre por baixo das vigas ${n(d.clearHeight)} m; vão livre ${n(d.spanW)}${s.kind === 'box4' ? ` × ${n(d.spanD)}` : ''} m.`));
+  box.append(field('Cantos', selectInput([{ value: 'fixed', label: s.kind === 'box4' ? 'Canto fixo de 3 vias (C012)' : 'Canto fixo de 2 vias (C003)' }, { value: 'box', label: 'Box corner com attachments' }],
+    () => s.corner, (v) => { s.corner = v as StructureItem['corner']; })));
+  box.append(checkbox('Bases de chão nas pernas', () => s.base, (v) => { s.base = v; }));
+  if (s.base) {
+    const ser = seriesOf(s.model) ?? '30V';
+    box.append(field('Tipo de base', selectInput(partsOfSeries(ser).filter((p) => p.kind === 'base').map((p) => ({ value: p.id, label: `${p.code} — ${p.name}${p.est ? ' (peso estimado)' : ''}` })),
+      () => s.basePart ?? `base-${ser.toLowerCase()}`, (v) => { s.basePart = v; })));
+  }
+  box.append(h('div', { class: 'actions wrap' },
+    h('button', { title: 'Troca a estrutura pelos seus troços, cantos e bases como peças soltas, para alterar ou acrescentar', onclick: () => {
+      commit();
+      const pieces = explodeStructure(s);
+      project.items.splice(project.items.indexOf(s), 1, ...pieces);
+      selected = pieces[0]?.id ?? null;
+      update(true);
+      toast(`${s.name} convertida em ${pieces.length} peças soltas.`);
+    } }, 'Converter em peças soltas')));
+  box.append(h('small', { class: 'note' }, 'Projetores a menos de 0,8 m do eixo de uma viga contam como pendurados nela.'));
+  // Ajuste automático dos projetores de uma das vigas.
+  const beams = structurePieces(s).filter((p): p is TrussItem => p.type === 'truss' && p.id.includes(':viga'));
+  if (beams.length > 1) {
+    if (!beams.some((b) => b.id === fitBeam)) fitBeam = beams[0].id;
+    box.append(field('Viga para o ajuste automático', selectInput(beams.map((b) => ({ value: b.id, label: b.name.split(' · ').pop() ?? b.name })), () => fitBeam, (v) => { fitBeam = v; })));
+  }
+  const beam = beams.find((b) => b.id === fitBeam) ?? beams[0];
+  if (beam) fitSection(box, beam);
+}
+let fitBeam = '';
 
 function modal(title: string, body: HTMLElement, foot: (close: () => void) => (HTMLElement | null)[], cls = ''): () => void {
   const back = h('div', { class: 'modal-back' });
@@ -1749,6 +1905,31 @@ function renderResults(box: HTMLElement = $('results'), item: Item | undefined =
       ['Total', `${n(r.weightKg + r.loadKg, 1)} kg`],
     ]));
     box.append(h('p', { class: 'note' }, TRUSS_NOTE));
+  } else if (item?.type === 'trusspart') {
+    const r = analysis.trussParts.find((x) => x.id === item.id)!;
+    box.append(kv([
+      ['Peça', `Prolyte ${r.label}`],
+      ['Pontas ligadas', `${r.ways} de ${trussPart(item.part).ports.length}`],
+      ['Peso', `${n(r.kg, 2)} kg${r.est ? ' (estimado)' : ''}`],
+    ]));
+    box.append(h('p', { class: 'note' }, TRUSS_NOTE));
+  } else if (item?.type === 'structure') {
+    const r = analysis.structures.find((x) => x.id === item.id)!;
+    warnings.push(...r.warnings);
+    const tr = analysis.trusses.filter((t) => t.id.startsWith(`${item.id}:`));
+    box.append(kv([
+      ['Medidas por fora', `${n(r.dims.width)} × ${item.kind === 'box4' ? `${n(r.dims.depth)} × ` : ''}${n(r.dims.height)} m`],
+      ['Altura livre', `${n(r.dims.clearHeight)} m por baixo das vigas`],
+      ['Vão livre', `${n(r.dims.spanW)}${item.kind === 'box4' ? ` × ${n(r.dims.spanD)}` : ''} m entre pernas`],
+      ['Pernas', `${r.legKg.length} × ${n(r.dims.leg)} m`],
+      ['Vigas', item.kind === 'box4' ? `2 × ${n(r.dims.beamW)} m + 2 × ${n(r.dims.beamD)} m` : `1 × ${n(r.dims.beamW)} m`],
+      ['Peso próprio', `${n(r.selfKg, 1)} kg`],
+      ['Pendurado', r.projectors.length ? `${n(r.loadKg, 1)} kg (${r.projectors.join(', ')})` : '—'],
+      ...tr.filter((t) => t.loadKg > 0).map((t) => [t.name.split(' · ').pop() ?? t.name, `${n(t.loadKg, 1)} kg pendurados`] as [string, string]),
+      ['Total', `${n(r.totalKg, 1)} kg`],
+      ['Carga no chão por perna (estimativa)', r.legKg.map((k, i) => `${i + 1}: ${n(k, 0)} kg`).join(' · ')],
+    ]));
+    box.append(h('p', { class: 'note' }, `${item.kind === 'box4' ? 'Pernas: 1 frente-esquerda, 2 frente-direita, 3 trás-direita, 4 trás-esquerda' : 'Pernas: 1 esquerda, 2 direita'} (a frente é o lado +Z). A carga por perna é uma repartição simples pelos apoios, não um cálculo estrutural. ${TRUSS_NOTE}`));
   } else if (item?.type === 'stage') {
     const r = analysis.stages.find((x) => x.id === item.id)!;
     warnings.push(...r.warnings);
@@ -1757,7 +1938,7 @@ function renderResults(box: HTMLElement = $('results'), item: Item | undefined =
       ['Palco', `${n(r.widthM)} × ${n(r.depthM)} m = ${n(r.areaM2, 1)} m² a ${n(r.heightM)} m`],
       ['Pernas', `${r.legs} × ${r.legStd ? `${Math.round(r.legStd * 100)} cm` : `${n(r.legLen)} m`}`],
       ['Guarda-corpos', r.railM ? `${n(r.railM, 1)} m` : '—'],
-      ['Escada', r.stairs ? `${r.steps} degraus` : '—'],
+      ['Escada', r.stair ? `${r.steps} degraus · ${n(r.stair.width)} m de largura · ${r.stair.kind === 'module' ? `${r.stair.modules} módulos` : `${r.stair.decks} decks em pernas`} · ${n(r.stair.kg, 0)} kg` : '—'],
       ['Peso', `${big(r.weightKg)} kg`],
       ['Carga útil', `${r.deck.load} kg/m² · ${big(r.loadKg)} kg no total`],
     ]));

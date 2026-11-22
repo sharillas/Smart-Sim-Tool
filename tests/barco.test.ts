@@ -17,8 +17,15 @@ const F80 = ['f80-q7', 'f80-q9', 'f80-q12', 'f80-4k7', 'f80-4k9', 'f80-4k12'];
 
 test('Barco: lentes compatíveis por projetor novo', () => {
   assert.deepEqual(ids('udm-4k22'), TLD_UDM);
-  for (const m of F80) assert.deepEqual(ids(m), GLD, m);
-  for (const m of ['flm-hd20', 'flm-r22', 'rlm-w14']) assert.deepEqual(ids(m), TLD_FLM, m);
+  // F80: as GLD e, com adaptador, as FLD/FLD+/FLDX em stock (EN16, EN44, EN62).
+  const FLD = ['EN16', 'EN44', 'EN62'];
+  for (const m of F80) {
+    assert.deepEqual(ids(m).filter((x) => !FLD.includes(x)), GLD, m);
+    assert.ok(FLD.every((x) => ids(m).includes(x)), m);
+  }
+  assert.deepEqual(ids('flm-r22'), TLD_FLM);
+  // FLM HD20 e RLM W14: alinhados com o Barco Lens Calculator, que também lhes dá as UST e a 0.8–1.16.
+  for (const m of ['flm-hd20', 'rlm-w14']) assert.deepEqual(ids(m), [...TLD_FLM, 'R9801414', 'R9801661', 'R9862001'].sort(), m);
   assert.deepEqual(ids('hdx-w14'), ids('hdx-w20'));
   assert.ok(ids('hdx-w14').includes('R9801414') && ids('hdx-w14').includes('R9840775'));
   // Nenhuma lente de outra baioneta: as GLD não aparecem nos TLD+ e vice-versa.
@@ -32,7 +39,11 @@ test('Barco: throw ratio e lens shift por chip', () => {
   assert.deepEqual(cat.shiftRange(gld, cat.projector('f80-q9')!)!.v, [-110, 110]);
   assert.deepEqual(cat.shiftRange(gld, cat.projector('f80-4k12')!)!.v, [-102, 102]);
   const z = cat.lens('R9862005')!;
-  assert.deepEqual(cat.shiftRange(z, cat.projector('flm-hd20')!)!.v, [-10, 110]);
+  // Valores do Barco Lens Calculator (22/11/2026).
+  assert.deepEqual(cat.shiftRange(z, cat.projector('flm-hd20')!)!.v, [-30, 120]);
+  assert.deepEqual(z.tr[cat.projector('udm-4k22')!.trCol], [1.24, 1.6]);
+  assert.deepEqual(cat.lens('R9862030')!.tr[cat.projector('hdx-w18')!.trCol], [2.51, 4.12]);
+  assert.deepEqual(cat.shiftRange(cat.lens('EN44')!, cat.projector('f80-4k12')!)!.h, [-53, 53]);
   assert.deepEqual(cat.shiftRange(z, cat.projector('rlm-w14')!)!.h, [-30, 30]);
   assert.deepEqual(z.tr[cat.projector('flm-r22')!.trCol], [1.25, 1.6]);
   assert.equal(cat.shiftUnit(cat.projector('f80-q9')!), 'half');

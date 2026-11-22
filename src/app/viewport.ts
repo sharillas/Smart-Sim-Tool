@@ -6,11 +6,14 @@ import { TransformControls } from 'three/examples/jsm/controls/TransformControls
 import { frameOf } from '../core/db';
 import type { Catalog, DbLed } from '../core/db';
 import { DEG, Vec3 } from '../core/math';
-import type { Item, LedWallItem, Project, ProjectorItem, Settings, StageItem, SurfaceItem, TrussItem, Venue } from '../core/model';
-import { chordOffsets, trussPath, trussType, trussWorld } from '../core/truss';
+import type { Item, LedWallItem, Project, ProjectorItem, Settings, StageItem, StructureItem, SurfaceItem, TrussItem, Venue } from '../core/model';
+import { partColor, segmentColor, trussRuns, chordOffsets, trussLocal, trussPath, trussType, trussWorld } from '../core/truss';
+import { SERIES, findJoints, trussPart } from '../core/trussparts';
+import { allPieces, allTrusses, structureLocalPieces } from '../core/structure';
+import trussModels from './trussModels.json';
 import { DISC, discsPerFoot, rigOf, usesDiscs, usesOx, usesSpider, usesSpiderFly } from '../core/rigging';
 import { OX, OX_BASE_H, columnJoints, oxLayout } from '../core/prolightsox';
-import { LEG, RAIL, STEP, stageSize } from '../core/stagedex';
+import { LEG, RAIL, stageSize, stairLayout } from '../core/stagedex';
 import { SPIDER, spiderLayout } from '../core/traulux';
 import type { Analysis } from '../core/report';
 import { LuxMap, castRay, imageToRaster, surfacesOf } from '../core/coverage';
@@ -104,10 +107,34 @@ const hexRgb = (h: string): [number, number, number] => {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 };
 
+interface PackedModel { min: number[]; span: number[]; p: string; i: string; i32: boolean; flat: boolean }
+const partGeoCache = new Map<string, THREE.BufferGeometry>();
+/** Geometria de uma peça de truss com modelo 3D real (src/app/trussModels.json), ou null. Partilhada entre instâncias. */
+function partGeometry(id: string): THREE.BufferGeometry | null {
+  const m = (trussModels.parts as Record<string, PackedModel>)[id];
+  if (!m) return null;
+  let g = partGeoCache.get(id);
+  if (g) return g;
+  const bytes = (s: string): ArrayBuffer => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer;
+  const q = new Uint16Array(bytes(m.p)), pos = new Float32Array(q.length);
+  for (let i = 0; i < q.length; i++) pos[i] = m.min[i % 3] + (q[i] / 65535) * m.span[i % 3];
+  g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setIndex(new THREE.BufferAttribute(m.i32 ? new Uint32Array(bytes(m.i)) : new Uint16Array(bytes(m.i)), 1));
+  g.computeVertexNormals();
+  g.computeBoundingBox();
+  g.userData.shared = true;
+  partGeoCache.set(id, g);
+  return g;
+}
+
+/** Cor de uma peça de truss na vista 3D: a da lista de peças, um pouco puxada para o alumínio. */
+const trussTint = (hexColor: string): THREE.Color => new THREE.Color(hexColor).lerp(new THREE.Color(0xb8bec8), 0.22);
+
 function disposeTree(o: THREE.Object3D): void {
   o.traverse((c) => {
     const m = c as THREE.Mesh;
-    m.geometry?.dispose?.();
+    if (!m.geometry?.userData?.shared) m.geometry?.dispose?.();
     const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
     for (const mat of mats) {
       if (mat.userData.shared) continue;
@@ -1002,6 +1029,10 @@ export class Viewport {
     const colors = project.items.filter((i): i is ProjectorItem => i.type === 'projector').map((p) => hexRgb(p.color));
     const luxScale = Math.max(1, ...analysis.surfaces.map((s) => s.map.maxLux));
 
+    // Portas ligadas de cada peça solta (o box corner só mostra as vias montadas).
+    const ways = new Map<string, number[]>();
+    if (items.some((i) => i.type === 'trusspart'))
+      for (const j of findJoints(allPieces(project))) for (const p of [j.a, j.b]) ways.set(p.owner, [...(ways.get(p.owner) ?? []), p.index]);
     for (const item of items) {
       let h = this.handles.get(item.id);
       if (!h) {
@@ -1016,15 +1047,17 @@ export class Viewport {
       const { pos: _p, rot: _r, name: _n, wiring: _w, mesh: _m, color: _c, on: _o, warp: _wp, orient: _or, hidden: _hd, locked: _lk, ...shape } = item as Item & Record<string, unknown>;
       // O pixel map da parede LED mostra o nome e pode mostrar as portas da cablagem.
       // A estrutura suspensa numa truss depende da altura dessa truss.
-      const tr = item.type === 'ledwall' && item.rig?.truss ? project.items.find((i) => i.id === item.rig!.truss) : undefined;
-      const led = item.type === 'ledwall' ? [item.name, item.wiring, project.settings.mainsVoltage, tr ? [tr.pos, (tr as TrussItem).model] : 0] : 0;
-      const sig = JSON.stringify({ ...shape, mesh: item.type === 'surface' ? meshId(item.mesh) : 0, led });
+      const tr = item.type === 'ledwall' && item.rig?.truss ? allTrusses(project).find((i) => i.id === item.rig!.truss) : undefined;
+      const led = item.type === 'ledwall' ? [item.name, item.wiring, project.settings.mainsVoltage, tr ? [tr.pos, tr.model] : 0] : 0;
+      const sig = JSON.stringify({ ...shape, mesh: item.type === 'surface' ? meshId(item.mesh) : 0, led, ways: item.type === 'trusspart' ? ways.get(item.id) : 0 });
       if (h.userData.sig !== sig) {
         for (const c of [...h.children]) { h.remove(c); disposeTree(c); }
         if (item.type === 'surface') this.buildSurface(h, item);
         else if (item.type === 'projector') this.buildProjector(h, item);
         else if (item.type === 'truss') this.buildTruss(h, item);
         else if (item.type === 'stage') this.buildStage(h, item);
+        else if (item.type === 'trusspart') this.buildTrussPart(h, item.part, ways.get(item.id) ?? []);
+        else if (item.type === 'structure') this.buildStructure(h, item);
         else { this.buildLedWall(h, item, project.settings); this.buildRig(h, item, project); }
         h.userData.sig = sig;
         h.userData.mode = undefined;
@@ -1406,7 +1439,7 @@ export class Viewport {
     }
     if (flown) {
       // Estropos até à truss ou a um motor por ponto.
-      const t = rig.truss ? project.items.find((i): i is TrussItem => i.type === 'truss' && i.id === rig.truss) : undefined;
+      const t = rig.truss ? allTrusses(project).find((i) => i.id === rig.truss) : undefined;
       const topY = t ? t.pos[1] - trussType(t.model).size / 2 - w.pos[1] : H / 2 + 1.6;
       const pts: THREE.Vector3[] = [];
       for (const f of frames) {
@@ -1474,7 +1507,7 @@ export class Viewport {
     if (usesOx(rig, panel)) return this.buildOx(h, w, panel, project);
     if (usesSpiderFly(rig, panel)) {
       // Traulux suspensa: barra Spider de 500 mm em cima de cada coluna, com o conector de suspensão.
-      const t = rig.truss ? project.items.find((i): i is TrussItem => i.type === 'truss' && i.id === rig.truss) : undefined;
+      const t = rig.truss ? allTrusses(project).find((i) => i.id === rig.truss) : undefined;
       const topY = t ? t.pos[1] - trussType(t.model).size / 2 - w.pos[1] : H / 2 + 1.6;
       const kit = rigKit(h);
       for (const f of frames) {
@@ -1489,7 +1522,7 @@ export class Viewport {
       }
     } else if (rig.mode === 'flown') {
       const per = Math.max(1, Math.round(rig.barM / pw));
-      const t = rig.truss ? project.items.find((i): i is TrussItem => i.type === 'truss' && i.id === rig.truss) : undefined;
+      const t = rig.truss ? allTrusses(project).find((i) => i.id === rig.truss) : undefined;
       // Altura do fundo da truss em coordenadas da parede (sem pitch/roll).
       const topY = t ? t.pos[1] - trussType(t.model).size / 2 - w.pos[1] : H / 2 + 1.6;
       for (let b = 0; b < Math.ceil(cols / per); b++) {
@@ -1521,7 +1554,107 @@ export class Viewport {
     if (lines.length) h.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lines), new THREE.LineBasicMaterial({ color: 0xc3c9d2 })));
   }
 
-  /** Truss: tubos principais e diagonais em zigue-zague, em coordenadas locais do grupo. */
+  /**
+   * Canto, box corner ou base de chão. O canto desenha um braço de truss do nó a cada porta;
+   * o box corner é um cubo com os attachments só nas vias ligadas (`used`); a base é a chapa com os meios acopladores.
+   */
+  private buildTrussPart(h: THREE.Object3D, partId: string, used: number[]): void {
+    const type = trussPart(partId), k = SERIES[type.series];
+    // Peça com modelo 3D real (convertido dos blocos do fabricante): usa-se a malha; as outras desenham-se em tubo.
+    const real = partGeometry(partId);
+    if (real) {
+      const steel = type.kind === 'base';
+      // Mesma cor dos troços retos; as bases de aço num cinzento médio, para se verem sobre o chão escuro.
+      // Duas faces: os modelos SketchUp nem sempre têm as faces todas viradas para fora.
+      const mesh = new THREE.Mesh(real, new THREE.MeshLambertMaterial({ color: trussTint(partColor(partId)), flatShading: steel, side: THREE.DoubleSide }));
+      mesh.layers.enable(OCCLUDER);
+      h.add(mesh);
+      if (steel) {
+        // Meios acopladores por cima da chapa, onde encaixa a perna.
+        const c = k.outer / 2 - 0.025, pin = new THREE.CylinderGeometry(0.02, 0.02, k.baseTop - 0.02, 10);
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+          const o = new THREE.Mesh(pin, new THREE.MeshLambertMaterial({ color: 0xb8bec8 }));
+          o.position.set(sx * c, 0.02 + (k.baseTop - 0.02) / 2, sz * c);
+          h.add(o);
+        }
+      }
+      const bb = real.boundingBox!;
+      const pick = new THREE.Mesh(new THREE.BoxGeometry(bb.max.x - bb.min.x, Math.max(0.08, bb.max.y - bb.min.y), bb.max.z - bb.min.z), new THREE.MeshBasicMaterial({ visible: false }));
+      pick.position.set((bb.max.x + bb.min.x) / 2, (bb.max.y + bb.min.y) / 2, (bb.max.z + bb.min.z) / 2);
+      h.add(pick);
+      return;
+    }
+    const tubeR = 0.024, c = k.outer / 2 - tubeR;
+    const mat = new THREE.MeshLambertMaterial({ color: trussTint(partColor(partId)) });
+    const dark = new THREE.MeshLambertMaterial({ color: 0x6f7680 });
+    const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+    const tube = (a: THREE.Vector3, b: THREE.Vector3, r = tubeR, m: THREE.Material = mat): void => {
+      const dir = b.clone().sub(a), len = dir.length();
+      if (len < 1e-6) return;
+      const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 8), m);
+      o.position.copy(a).addScaledVector(dir, 0.5);
+      o.quaternion.setFromUnitVectors(V(0, 1, 0), dir.normalize());
+      o.layers.enable(OCCLUDER);
+      h.add(o);
+    };
+    const pickBox = (w: number, hh: number, d: number, y = 0): void => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), new THREE.MeshBasicMaterial({ visible: false }));
+      m.position.y = y;
+      h.add(m);
+    };
+    if (type.kind === 'base') {
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(k.plate, 0.01, k.plate), dark);
+      plate.position.y = 0.005;
+      plate.layers.enable(OCCLUDER);
+      h.add(plate);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) tube(V(sx * c, 0.01, sz * c), V(sx * c, k.baseTop, sz * c), 0.02);
+      pickBox(k.plate, 0.08, k.plate, 0.04);
+      return;
+    }
+    // Nó: as 12 arestas de um cubo entre os eixos dos tubos.
+    const S = [-c, c];
+    for (const a of S) for (const b of S) { tube(V(-c, a, b), V(c, a, b)); tube(V(a, -c, b), V(a, c, b)); tube(V(a, b, -c), V(a, b, c)); }
+    if (type.kind === 'box') {
+      // Box corner: faces em chapa.
+      const plateM = new THREE.Mesh(new THREE.BoxGeometry(k.outer * 0.86, k.outer * 0.86, k.outer * 0.86), dark);
+      plateM.layers.enable(OCCLUDER);
+      h.add(plateM);
+    }
+    // Braços: quatro tubos do cubo à porta, com diagonais, em cada porta (no box corner só nas ligadas).
+    const lines: THREE.Vector3[] = [];
+    type.ports.forEach((pt, i) => {
+      if (type.kind === 'box' && !used.includes(i)) return;
+      const d = V(pt.dir[0], pt.dir[1], pt.dir[2]);
+      const u = Math.abs(d.y) > 0.5 ? V(1, 0, 0) : V(0, 1, 0), w = d.clone().cross(u);
+      const corner = (a: number, b: number, t: number) => d.clone().multiplyScalar(t).addScaledVector(u, a).addScaledVector(w, b);
+      const ring: [number, number][] = [[-c, -c], [c, -c], [c, c], [-c, c]];
+      for (const [a, b] of ring) tube(corner(a, b, c), corner(a, b, k.reach));
+      ring.forEach(([a, b], n) => {
+        const [a2, b2] = ring[(n + 1) % 4];
+        tube(corner(a, b, k.reach), corner(a2, b2, k.reach), 0.012);
+        lines.push(corner(a, b, c), corner(a2, b2, k.reach));
+      });
+    });
+    if (lines.length) h.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lines), new THREE.LineBasicMaterial({ color: 0x8d949e })));
+    pickBox(k.outer, k.outer, k.outer);
+  }
+
+  /** Estrutura paramétrica: um grupo por peça gerada, em coordenadas locais da estrutura. */
+  private buildStructure(h: THREE.Group, st: StructureItem): void {
+    const pieces = structureLocalPieces(st);
+    const ways = new Map<string, number[]>();
+    for (const j of findJoints(pieces)) for (const p of [j.a, j.b]) ways.set(p.owner, [...(ways.get(p.owner) ?? []), p.index]);
+    for (const p of pieces) {
+      const g = new THREE.Group();
+      g.rotation.order = 'YXZ';
+      g.position.set(p.pos[0], p.pos[1], p.pos[2]);
+      g.rotation.set(p.rot[1] * DEG, p.rot[0] * DEG, p.rot[2] * DEG);
+      if (p.type === 'truss') this.buildTruss(g, p);
+      else this.buildTrussPart(g, p.part, ways.get(p.id) ?? []);
+      h.add(g);
+    }
+  }
+
   /** Estrado StageDex: tampo de contraplacado com aro de alumínio por deck, 4 pernas Ø48 por deck, EasyRail e escada. */
   private buildStage(h: THREE.Group, st: StageItem): void {
     const { w, d, deck } = stageSize(st);
@@ -1554,43 +1687,44 @@ export class Viewport {
     if (rs.back) rail(-w / 2, -d / 2, w / 2, -d / 2);
     if (rs.left) rail(-w / 2, -d / 2, -w / 2, d / 2);
     if (rs.right) rail(w / 2, -d / 2, w / 2, d / 2);
-    // Escada a meio do lado escolhido.
-    if (st.stairs && st.stairs !== 'none' && H > STEP.rise) {
-      const g = new THREE.Group();
-      const side = st.stairs;
-      g.rotation.y = { front: 0, back: Math.PI, left: -Math.PI / 2, right: Math.PI / 2 }[side];
-      g.position.set(side === 'left' ? -w / 2 : side === 'right' ? w / 2 : 0, 0, side === 'front' ? d / 2 : side === 'back' ? -d / 2 : 0);
-      h.add(g);
-      const n = Math.max(1, Math.round(H / STEP.rise) - 1), rise = H / (n + 1);
-      for (let i = 0; i < n; i++) {
-        const y = -(i + 1) * rise, z = (i + 0.5) * STEP.run;
-        box(g, STEP.w, 0.03, STEP.run, 0, y - 0.015, z, top);
-        const hb = H + y - 0.03;
-        if (hb > 0.005) box(g, STEP.w - 0.02, hb, STEP.run - 0.01, 0, -H + hb / 2, z, frame);
+    // Escada: módulos empilhados ou estrados em pernas, pelas caixas do cálculo (alturas a contar do chão).
+    const lay = stairLayout(st);
+    if (lay) {
+      for (const b of lay.boxes) {
+        const bw = b.x1 - b.x0, bd = b.z1 - b.z0, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
+        if (b.cap) box(h, bw - 0.006, 0.018, bd - 0.006, cx, b.y1 - H - 0.009, cz, top);
+        box(h, bw - 0.008, b.y1 - b.y0 - (b.cap ? 0.018 : 0) - 0.004, bd - 0.008, cx, (b.y0 + b.y1 - (b.cap ? 0.018 : 0)) / 2 - H, cz, frame);
+        if (b.kind === 'stairDeck' && b.y0 > 0.01)
+          for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+            const lx = cx + sx * (bw / 2 - 0.07), lz = cz + sz * (bd / 2 - 0.07);
+            tube(h, V(lx, -H, lz), V(lx, b.y0 - H, lz), LEG.d / 2, mats.steel);
+          }
       }
-      for (const sx of [-1, 1]) tube(g, V(sx * STEP.w / 2, -H + 0.9, n * STEP.run), V(sx * STEP.w / 2, 0.9, 0), 0.02, mats.alu);
+      for (const [p, q] of lay.handrails) tube(h, V(p[0], p[1] - H, p[2]), V(q[0], q[1] - H, q[2]), 0.02, mats.alu);
     }
   }
 
-  private buildTruss(h: THREE.Group, t: TrussItem): void {
+  private buildTruss(h: THREE.Object3D, t: TrussItem): void {
     const T = trussType(t.model);
     const offs = chordOffsets(T);
-    const inv = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(t.rot[1] * DEG, t.rot[0] * DEG, t.rot[2] * DEG, 'YXZ')).invert();
-    // Ponto local de um tubo (lateral a, vertical b) na posição s ao longo do eixo.
+    // Ponto local de um tubo (lateral a, vertical b) na posição s ao longo do eixo. Em coordenadas locais,
+    // para o perfil rodar com a peça (uma perna é a mesma truss na vertical).
     const at = (s: number, a: number, b: number): THREE.Vector3 => {
-      const w = trussWorld(t, s);
-      const lat = new THREE.Vector3(-w.tan[2], 0, w.tan[0]).normalize();
-      const p = new THREE.Vector3(w.p[0], w.p[1], w.p[2]).addScaledVector(lat, a).add(new THREE.Vector3(0, b, 0));
-      return p.sub(new THREE.Vector3(...t.pos)).applyMatrix4(inv);
+      const l = trussLocal(t, s);
+      return new THREE.Vector3(l.p[0] - l.tan[2] * a, l.p[1] + b, l.p[2] + l.tan[0] * a);
     };
     const n = Math.max(1, t.radius ? Math.ceil(t.length / 0.25) : 1);
-    const mat = new THREE.MeshLambertMaterial({ color: 0xb8bec8 });
-    for (const [a, b] of offs) {
-      const pts = Array.from({ length: n + 1 }, (_, i) => at(-t.length / 2 + (t.length * i) / n, a, b));
-      const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), Math.max(1, n), T.tube / 2, 8, false);
-      const m = new THREE.Mesh(geo, mat);
-      m.layers.enable(OCCLUDER);
-      h.add(m);
+    // Cada troço de catálogo tem a sua cor (a mesma da lista de peças do PDF).
+    for (const run of trussRuns(T, t.length)) {
+      const mat = new THREE.MeshLambertMaterial({ color: trussTint(segmentColor(run.len)) });
+      const nr = Math.max(1, t.radius ? Math.ceil((run.s1 - run.s0) / 0.25) : 1);
+      for (const [a, b] of offs) {
+        const pts = Array.from({ length: nr + 1 }, (_, i) => at(run.s0 + ((run.s1 - run.s0) * i) / nr, a, b));
+        const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), nr, T.tube / 2, 8, false);
+        const m = new THREE.Mesh(geo, mat);
+        m.layers.enable(OCCLUDER);
+        h.add(m);
+      }
     }
     // Diagonais: em cada face, de tubo para tubo, a cada «size» metros.
     const segs: THREE.Vector3[] = [];

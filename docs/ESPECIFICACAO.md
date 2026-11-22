@@ -157,6 +157,22 @@ Esta convenção vem da prática dos fabricantes mas não foi confrontada lente 
 - **Chassis:** `DbProjector.chassis` escolhe a forma em `app/projectorModel.ts` (UDX, UDM, F80, FLM, RLM, HDX); sem valor usa-se o modelo genérico. Formas às medidas oficiais, não CAD exato.
 - **Por confirmar:** F80-4K7 e 4K9 (chip nativo e consumo), FLM (valor ANSI do HD20 e consumo), lens shift da TLD+ 1.2 fixa; lentes FLD/FLD+/FLDX no F80 (com adaptador) e os frames do RLM-W14 e do HDX ainda não estão na base de dados.
 
+### Truss Prolyte: peças, encaixe e estruturas (1.2.0)
+
+- **Peças** (`core/trussparts.ts`): séries 30V (X30V, H30V; 290 mm por fora, cantos de 0,5 m, passo de 0,25 m) e 40V (H40V; 390 mm, cantos de 0,6 m, passo de 0,5 m). Catálogo: C003 (2 vias 90°), C012 (3 vias), C016 (cruz), C017 (T), C020 (T com descida), BOX-30V / BOX-40V com attachments, BASE 30V / 40V. A X40V não existe no catálogo Prolyte. Pesos de fichas e revendedores; os marcados `est` são estimados.
+- **Portas:** cada peça expõe portas (ponto + direção de saída) em coordenadas do mundo (`piecePorts`). `portSnap` devolve a translação que encaixa uma porta noutra da mesma série, virada ao contrário, a menos de 15 cm; `findJoints` conta as juntas (portas a ≤ 5 mm); `attachAt` cria um troço ou uma parte já encaixados numa porta.
+- **Itens:** `TrussPartItem { type: 'trusspart', part }` e `StructureItem { type: 'structure', kind: 'box4' | 'goalpost', model, width, depth, height, corner: 'box' | 'fixed', base }`. A truss vertical é a `TrussItem` com roll de 90°.
+- **Estruturas** (`core/structure.ts`): `structurePieces` gera troços e partes com ids estáveis (`<id>:viga-f`, `:perna-1`, `:canto-1`, `:base-1`…); `structureDims` ajusta as medidas pedidas (por fora) aos comprimentos de catálogo; `explodeStructure` converte em peças soltas; `allPieces` / `allTrusses` juntam as soltas e as das estruturas, e é sobre elas que trabalham a análise, o desenho, o rig das paredes LED e o ajuste automático.
+- **Análise** (`core/report.ts`): `Analysis.trussParts`, `Analysis.structures` (peso próprio, carga pendurada, total e estimativa por perna: cada viga reparte o peso próprio a meias e os projetores pela posição) e `Analysis.trusses` com as vigas e pernas das estruturas. Cada projetor conta numa só viga. Material: partes, attachments e ligações — junta normal 4 × CCS6-600 + 8 × CCS6-603 + 8 × CCS6-605; junta com base ou box corner 4 cavilhas + 4 freios; também entre segmentos do mesmo troço.
+- **Limites:** sem cálculo estrutural, estabilidade ou lastro; a carga por perna é uma repartição simples. Sem vigas intermédias na estrutura (acrescentam-se depois de converter). Sem torres com motor, dobradiças nem cantos Global Truss.
+
+
+### Controladoras LED: sinal de entrada e divisão (1.3.0)
+
+- `led.inputs` em cada controladora: entradas da ficha a 60 Hz (resolução standard máxima por conector e, quando existe, o lado máximo com resoluções personalizadas). Fontes: fichas NovaStar (MCTRL4K, MX40 Pro), Brompton (SX40, S8, S4, M2) e Colorlight (X20, X16E).
+- `wiring.controllers` (n.º pedido, 0 = automático) e `wiring.input` (conector, ou `std4k` / `stdhd` para o limite da fonte). `analyzeWiring` divide a parede em fatias de colunas seguidas (só em encaminhamento automático e sem backup nas portas livres): o menor número em que cada fatia cabe nos píxeis, largura e altura da entrada e nas portas da unidade. Acima de 60 Hz os píxeis da entrada reduzem na proporção 60/fps.
+- `WiringResult.units`: por controladora, portas, tiles e o recorte (x, y, w, h) na imagem da parede. Uma entrada por controladora; o mosaico de duas DVI numa MCTRL4K não está modelado.
+
 ## 6. Cálculo
 
 **Throw.** Largura da imagem = distância axial ÷ TR. O TR interpola entre wide e tele com o zoom.
@@ -207,9 +223,26 @@ A3 paisagem, vetorial, escala normalizada escolhida automaticamente (1:10 … 1:
 - Legenda de traços, cor de cada projetor, resumo elétrico e notas.
 - Carimbo: projeto, cliente, local, título, n.º do desenho, escala, formato, data, autor, revisão, folha.
 
-**Folha por parede LED — Cablagem**
-- Duas vistas de frente da grelha de tiles: sinal (uma cor por porta) e corrente (uma cor por circuito), com início, fim e numeração de colunas e linhas.
-- Tabela de portas (controladora, tiles, píxeis, carga) e de circuitos (tiles, W, A, carga); resumo e avisos.
+**Folha de cablagem LED — sinal e corrente** (1.3.0: todas as paredes na mesma folha)
+- Por parede, duas vistas de frente da grelha de tiles: sinal (uma cor por porta) e corrente (uma cor por circuito), com início, fim e numeração de colunas e linhas.
+- Uma parede: folha inteira, com tabela de portas (controladora, tiles, píxeis, carga) e de circuitos (tiles, W, A, carga), resumo e avisos. Várias: uma faixa por parede; acima de quatro, mais folhas (quatro por folha).
+- Com o sinal dividido por várias controladoras, a zona de cada uma vem a tracejado com o recorte de imagem, e as portas numeram-se dentro de cada unidade.
+
+**Folha «Sinal — das fontes às controladoras LED»** (1.3.0)
+- Uma linha por controladora principal: saída da fonte (resolução, frame rate, recorte X/Y), ligação escolhida, controladora com a ocupação da entrada em MP, portas usadas e miniatura da parede com a zona alimentada.
+
+**Folhas de montagem por parede** (opcionais desde a 1.3.0: `settings.pdfAssembly`)
+
+**Folha de estrados** (1.3.0, se houver palcos)
+- Planta e alçado à mesma escala: cada deck na cor do seu tamanho (`deckColor` em `core/stagedex.ts`), módulos de escada, pernas, guarda-corpos e altura do tampo.
+- Lista de peças (decks por tipo, módulos de escada, pernas por medida, EasyRail) e tabela dos palcos (medidas, altura, área, pernas, escada, peso, carga útil).
+- Escadas (`StageItem.stair`, `stairLayout`): degraus de 20 em 20 cm a contar do chão; em módulos (1 m × 20 cm, empilhados: 1 no degrau de baixo, 2 no seguinte…) ou em estrados sobre pernas; largura em passos do módulo ou do deck e desvio ao longo do lado. Peso do módulo estimado (6 kg).
+
+**Cotas da folha 1** (1.3.0): as cotas horizontais e verticais vão para faixas por fora do conjunto, cada uma na primeira faixa onde o texto não toca noutro; os nomes dos objetos desviam-se de textos já colocados.
+
+**Folha de estruturas truss** (1.3.0, se houver truss)
+- Planta e alçado à mesma escala, com cada peça na cor do seu tipo (`segmentColor`, `partColor` em `core/truss.ts`, as mesmas do 3D) e as pernas numeradas.
+- Lista de peças (cor, código, quantidade, peso), ligações, e por estrutura: medidas reais, altura livre, peso próprio, carga e estimativa por perna. Sem cálculo estrutural.
 
 **Folha de diagrama de sinal** (se o diagrama tiver equipamento)
 - Nós, portas e ligações com cor por tipo de sinal, e legenda.

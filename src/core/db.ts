@@ -50,6 +50,8 @@ export interface DbProjector {
   frame?: DbFrame;
   verified?: boolean;
   src?: string[];
+  /** Unidades em stock (só na base de dados de stock, data/equipment-stock.json). */
+  stock?: number;
 }
 
 /** Frame em uso: o do modelo, se existir e estiver ligado no projetor (ligado por omissão; o integrado está sempre). */
@@ -78,6 +80,8 @@ export interface DbLens {
   /** Abertura (número f) para a profundidade de campo; sem dados usa 2,0. */
   fNumber?: number;
   src?: string[];
+  /** Unidades em stock (as lentes incorporadas não têm: vão com o projetor). */
+  stock?: number;
 }
 
 export interface DbLed {
@@ -137,6 +141,11 @@ export interface LedCapacity {
   pxPerPort10: number;
   maxWidth: number | null;
   maxHeight: number | null;
+  /**
+   * Entradas de vídeo da ficha, a 60 Hz: resolução standard máxima (w × h) por conector. Com `maxWidth`/`maxHeight`
+   * o conector aceita resoluções personalizadas até esses lados, dentro de `maxPixels` (ou w × h se faltar).
+   */
+  inputs?: { id: string; label: string; w: number; h: number; maxPixels?: number; maxWidth?: number; maxHeight?: number; src?: string }[];
   /** Saídas de fibra: portas Ethernet por OPT principal, n.º de OPT principais e de OPT de backup (cópias). */
   fiber?: { perOpt: number; main: number; backup: number };
 }

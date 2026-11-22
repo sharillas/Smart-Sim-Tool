@@ -144,7 +144,22 @@ Abre **`dist/SmartSim.html`** com duplo clique (Chrome ou Edge). Não precisa de
   - **Lentes compatíveis:** cada projetor só mostra as lentes que a Barco dá para ele, com o throw ratio do seu chip — GLD no F80 (0.85–1.06 a 2.12–3.18; 0.8–1.0 a 2.0–3.0 no chip de 2716×1600) e TLD+ nos restantes, incluindo a TLD+ 1.2 fixa.
   - **Frame de rigging:** UDX Frame (27 kg), UDM Multifunctional Frame (23 kg), F80 Adjustable Rigging Frame (23,2 kg) e o quadro integrado do FLM. Ligado por omissão em cada projetor; soma ao peso, à carga da truss, ao material e aparece no desenho.
   - **3D por chassis:** UDX, UDM, F80, FLM, RLM e HDX com forma própria, às medidas oficiais.
+- **1.2.0:**
+  - **Estrutura truss:** box de 4 pernas ou pórtico de 2 pernas em Prolyte X30V, H30V ou H40V, a partir de largura × profundidade × altura. Gera pernas, vigas, cantos (C012 / C003 ou box corner) e bases de chão; mostra as medidas reais com comprimentos de catálogo, a altura livre e o vão livre.
+  - **Peças soltas:** cantos C003, C012, C016, C017 e C020, box corner com attachments e base de chão, nas séries 30V e 40V. Encaixam pelas pontas ao arrastar (Alt = livre) e cada ponta livre tem «Acrescentar aqui» para criar um troço, canto ou base já encaixado.
+  - **Converter em peças soltas:** a estrutura passa a troços, cantos e bases independentes, para alterar ou acrescentar.
+  - **Material e pesos:** cantos, bases, attachments e ligações (CCS6-600, CCS6-603, CCS6-605) na lista de material; peso próprio, carga pendurada e estimativa de carga no chão por perna.
+  - **Truss:** X30V nova; visto «Vertical» para pernas; as paredes LED e o ajuste automático de projetores aceitam as vigas das estruturas.
   - **Sala / pavilhão:** chão, paredes e teto recebem projeção.
+- **1.3.0:**
+  - **Várias controladoras por parede LED:** em «Cablagem LED» escolhe-se o n.º de controladoras e o sinal de entrada (conector da ficha — HDMI 2.0, DP, DVI, SDI — ou o limite da fonte: 4K standard ou Full HD por saída). A parede divide-se em fatias de colunas, uma por controladora, e cada uma mostra o recorte de imagem que tem de receber. Se a parede não couber na entrada de uma controladora (píxeis, largura ou altura, a contar com o frame rate), a divisão é automática.
+  - **PDF — cablagem LED numa folha:** sinal e corrente de todas as paredes na mesma folha (mais folhas só acima de quatro paredes). As folhas de montagem, uma parede por folha, passam a ser opcionais (Projeto → «PDF: juntar folhas de montagem»).
+  - **PDF — sinal das fontes às controladoras:** uma linha por controladora, com a saída da fonte, a resolução e o recorte, a ocupação da entrada, as portas e a zona da parede.
+  - **Truss por cores:** cada medida de troço e cada tipo de canto ou base tem a sua cor, igual no 3D e no PDF.
+  - **Escadas dos estrados:** largura, desvio no lado e dois tipos — módulos de escada de 1 m × 20 cm empilhados até à altura do palco (profundidade do degrau de 20 a 40 cm), ou degraus feitos com estrados em pernas. Contam para o peso e para a lista de material.
+  - **PDF — estrados:** folha com os palcos em planta e alçado, cada tamanho de deck na sua cor, escadas, guarda-corpos, lista de peças (decks, módulos, pernas por medida, EasyRail) e a tabela dos palcos.
+  - **PDF — cotas:** nas vistas da folha 1, as cotas passam para faixas por fora do desenho (as mais curtas mais perto) e os nomes desviam-se dos textos já postos, para nada ficar sobreposto.
+  - **PDF — estruturas:** folha com a truss em planta e alçado, lista de peças com a cor de cada uma, códigos, quantidades e pesos, e as cargas por perna de cada estrutura.
 
 `docs/exemplo-desenho-tecnico.pdf` é o PDF do projeto de demonstração.
 
@@ -168,6 +183,8 @@ npm run pdf         # gera out/demo.pdf a partir do projeto demo
 `npm run typecheck` verifica o núcleo, o PDF e os testes. `npm run typecheck:app` verifica também a app e a vista 3D.
 
 ## Base de dados
+
+**Só equipamento em stock (1.3.0).** A aplicação abre `data/equipment-stock.json`: os 17 modelos de projetor e as 20 lentes de `data/stock.json`, com a quantidade de cada um (mais as lentes incorporadas dos projetores de lente fixa). As listas mostram «stock N» e o projeto avisa quando usa mais unidades do que existem. O catálogo completo continua em `data/equipment.json` (é o que os testes usam) e não vai na aplicação. Para mudar o stock: editar `data/stock.json` e correr `npm run db`.
 
 `data/equipment.json` — 45 projetores, 62 lentes, 12 painéis LED e 21 controladoras e equipamentos AV. Projetores e lentes vêm da db.json do MapSim, mais os de `data/projectors-extra.json` (Sony VPL-F e VPL-P com as lentes VPLL; Barco UDM, F80, FLM, RLM-W14 e HDX-W14 com as lentes GLD e TLD+, os frames de rigging e os patches às lentes TLD+ existentes); os LED estão em `data/led.json` e as controladoras e o equipamento AV em `data/av.json`. Para regenerar:
 

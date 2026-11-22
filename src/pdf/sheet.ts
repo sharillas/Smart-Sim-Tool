@@ -4,7 +4,9 @@ import type { Catalog } from '../core/db';
 import type { Project } from '../core/model';
 import { Analysis, analyzeProject } from '../core/report';
 import { Layer, P2, Prim, ViewDrawing, buildView } from '../core/drawing';
-import { drawDiagramSheet, drawWiringSheet } from './extra';
+import { drawDiagramSheet, drawLedWiringSheets, drawLedWorkflowSheets } from './extra';
+import { drawStructuresSheet, hasStructures } from './structures';
+import { drawStagesSheet } from './stagesheet';
 import { drawAssemblySheet, drawBoardsSheet } from './assembly';
 import { drawRigSheet } from './rigsheet';
 
@@ -144,7 +146,7 @@ function drawDim(s: Sheet, a: P2, b: P2, off: number, label: string): void {
   const d: P2 = [dx / L, dy / L], n: P2 = [-d[1], d[0]], sg = Math.sign(off) || 1;
   const A: P2 = [a[0] + n[0] * off, a[1] + n[1] * off], B: P2 = [b[0] + n[0] * off, b[1] + n[1] * off];
   for (const [p, P] of [[a, A], [b, B]] as const) {
-    s.line(p[0] + n[0] * sg, p[1] + n[1] * sg, P[0] + n[0] * sg * 1.5, P[1] + n[1] * sg * 1.5, 0.13, GREY);
+    if (off) s.line(p[0] + n[0] * sg, p[1] + n[1] * sg, P[0] + n[0] * sg * 1.5, P[1] + n[1] * sg * 1.5, 0.13, GREY);
     const t = 0.9; // traço oblíquo a 45°
     s.line(P[0] - (d[0] + n[0]) * t, P[1] - (d[1] + n[1]) * t, P[0] + (d[0] + n[0]) * t, P[1] + (d[1] + n[1]) * t, 0.35);
   }
@@ -174,7 +176,57 @@ function drawView(s: Sheet, vp: Viewport, view: ViewDrawing, den: number, index:
   const T = (p: P2): P2 => [cx + (p[0] - bx) * k, cy + (p[1] - by) * k];
 
   const order: Record<string, number> = { poly: 0, dim: 1, text: 2 };
-  const prims = [...view.prims].sort((a, b) => order[a.k] - order[b.k]);
+  const prims = [...view.prims].sort((a, b) => order[a.k] - order[b.k] || (a.k === 'dim' && b.k === 'dim' ? Math.hypot(a.b[0] - a.a[0], a.b[1] - a.a[1]) - Math.hypot(b.b[0] - b.a[0], b.b[1] - b.a[1]) : 0));
+
+  // Cotas horizontais e verticais: vão para faixas por fora do desenho (as mais curtas mais perto), cada uma na
+  // primeira faixa onde o seu texto não toca noutra, para não caírem em cima das peças nem umas das outras.
+  const geo = prims.flatMap((q) => (q.k === 'poly' ? q.pts.map(T) : []));
+  const ext = geo.length
+    ? { x0: Math.min(...geo.map((p) => p[0])), x1: Math.max(...geo.map((p) => p[0])), y0: Math.min(...geo.map((p) => p[1])), y1: Math.max(...geo.map((p) => p[1])) }
+    : { x0: cx, x1: cx, y0: cy, y1: cy };
+  type Side = 'below' | 'above' | 'left' | 'right';
+  const lanes: Record<Side, { lo: number; hi: number }[][]> = { below: [], above: [], left: [], right: [] };
+  const stacked: { side: Side; lane: number; a: P2; b: P2; s: string }[] = [];
+  const seen = new Set<string>();
+  const stackDim = (q: Extract<Prim, { k: 'dim' }>): boolean => {
+    const a = T(q.a), b = T(q.b), dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
+    const horiz = Math.abs(dy) < 0.3, vert = Math.abs(dx) < 0.3;
+    if (L < 0.5 || (!horiz && !vert) || !(q.outer || view.kind !== 'plan')) return false;
+    const side: Side = horiz ? ((dx / L) * q.offsetMm > 0 ? 'above' : 'below') : a[0] - ext.x0 <= ext.x1 - a[0] ? 'left' : 'right';
+    const c = horiz ? (a[0] + b[0]) / 2 : (a[1] + b[1]) / 2, half = Math.max(L, s.width(q.s, 6.5) + 2) / 2 + 0.8;
+    const lo = c - half, hi = c + half, key = `${side}:${lo.toFixed(1)}:${hi.toFixed(1)}:${q.s}`;
+    if (seen.has(key)) return true;
+    seen.add(key);
+    let lane = lanes[side].findIndex((row) => row.every((p) => hi <= p.lo || lo >= p.hi));
+    if (lane < 0) { lane = lanes[side].length; lanes[side].push([]); }
+    lanes[side][lane].push({ lo, hi });
+    stacked.push({ side, lane, a, b, s: q.s });
+    return true;
+  };
+  /** Retângulos já ocupados por texto (x0, y0, x1, y1), para os nomes se desviarem. */
+  const busy: [number, number, number, number][] = [];
+  let stackedDone = false;
+  const drawStacked = (): void => {
+    if (stackedDone) return;
+    stackedDone = true;
+    const room: Record<Side, number> = { below: ext.y0 - (vp.y + 12), above: vp.y + vp.h - 4 - ext.y1, left: ext.x0 - (vp.x + 4), right: vp.x + vp.w - 4 - ext.x1 };
+    for (const d of stacked) {
+      const gap = Math.min(5.5, Math.max(3.4, room[d.side] / (lanes[d.side].length + 0.4))), off = Math.min(5, gap) + d.lane * gap;
+      if (d.side === 'below' || d.side === 'above') {
+        const sg = d.side === 'above' ? 1 : -1, Y = (sg > 0 ? ext.y1 : ext.y0) + sg * off;
+        for (const p of [d.a, d.b]) s.line(p[0], p[1] + sg, p[0], Y + sg * 1.2, 0.1, GREY);
+        drawDim(s, [d.a[0], Y], [d.b[0], Y], 0, d.s);
+        const m = (d.a[0] + d.b[0]) / 2, tw = s.width(d.s, 6.5) / 2 + 0.6;
+        busy.push([m - tw, Y - 0.6, m + tw, Y + 3.4]);
+      } else {
+        const sg = d.side === 'right' ? 1 : -1, X = (sg > 0 ? ext.x1 : ext.x0) + sg * off;
+        for (const p of [d.a, d.b]) s.line(p[0] + sg, p[1], X + sg * 1.2, p[1], 0.1, GREY);
+        drawDim(s, [X, d.a[1]], [X, d.b[1]], 0, d.s);
+        const m = (d.a[1] + d.b[1]) / 2, tw = s.width(d.s, 6.5) / 2 + 0.6;
+        busy.push([X - 3.4, m - tw, X + 0.6, m + tw]);
+      }
+    }
+  };
   for (const q of prims as Prim[]) {
     if (q.k === 'poly') {
       const st = STYLE[q.layer];
@@ -191,12 +243,18 @@ function drawView(s: Sheet, vp: Viewport, view: ViewDrawing, den: number, index:
         for (let x = a[0]; x < b[0]; x += 3) s.line(x, a[1], x - 1.6, a[1] - 1.6, 0.1, GREY);
       }
     } else if (q.k === 'dim') {
-      drawDim(s, T(q.a), T(q.b), q.offsetMm, q.s);
+      if (!stackDim(q)) drawDim(s, T(q.a), T(q.b), q.offsetMm, q.s);
     } else {
-      const p = T(q.at);
-      s.text(q.s, p[0], p[1] + q.dyMm, 7, { anchor: 'c', bold: true, color: q.color ? hex(q.color, 0.6) : BLACK });
+      // Nomes: depois das cotas, e desviados para cima ou para baixo se caírem em cima de outro texto.
+      drawStacked();
+      const p = T(q.at), w = s.width(q.s, 7, true) / 2 + 0.6, y = p[1] + q.dyMm;
+      const free = (dy: number) => busy.every((r) => p[0] + w <= r[0] || p[0] - w >= r[2] || y + dy + 2.9 <= r[1] || y + dy - 0.7 >= r[3]);
+      const dy = [0, 3.6, -3.6, 7.2, -7.2, 10.8, -10.8].find(free) ?? 0;
+      busy.push([p[0] - w, y + dy - 0.7, p[0] + w, y + dy + 2.9]);
+      s.text(q.s, p[0], y + dy, 7, { anchor: 'c', bold: true, color: q.color ? hex(q.color, 0.6) : BLACK });
     }
   }
+  drawStacked();
   // Marca da vista, título, escala e barra de escala.
   s.circle(vp.x + 7, vp.y + 7, 3.6);
   s.text(String(index), vp.x + 7, vp.y + 5.7, 9, { anchor: 'c', bold: true });
@@ -293,11 +351,16 @@ export async function buildPdf(project: Project, cat: Catalog, analysis?: Analys
   drawLegend(s1, project, a);
 
   // ── Cablagem de cada parede LED e diagrama de sinal ─────────────────────
-  for (const w of a.wiring) {
-    drawWiringSheet(newSheet(`Cablagem LED — ${w.name}`, '—'), project, cat, w, a.power);
+  // Sinal e corrente de todas as paredes numa só folha (mais folhas só com muitas paredes); a seguir, o caminho do
+  // sinal da fonte às controladoras. As folhas de montagem, uma parede por folha, só saem se forem pedidas.
+  drawLedWiringSheets(a.wiring, (title) => newSheet(title, '—'), project, cat, a.power);
+  drawLedWorkflowSheets(a.wiring, (title) => newSheet(title, '—'), project, cat);
+  if (project.settings.pdfAssembly) for (const w of a.wiring) {
     drawAssemblySheet(newSheet(`Montagem — sinal — ${w.name}`, '—'), project, cat, w, 'data', a.power);
     drawAssemblySheet(newSheet(`Montagem — corrente — ${w.name}`, '—'), project, cat, w, 'power', a.power);
   }
+  if (hasStructures(project)) drawStructuresSheet(newSheet('Estruturas truss — peças e cargas', '—'), project, a);
+  if (a.stages.length) drawStagesSheet(newSheet('Estrados — planta, alçado e peças', '—'), project, a);
   for (const r of a.rigs) if (r.mode !== 'none') drawRigSheet(newSheet(`Estrutura — ${r.name}`, '—'), project, cat, r);
   if (a.power.boards.length) drawBoardsSheet(newSheet('Quadros elétricos — paredes LED', '—'), project, a.power);
   if (project.diagram.nodes.length) drawDiagramSheet(newSheet('Diagrama de sinal', '—'), project, cat);

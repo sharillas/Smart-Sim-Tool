@@ -13,6 +13,50 @@ export interface ChainInfo {
   jumps: number;
 }
 
+/** Limite do sinal que uma controladora recebe por uma entrada, a 60 Hz: píxeis e lados máximos. */
+export interface InputLimit { id: string; label: string; px: number; w: number; h: number }
+
+/** Limites da fonte, quando o processador de vídeo ou o media server só dá resoluções standard por saída. */
+const SOURCE_LIMITS: InputLimit[] = [
+  { id: 'std4k', label: 'Fonte limitada a 4K standard — 4096 × 2160 @ 60 Hz por saída', px: 4096 * 2160, w: 4096, h: 2160 },
+  { id: 'stdhd', label: 'Fonte limitada a Full HD — 1920 × 1200 @ 60 Hz por saída', px: 1920 * 1200, w: 1920, h: 1200 },
+];
+
+/**
+ * Escolhas de sinal de entrada de uma controladora: 'auto' (os limites globais da ficha), cada conector da ficha
+ * e os limites típicos da fonte. O que entra por um conector nunca passa o que a controladora carrega.
+ */
+export function inputChoices(processor: DbDevice | null): InputLimit[] {
+  const led = processor?.led;
+  const auto: InputLimit = { id: 'auto', label: 'Automático — limite da controladora', px: led?.maxPixels ?? Infinity, w: led?.maxWidth || Infinity, h: led?.maxHeight || Infinity };
+  const conns = (led?.inputs ?? []).map((c): InputLimit => ({
+    id: c.id,
+    label: `${c.label} — ${c.w} × ${c.h} @ 60 Hz${c.maxWidth ? `, personalizada até ${c.maxWidth} px de lado` : ''}`,
+    px: Math.min(auto.px, c.maxPixels ?? c.w * c.h), w: c.maxWidth ?? c.w, h: c.maxHeight ?? c.h,
+  }));
+  return [auto, ...conns, ...SOURCE_LIMITS.map((l) => ({ ...l, px: Math.min(auto.px, l.px) }))];
+}
+
+/** Limite escolhido numa parede (o automático se a escolha não existir nesta controladora). */
+export function inputLimit(processor: DbDevice | null, key?: string): InputLimit {
+  const all = inputChoices(processor);
+  return all.find((l) => l.id === (key || 'auto')) ?? all[0];
+}
+
+/** Uma controladora principal de uma parede: a zona da parede que alimenta e o sinal de entrada de que precisa. */
+export interface UnitInfo {
+  /** 0 = controladora #1. */
+  index: number;
+  /** Índices das cadeias (portas) desta unidade. */
+  chains: number[];
+  tiles: number;
+  pixels: number;
+  /** Zona da parede (colunas e linhas de tiles, 0 = esquerda / baixo, fim exclusivo). */
+  col0: number; col1: number; row0: number; row1: number;
+  /** Posição e tamanho da zona na imagem da parede (px, origem em cima à esquerda): é o recorte a enviar a esta controladora. */
+  x: number; y: number; w: number; h: number;
+}
+
 export interface WiringResult {
   id: string;
   name: string;
@@ -31,8 +75,10 @@ export interface WiringResult {
   power: ChainInfo[];
   /** Capacidade de cada circuito em W. */
   circuitW: number;
-  /** Controladoras necessárias para as portas e píxeis usados (só as principais). */
+  /** Controladoras principais: as necessárias para as portas e para o sinal de entrada, ou as pedidas se forem mais. */
   processorsNeeded: number;
+  /** O que cada controladora principal leva: portas, tiles e a parte da imagem que tem de receber na entrada. */
+  units: UnitInfo[];
   /**
    * Backup: porta (índice global, 0 = porta 1 da unidade 1) que liga ao último painel de cada cadeia, e controladoras
    * de backup a acrescentar (modo espelho). Sem backup: ports vazio.
@@ -176,9 +222,38 @@ export function analyzeWiring(item: LedWallItem, cat: Catalog, settings: Setting
   const pxPerPort = portCapacity(processor, wiring);
   const circuitW = settings.mainsVoltage * wiring.circuitA * CIRCUIT_LOAD;
 
-  const dataChains = wiring.dataMode === 'manual'
-    ? sanitize(wiring.data, count)
-    : autoChains(cols, rows, wiring.dataStart, wiring.dataDir, pxPerPort / tilePixels);
+  // Sinal automático com várias controladoras: a parede divide-se em fatias de colunas seguidas, uma por controladora.
+  // Cada fatia encaminha-se sozinha e as suas cadeias ocupam as portas dessa unidade (as que sobram ficam vazias),
+  // para que a cadeia i continue a ser a porta i do sistema. O número de fatias é o menor que cabe na entrada
+  // (píxeis e largura máximos) e nas portas de cada unidade, ou o pedido em `controllers` se for maior.
+  // Acima de 60 Hz a mesma ligação leva menos píxeis, na mesma proporção das portas de saída.
+  const link = inputLimit(processor, wiring.input), hz = Math.min(1, 60 / Math.max(1, wiring.fps));
+  // Entrada de cada controladora: o menor entre o que ela aceita e o que a ligação escolhida transporta.
+  const capL = processor?.led ? { ...processor.led, maxPixels: Math.floor(Math.min(processor.led.maxPixels, link.px) * hz), maxWidth: Math.min(processor.led.maxWidth || Infinity, link.w), maxHeight: Math.min(processor.led.maxHeight || Infinity, link.h) } : undefined;
+  const wanted = Math.max(1, Math.round(wiring.controllers ?? 0) || 1);
+  const sliced = (n: number): number[][] | null => {
+    if (!capL) return null;
+    const out: number[][] = [];
+    for (let k = 0; k < n; k++) {
+      const c0 = Math.round((k * cols) / n), c1 = Math.round(((k + 1) * cols) / n), w = c1 - c0;
+      if (w < 1) return null;
+      const px = w * rows * tilePixels;
+      if (n < cols && (px > capL.maxPixels || w * panel.res[0] > capL.maxWidth)) return null;
+      const local = autoChains(w, rows, wiring.dataStart, wiring.dataDir, pxPerPort / tilePixels);
+      if (local.length > capL.ethPorts && n < cols) return null;
+      for (let j = 0; j < Math.max(capL.ethPorts, local.length); j++)
+        if (j < local.length || k < n - 1) out.push((local[j] ?? []).map((t) => Math.floor(t / w) * cols + c0 + (t % w)));
+    }
+    return out;
+  };
+  let autoData = autoChains(cols, rows, wiring.dataStart, wiring.dataDir, pxPerPort / tilePixels);
+  let slices = 1;
+  if (wiring.dataMode !== 'manual' && capL && (wiring.backup ?? 'none') !== 'ports') {
+    const fitsOne = autoData.length <= capL.ethPorts && count * tilePixels <= capL.maxPixels && cols * panel.res[0] <= capL.maxWidth;
+    if (wanted > 1 || !fitsOne)
+      for (let n = Math.max(wanted, fitsOne ? 1 : 2); n <= cols; n++) { const s = sliced(n); if (s) { autoData = s; slices = n; break; } }
+  }
+  const dataChains = wiring.dataMode === 'manual' ? sanitize(wiring.data, count) : autoData;
   const powerChains = wiring.powerMode === 'manual'
     ? sanitize(wiring.power, count)
     : autoChains(cols, rows, wiring.powerStart, wiring.powerDir, circuitW / tileWatts);
@@ -202,6 +277,7 @@ export function analyzeWiring(item: LedWallItem, cat: Catalog, settings: Setting
 
   const warnings: string[] = [];
   let processorsNeeded = 0;
+  let units: UnitInfo[] = [];
   // Controladora de backup: pode ser de outro modelo; leva uma porta por cadeia, pela mesma ordem.
   const bproc = backupMode === 'processor' ? cat.device(wiring.backupProcessor || '') ?? processor : null;
   let backupProcessors = 0;
@@ -218,18 +294,25 @@ export function analyzeWiring(item: LedWallItem, cat: Catalog, settings: Setting
   const spareProc = (wiring.spares ?? 0) > 0 ? cat.device(wiring.spareProcessor || '') ?? processor : null;
   const fiber = fiberPlan(wiring, cat, processor, processorsNeeded, data, warnings);
   if (!processor) warnings.push('Sem controladora escolhida: a capacidade por porta usa o valor típico de 650 000 px.');
-  else if (processor.led) {
-    const cap = processor.led;
+  else if (processor.led && capL) {
+    const cap = capL, lim = link.id === 'auto' ? `da ${processor.model}` : 'do sinal de entrada escolhido';
     const byPorts = Math.ceil(lastPort / cap.ethPorts);
-    processorsNeeded = Math.max(1, byPorts, Math.ceil(totalPixels / cap.maxPixels));
-    if (byPorts > 1)
+    processorsNeeded = Math.max(1, byPorts, Math.ceil(totalPixels / cap.maxPixels), Math.min(wanted, Math.max(1, cols)));
+    if (byPorts > 1 && slices === 1)
       warnings.push(usedPorts === lastPort
         ? `${backupMode === 'ports' ? usedPorts * 2 : usedPorts} portas usadas${backupMode === 'ports' ? ' (com backup)' : ''} e a ${processor.model} tem ${cap.ethPorts}: são precisas ${byPorts} unidades.`
         : `A cablagem usa até à porta ${lastPort} e a ${processor.model} tem ${cap.ethPorts}: são precisas ${byPorts} unidades.`);
-    if (totalPixels > cap.maxPixels)
-      warnings.push(`${(totalPixels / 1e6).toFixed(2)} MP excede os ${(cap.maxPixels / 1e6).toFixed(2)} MP de uma ${processor.model}.`);
-    if (cap.maxWidth && resX > cap.maxWidth) warnings.push(`Largura de ${resX} px excede o máximo de ${cap.maxWidth} px da ${processor.model}.`);
-    if (cap.maxHeight && resY > cap.maxHeight) warnings.push(`Altura de ${resY} px excede o máximo de ${cap.maxHeight} px da ${processor.model}.`);
+    // Sinal de entrada: cada controladora recebe só a sua zona da parede, e é essa que tem de caber na entrada.
+    units = unitsOf(data, cap.ethPorts, processorsNeeded, cols, rows, panel.res[0], panel.res[1], tilePixels);
+    const one = units.length === 1;
+    for (const u of units) {
+      const who = one ? `uma ${processor.model}` : `a ${processor.model} #${u.index + 1}`;
+      if (u.pixels > cap.maxPixels)
+        warnings.push(`${one ? '' : `Controladora #${u.index + 1}: `}${(u.pixels / 1e6).toFixed(2)} MP excede os ${(cap.maxPixels / 1e6).toFixed(2)} MP de ${one ? who : 'entrada'}.`);
+      if (u.w > cap.maxWidth) warnings.push(`${one ? '' : `Controladora #${u.index + 1}: `}Largura de ${u.w} px excede o máximo de ${cap.maxWidth} px ${lim}.`.replace(': L', ': l'));
+      if (u.h > cap.maxHeight) warnings.push(`${one ? '' : `Controladora #${u.index + 1}: `}Altura de ${u.h} px excede o máximo de ${cap.maxHeight} px ${lim}.`.replace(': A', ': a'));
+    }
+    if (!one) warnings.push(`Sinal dividido por ${units.length} controladoras: a fonte de vídeo tem de enviar a cada uma o seu recorte (${units.map((u) => `#${u.index + 1} ${u.w} × ${u.h} px`).join(', ')}).`);
   }
   data.forEach((c, i) => {
     if (c.usage > 1.0001) warnings.push(`Porta ${i + 1}: ${c.load.toLocaleString('pt-PT')} px excede a capacidade de ${pxPerPort.toLocaleString('pt-PT')} px.`);
@@ -246,11 +329,31 @@ export function analyzeWiring(item: LedWallItem, cat: Catalog, settings: Setting
 
   return {
     id: item.id, name: item.name, cols, rows, wiring, processor, pxPerPort, tilePixels, tileWatts, totalPixels, resX, resY,
-    data, power, circuitW, processorsNeeded, unassignedData, unassignedPower, warnings,
+    data, power, circuitW, processorsNeeded, units, unassignedData, unassignedPower, warnings,
     backup: { mode: backupMode, ports: backupPorts, processors: backupProcessors, processor: backupMode === 'processor' ? bproc : null },
     spares: { count: Math.max(0, Math.round(wiring.spares ?? 0)), processor: spareProc },
     fiber,
   };
+}
+
+/** Zona da parede e sinal de entrada de cada controladora principal, pelas cadeias (portas) que lhe pertencem. */
+function unitsOf(data: ChainInfo[], ethPorts: number, n: number, cols: number, rows: number, tileW: number, tileH: number, tilePixels: number): UnitInfo[] {
+  const out: UnitInfo[] = [];
+  for (let u = 0; u < Math.max(1, n); u++) {
+    const chains = data.map((_, i) => i).filter((i) => Math.floor(i / ethPorts) === u && data[i].tiles.length);
+    const tiles = chains.flatMap((i) => data[i].tiles);
+    if (!tiles.length) { out.push({ index: u, chains, tiles: 0, pixels: 0, col0: 0, col1: 0, row0: 0, row1: 0, x: 0, y: 0, w: 0, h: 0 }); continue; }
+    const cs = tiles.map((t) => t % cols), rs = tiles.map((t) => Math.floor(t / cols));
+    const col0 = Math.min(...cs), col1 = Math.max(...cs) + 1, row0 = Math.min(...rs), row1 = Math.max(...rs) + 1;
+    out.push({ index: u, chains, tiles: tiles.length, pixels: tiles.length * tilePixels, col0, col1, row0, row1,
+      x: col0 * tileW, y: (rows - row1) * tileH, w: (col1 - col0) * tileW, h: (row1 - row0) * tileH });
+  }
+  return out;
+}
+
+/** Texto do sinal de entrada de uma controladora: recorte da imagem e megapíxeis. */
+export function unitText(u: UnitInfo): string {
+  return u.tiles ? `${u.w} × ${u.h} px (${(u.pixels / 1e6).toFixed(2)} MP) · colunas ${u.col0 + 1}–${u.col1}` : 'sem tiles';
 }
 
 /** Resumo das controladoras de uma parede: principais, backup e reservas. */

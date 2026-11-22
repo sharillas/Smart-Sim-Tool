@@ -105,6 +105,34 @@
         "pxPerPort10": 320000,
         "maxWidth": 7680,
         "maxHeight": 7680,
+        "inputs": [
+          {
+            "id": "dp",
+            "label": "DP 1.2",
+            "w": 4096,
+            "h": 2160,
+            "maxPixels": 8800000,
+            "maxWidth": 7680,
+            "maxHeight": 7680
+          },
+          {
+            "id": "hdmi",
+            "label": "HDMI 2.0",
+            "w": 4096,
+            "h": 2160,
+            "maxPixels": 8800000,
+            "maxWidth": 7680,
+            "maxHeight": 7680
+          },
+          {
+            "id": "dvi",
+            "label": "DVI dual-link (cada)",
+            "w": 3840,
+            "h": 1080,
+            "maxWidth": 3840,
+            "maxHeight": 3840
+          }
+        ],
         "fiber": {
           "perOpt": 8,
           "main": 2,
@@ -270,6 +298,32 @@
         "pxPerPort10": 325000,
         "maxWidth": 10240,
         "maxHeight": 10240,
+        "inputs": [
+          {
+            "id": "hdmi",
+            "label": "HDMI 2.0",
+            "w": 4096,
+            "h": 2160,
+            "maxPixels": 8800000,
+            "maxWidth": 8192,
+            "maxHeight": 8192
+          },
+          {
+            "id": "dp",
+            "label": "DP 1.2",
+            "w": 4096,
+            "h": 2160,
+            "maxPixels": 8800000,
+            "maxWidth": 8192,
+            "maxHeight": 8192
+          },
+          {
+            "id": "sdi",
+            "label": "12G-SDI",
+            "w": 4096,
+            "h": 2160
+          }
+        ],
         "fiber": {
           "perOpt": 10,
           "main": 2,

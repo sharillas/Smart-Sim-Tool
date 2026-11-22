@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Catalog, EquipmentDb } from '../src/core/db';
 import { LedWallItem, defaultWiring, demoProject, parseProject } from '../src/core/model';
-import { analyzeWiring, autoChains, portCapacity } from '../src/core/wiring';
+import { inputChoices, analyzeWiring, autoChains, portCapacity } from '../src/core/wiring';
 import { connect, generateDiagram, nodeRows, pruneDiagram } from '../src/core/diagram';
 import { analyzeProject } from '../src/core/report';
 
@@ -55,11 +55,16 @@ test('sinal: portas respeitam os 650 000 px e contam-se as controladoras', () =>
 });
 
 test('sinal: parede grande pede mais do que uma MCTRL R5', () => {
-  const r = analyzeWiring(wall({ cols: 24, rows: 6 }), cat, settings)!; // 12 portas, 5,3 MP
-  assert.equal(r.data.length, 12);
+  // 12 portas, 5,3 MP: não cabe na entrada de uma R5 (4,14 MP, 3840 px), por isso o sinal divide-se por duas.
+  const r = analyzeWiring(wall({ cols: 24, rows: 6 }), cat, settings)!;
+  assert.equal(r.data.filter((c) => c.tiles.length).length, 12);
   assert.equal(r.processorsNeeded, 2);
-  assert.ok(r.warnings.some((w) => w.includes('são precisas 2 unidades')));
-  assert.ok(r.warnings.some((w) => w.includes('excede os 4.14 MP')));
+  assert.ok(r.warnings.some((w) => w.includes('Sinal dividido por 2 controladoras')));
+  assert.ok(!r.warnings.some((w) => w.includes('excede')));
+  assert.deepEqual(r.units.map((u) => [u.col0, u.col1, u.w, u.h]), [[0, 12, 2304, 1152], [12, 24, 2304, 1152]]);
+  // A cadeia i é a porta i: a segunda unidade começa na porta 9 (a R5 tem 8).
+  assert.deepEqual(r.units[1].chains.slice(0, 2), [8, 9]);
+  assert.ok(r.data[8].tiles.every((t) => t % 24 >= 12));
   const mx = analyzeWiring(wall({ cols: 24, rows: 6, wiring: { ...defaultWiring(), processor: 'novastar-mx40-pro' } }), cat, settings)!;
   assert.equal(mx.processorsNeeded, 1);
   assert.equal(mx.warnings.length, 0);
@@ -123,4 +128,37 @@ test('diagrama: regras de ligação e limpeza', () => {
   wallItem.cols = 4;
   pruneDiagram(p, cat);
   assert.equal(d.links.filter((l) => l.to.port === 'in-led').length, 2);
+});
+
+test('sinal: várias controladoras a pedido e limite do sinal de entrada', () => {
+  // 16 m de UpAD a 2,6 mm: 32 × 6 tiles = 6144 × 1152 px (7,08 MP). Cabe numa MCTRL4K com resolução personalizada.
+  const big = (w: Partial<ReturnType<typeof defaultWiring>>) =>
+    analyzeWiring(wall({ cols: 32, rows: 6, wiring: { ...defaultWiring(), processor: 'novastar-mctrl4k', ...w } }), cat, settings)!;
+  const one = big({});
+  assert.equal(one.processorsNeeded, 1);
+  assert.equal(one.units[0].w, 6144);
+  // Pedidas 2: metade das colunas para cada uma, e cada uma recebe o seu recorte.
+  const two = big({ controllers: 2 });
+  assert.equal(two.processorsNeeded, 2);
+  assert.deepEqual(two.units.map((u) => [u.x, u.w, u.h]), [[0, 3072, 1152], [3072, 3072, 1152]]);
+  assert.ok(two.warnings.some((w) => w.includes('Sinal dividido por 2 controladoras')));
+  assert.equal(two.unassignedData.length, 0);
+  // Fonte que só dá 4K standard por saída: 6144 px não cabem em 4096, divide-se sozinho.
+  const std = big({ input: 'std4k' });
+  assert.equal(std.processorsNeeded, 2);
+  assert.ok(std.units.every((u) => u.w <= 4096 && u.h <= 2160));
+  // DVI da MCTRL4K: 3840 px de lado e 3840 × 1080 por conector.
+  const dvi = big({ input: 'dvi' });
+  assert.ok(dvi.processorsNeeded >= 2);
+  assert.ok(dvi.units.every((u) => u.pixels <= 3840 * 1080));
+  // A 120 Hz a mesma entrada leva metade dos píxeis.
+  assert.ok(big({ fps: 120 }).processorsNeeded >= 2);
+  // Escolhas de entrada vêm da ficha da controladora.
+  const ids = inputChoices(cat.device('novastar-mctrl4k')!).map((l) => l.id);
+  assert.deepEqual(ids, ['auto', 'dp', 'hdmi', 'dvi', 'std4k', 'stdhd']);
+});
+
+test('sinal: em manual ou com backup nas portas livres não há divisão automática, só o aviso', () => {
+  const r = analyzeWiring(wall({ cols: 32, rows: 6, wiring: { ...defaultWiring(), processor: 'novastar-mctrl4k', input: 'std4k', backup: 'ports' } }), cat, settings)!;
+  assert.ok(r.warnings.some((w) => w.includes('excede')));
 });

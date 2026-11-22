@@ -2,6 +2,7 @@
 // Uso: node scripts/import-mapsim-db.mjs [caminho/para/db.json do MapSim]
 // Sem caminho, usa o data/equipment.json atual como base de projetores e lentes (para juntar só o que mudou
 // em data/projectors-extra.json, data/led.json e data/av.json).
+// Escreve também data/equipment-stock.json: o mesmo catálogo só com os projetores e lentes de data/stock.json.
 // A db.json está em https://github.com/NunesDanielPT/MAPSIM-releases (data/db.json).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -53,4 +54,16 @@ const out = {
 };
 
 writeFileSync(join(root, 'data', 'equipment.json'), JSON.stringify(out, null, 1) + '\n');
+
+// Base de dados da aplicação: só os projetores e as lentes em stock (data/stock.json), com a quantidade de cada um.
+// O catálogo completo fica em data/equipment.json (é o que os testes usam); painéis LED e dispositivos AV não mudam.
+const stock = JSON.parse(readFileSync(join(root, 'data', 'stock.json'), 'utf8'));
+const pick = (list, qty, extraIds = []) => {
+  const missing = Object.keys(qty).filter((id) => !list.some((x) => x.id === id));
+  if (missing.length) throw new Error(`stock.json: ids que não existem no catálogo: ${missing.join(', ')}`);
+  return list.filter((x) => x.id in qty || extraIds.includes(x.id)).map((x) => (x.id in qty ? { ...x, stock: qty[x.id] } : x));
+};
+const stockDb = { ...out, origin: { ...out.origin, stock: 'Só equipamento em stock — data/stock.json' }, projectors: pick(out.projectors, stock.projectors), lenses: pick(out.lenses, stock.lenses, stock.builtin) };
+writeFileSync(join(root, 'data', 'equipment-stock.json'), JSON.stringify(stockDb, null, 1) + '\n');
+console.log(`equipment-stock.json: ${stockDb.projectors.length} projetores, ${stockDb.lenses.length} lentes`);
 console.log(`equipment.json: ${out.projectors.length} projetores, ${out.lenses.length} lentes, ${out.led.length} painéis LED, ${out.devices.length} dispositivos AV`);

@@ -1,7 +1,7 @@
 // Aba "Cablagem LED": cadeias de sinal por porta e circuitos de corrente, tile a tile.
 // As ligações desenham-se como no NovaStar SmartLCT: escolhe-se a porta e arrasta-se o rato pelos tiles.
 import { Corner, LedWallItem, LedWiring, wiringOf } from '../core/model';
-import { CHAIN_COLORS, ChainInfo, WiringResult, backupLabel, ctrlText, fiberFeedLabel, fiberText, removeTile, strokeStart, strokeTo, trimChains } from '../core/wiring';
+import { inputChoices, unitText, CHAIN_COLORS, ChainInfo, WiringResult, backupLabel, ctrlText, fiberFeedLabel, fiberText, removeTile, strokeStart, strokeTo, trimChains } from '../core/wiring';
 import { CSV_FLAVOURS, CsvFlavour, controllerCsv, flavourOf } from '../core/ledexport';
 import { BOARD_TYPES, OUTLETS, OutletKind, PHASE_COLORS, PowerBoard, PowerCfg, newBoard, powerOf, slotsOf } from '../core/power';
 
@@ -83,6 +83,12 @@ export function createWiringTab(host: HTMLElement, ctx: AppCtx): Tab {
       h('div', { class: 'pad' },
         labelled('Parede LED', pick(walls().map((x): [string, string] => [x.id, x.name]), wall.id, (v) => { wallId = v; active = 0; render(); })),
         labelled('Controladora', pick(procs, w.processor, (v) => edit(wall, (x) => { x.processor = v; })), res.processor?.note),
+        labelled('N.º de controladoras', pick([['0', `Automático (${res.processorsNeeded || 1})`], ...[2, 3, 4, 5, 6, 8].map((q): [string, string] => [String(q), `${q} — dividir o sinal`])], String(w.controllers ?? 0),
+            (v) => edit(wall, (x) => { x.controllers = +v || undefined; })),
+            'Divide a parede em fatias de colunas, uma por controladora; cada uma recebe só o seu recorte da imagem. Só no encaminhamento automático e sem backup nas portas livres.'),
+        labelled('Sinal de entrada (por controladora)', pick(inputChoices(res.processor).map((l): [string, string] => [l.id, l.label]), w.input ?? 'auto',
+            (v) => edit(wall, (x) => { x.input = v === 'auto' ? undefined : v; })),
+            'O conector por onde o sinal entra (ficha da controladora) ou o que a fonte — Barco E2/E3/S3, media server — consegue dar por saída. Se a parede não couber, o sinal divide-se por mais controladoras.'),
         h('div', { class: 'inline' },
           labelled('Frame rate', pick([24, 25, 30, 50, 60, 100, 120].map((f): [string, string] => [String(f), `${f} Hz`]), String(w.fps), (v) => edit(wall, (x) => { x.fps = +v; }))),
           labelled('Cor', pick([['8', '8 bit'], ['10', '10 bit']], String(w.bitDepth), (v) => edit(wall, (x) => { x.bitDepth = v === '10' ? 10 : 8; })))),
@@ -242,6 +248,7 @@ export function createWiringTab(host: HTMLElement, ctx: AppCtx): Tab {
     const cx = (t: number) => M + (mirror ? cols - 1 - (t % cols) : t % cols) * T + T / 2;
     const cy = (t: number) => M + (rows - 1 - Math.floor(t / cols)) * TH + TH / 2;
     const prefix = layer === 'data' ? 'P' : 'C';
+    const unitPorts = res.processor?.led?.ethPorts ?? 0;
     const k = keys(layer), cap = capTiles(res);
     const unit = layer === 'data' ? res.tilePixels : res.tileWatts;
 
@@ -281,8 +288,19 @@ export function createWiringTab(host: HTMLElement, ctx: AppCtx): Tab {
         const ph = layer === 'power' ? ctx.analysis().power.circuits.find((c) => c.key === `${res.id}:${i}`)?.slot?.phase : undefined;
         if (ph) kids.push(s('circle', { cx: cx(first), cy: cy(first), r: 14.5, fill: 'none', stroke: PHASE_COLORS[ph - 1], 'stroke-width': 3, 'pointer-events': 'none' }));
         kids.push(s('circle', { cx: cx(first), cy: cy(first), r: 11, fill: color, stroke: '#14171c', 'stroke-width': 1.5, 'pointer-events': 'none' }),
-          s('text', { x: cx(first), y: cy(first) + 3.5, class: 'badge' }, `${prefix}${i + 1}`));
+          s('text', { x: cx(first), y: cy(first) + 3.5, class: 'badge' }, `${prefix}${layer === 'data' && res.units.length > 1 && unitPorts ? (i % unitPorts) + 1 : i + 1}`));
       });
+      // Zona de cada controladora, com o recorte de imagem que ela tem de receber.
+      if (layer === 'data' && res.units.length > 1 && !drawing && cols > 1) {
+        const tw = Math.abs(cx(1) - cx(0)), th = rows > 1 ? Math.abs(cy(cols) - cy(0)) : tw;
+        for (const u of res.units) {
+          if (!u.tiles) continue;
+          const a = u.row0 * cols + u.col0, b = (u.row1 - 1) * cols + u.col1 - 1;
+          const x = Math.min(cx(a), cx(b)) - tw / 2, y = Math.min(cy(a), cy(b)) - th / 2, w = Math.abs(cx(b) - cx(a)) + tw, hh = Math.abs(cy(b) - cy(a)) + th;
+          kids.push(s('rect', { x, y, width: w, height: hh, fill: 'none', stroke: '#e5e7eb', 'stroke-width': 2, 'stroke-dasharray': '8 5', 'pointer-events': 'none' }),
+            s('text', { x: x + w - 4, y: y - 9, class: 'cap', 'text-anchor': 'end' }, `Controladora #${u.index + 1} · ${u.w} × ${u.h} px`));
+        }
+      }
       const mine = lists[active]?.length ?? 0;
       const load = layer === 'data' ? `${big(mine * unit)} px` : `${big(mine * unit)} W`;
       kids.push(s('text', { x: M, y: M - 9, class: `cap${mine > cap ? ' bad' : ''}` },
@@ -406,6 +424,7 @@ export function createWiringTab(host: HTMLElement, ctx: AppCtx): Tab {
         ['Capacidade por porta', `${big(res.pxPerPort)} px · ${cap} tiles`],
         ['Portas usadas', ports ? `${usedPorts} de ${ports * Math.max(1, res.processorsNeeded)}` : String(usedPorts)],
         ['Controladoras', res.processor ? ctrlText(res) : '—'],
+        ...(res.units.length > 1 ? res.units.map((u): [string, string] => [`Entrada #${u.index + 1}`, `${unitText(u)} · ${u.chains.length} portas`]) : res.units.length ? [['Sinal de entrada', unitText(res.units[0])] as [string, string]] : []),
         ...(res.fiber ? [['Fibra', fiberText(res) ?? '']] as [string, string][] : []),
       ] : [
         ['Potência máxima', `${big(totalW)} W`],
