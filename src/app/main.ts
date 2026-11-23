@@ -1,6 +1,7 @@
 // Smart Sim Tool — aplicação: estado do projeto, painéis e ligação à vista 3D.
 // Base de dados da aplicação: só o equipamento em stock (o catálogo completo está em data/equipment.json).
 import equipment from '../../data/equipment-stock.json';
+import { moveTogether, nextGroupName, selectionIds } from '../core/groups';
 import { Catalog, EquipmentDb, frameOf } from '../core/db';
 import { add } from '../core/math';
 import type { Vec3 } from '../core/math';
@@ -8,12 +9,12 @@ import {
   Item, LedWallItem, Project, ProjectorItem, SurfaceItem, StageItem, StructureItem, SurfaceShape, TrussItem, TrussPartItem,
   PROJECTOR_COLORS, defaultVenue, demoProject, emptyProject, newId, newLedWall, newProjector, newSurface, newStage, newStructure, newTruss, newTrussPart, parseProject,
 } from '../core/model';
-import { TRUSS_NOTE, TRUSS_TYPES, trussArcDeg, trussType } from '../core/truss';
+import { TRUSS_NOTE, TRUSS_TYPES, partColor, segmentColor, trussArcDeg, trussRuns, trussType } from '../core/truss';
 import { SERIES, TRUSS_PARTS, WorldPort, attachAt, freePorts, partsOfSeries, piecePorts, portSnap, seriesOf, trussPart } from '../core/trussparts';
 import { allPieces, allTrusses, explodeStructure, structureDims, structurePieces } from '../core/structure';
 import { DISC, LedRig, RIG_NOTE, VERDICT_LABEL, defaultRig, discRule, rigOf, usesDiscs, usesOx, usesSpider, usesSpiderFly } from '../core/rigging';
 import { OX_BASE_H, isOx } from '../core/prolightsox';
-import { stairLayout, DECKS, STAGE_NOTE, stageSize } from '../core/stagedex';
+import { CARPETS, stairLayout, DECKS, STAGE_NOTE, stageSize } from '../core/stagedex';
 import { SPIDER, isSpider } from '../core/traulux';
 import { ArrayOpts, applyFit, fitTruss, planArray } from '../core/arrays';
 import { mpcdiFile } from '../core/mpcdi';
@@ -72,6 +73,10 @@ function demo(): Project {
 
 let project: Project = demo();
 let selected: string | null = null;
+/** Selecionados além do principal (Ctrl ou Shift + clique). */
+const extra = new Set<string>();
+/** Principal visto na última atualização: se mudar fora de `select`, a seleção extra deixa de valer. */
+let selTrack: string | null = null;
 let analysis: Analysis = analyzeProject(project, cat);
 let mapMode: MapMode = 'cor';
 let refreshers: (() => void)[] = [];
@@ -86,7 +91,7 @@ function toast(msg: string, bad = false): void {
 }
 
 const view = new Viewport($('viewport'), cat, {
-  onSelect: (id) => select(id),
+  onSelect: (id, additive) => select(id, additive),
   onMeasure: (a, b) => {
     commit();
     (project.measures ??= []).push({ id: newId('m'), a: a.map((v) => Math.round(v * 1000) / 1000) as Vec3, b: b.map((v) => Math.round(v * 1000) / 1000) as Vec3 });
@@ -103,6 +108,9 @@ const view = new Viewport($('viewport'), cat, {
     const item = project.items.find((i) => i.id === id);
     if (!item || (done && !dragging)) return;
     if (!dragging) { commit(); dragging = true; }
+    // Vários objetos selecionados (ou um grupo): os outros vão atrás do que tem o gizmo.
+    const ids = selIds();
+    if (ids.length > 1 && ids.includes(id)) moveTogether(project.items, ids, id, pos, rot);
     item.pos = pos.map((v) => Math.round(v * 1000) / 1000) as Vec3;
     item.rot = rot.map((v) => Math.round(v * 100) / 100) as Vec3;
     // Peças de truss: ao largar, encaixa na ponta livre mais próxima (Alt = livre).
@@ -225,6 +233,9 @@ function update(rebuildForm: boolean): void {
   pruneDiagram(project, cat);
   analysis = analyzeProject(project, cat);
   view.setAmbient(ambientLux(showOf(project.show), project.settings.ambientLux));
+  if (selected !== selTrack) { extra.clear(); selTrack = selected; }
+  for (const id of [...extra]) if (!project.items.some((i) => i.id === id)) extra.delete(id);
+  view.setExtraSelection(selIds().filter((id) => id !== selected));
   view.sync(project, analysis, selected, mapMode);
   refreshMeasures();
   renderTree();
@@ -272,11 +283,25 @@ async function restoreAutosave(): Promise<void> {
 }
 window.addEventListener('beforeunload', flushAutosave);
 
-function select(id: string | null): void {
-  if (id === selected) return;
+function select(id: string | null, additive = false): void {
+  if (additive && id) {
+    // Ctrl/Shift + clique: junta ou tira da seleção; o primeiro escolhido fica com o gizmo.
+    if (!selected) selected = id;
+    else if (id === selected) { const next = [...extra][0] ?? null; if (next) extra.delete(next); selected = next; }
+    else if (extra.has(id)) extra.delete(id);
+    else extra.add(id);
+    selTrack = selected;
+    return update(true);
+  }
+  if (id === selected && !extra.size) return;
+  extra.clear();
   selected = id;
+  selTrack = id;
   update(true);
 }
+
+/** Tudo o que está selecionado: o principal, os juntos com Ctrl/Shift e os grupos de qualquer deles. */
+const selIds = (): string[] => selectionIds(project.items, selected, extra);
 
 /** Etiqueta curta ao passar o rato por um objeto na vista 3D. */
 function hoverInfo(id: string): string | null {
@@ -332,10 +357,12 @@ function renderTree(): void {
     const items = project.items.filter((i) => i.type === type);
     if (!items.length) continue;
     list.append(h('div', { class: 'group' }, title));
+    const sel = selIds();
     for (const item of items) {
       const warn = analysis.warnings.some((w) => w.item === item.name);
       list.append(h('div', {
-        class: `row${item.id === selected ? ' sel' : ''}${item.hidden ? ' hid' : ''}`, onclick: () => select(item.id),
+        class: `row${item.id === selected ? ' sel' : sel.includes(item.id) ? ' sel2' : ''}${item.hidden ? ' hid' : ''}`, onclick: (e: MouseEvent) => select(item.id, e.ctrlKey || e.shiftKey || e.metaKey),
+        title: item.group ? `${item.group} — move-se em conjunto` : '',
         oncontextmenu: (e: MouseEvent) => { e.preventDefault(); itemMenu(item, e.clientX, e.clientY); },
         // Arrastar para reordenar dentro do grupo (a ordem conta: nomes, PDF, camadas).
         draggable: 'true',
@@ -465,6 +492,15 @@ function openInfo(item: Item): void {
   document.body.append(back);
 }
 
+/** Apaga vários objetos de uma vez (um só passo de anular). */
+function removeItems(ids: string[]): void {
+  commit();
+  project.items = project.items.filter((i) => !ids.includes(i.id));
+  selected = null;
+  extra.clear();
+  update(true);
+}
+
 function removeItem(id: string): void {
   commit();
   project.items = project.items.filter((i) => i.id !== id);
@@ -566,6 +602,18 @@ function renderForm(): void {
   if (!item) return renderProjectForm(box);
 
   $('formTitle').textContent = TYPE_NAME[item.type];
+  // Vários selecionados ou um grupo: agrupar e desagrupar. O formulário por baixo é o do objeto principal.
+  const ids = selIds(), members = project.items.filter((i) => ids.includes(i.id));
+  if (ids.length > 1 || item.group) {
+    const groups = [...new Set(members.map((i) => i.group).filter((g): g is string => !!g))];
+    const same = groups.length === 1 && members.every((i) => i.group === groups[0]);
+    box.append(h('div', { class: 'selbox' },
+      h('p', { class: 'note' }, `${ids.length} objetos selecionados${same ? ` — ${groups[0]}` : ''}. Movem-se juntos com o gizmo e com as setas. Ctrl ou Shift + clique junta ou tira objetos.`),
+      h('div', { class: 'actions wrap' },
+        ...(ids.length > 1 && !same ? [h('button', { onclick: () => { commit(); const g = nextGroupName(project.items); for (const i of members) i.group = g; update(true); toast(`${g} criado com ${members.length} objetos.`); } }, `Agrupar ${ids.length} objetos`)] : []),
+        ...(groups.length ? [h('button', { onclick: () => { commit(); for (const i of project.items) if (i.group && groups.includes(i.group)) delete i.group; extra.clear(); update(true); } }, 'Desagrupar')] : []),
+        ...(same && ids.length > 1 ? [h('button', { onclick: () => { commit(); delete item.group; update(true); } }, 'Tirar este do grupo')] : []))));
+  }
   box.append(field('Nome', textInput(() => item.name, (v) => { item.name = v; })));
 
   if (item.type === 'projector') projectorForm(box, item);
@@ -983,11 +1031,22 @@ function renderProjectForm(box: HTMLElement): void {
 // ── Truss, arrays e ajuste automático ─────────────────────────────────────
 function stageForm(box: HTMLElement, st: StageItem): void {
   box.append(field('Deck', selectInput(DECKS.map((x) => ({ value: x.id, label: `${x.line} ${x.w}×${x.d} m — ${x.load} kg/m²${x.official ? '' : ' (estimado)'}`, group: 'Prolyte StageDex' })),
-    () => st.deck, (v) => { st.deck = v; })));
+    () => st.deck, (v) => { st.deck = v; if (st.noLegs) st.pos[1] = stageSize(st).deck.t; })));
   box.append(h('div', { class: 'inline' },
     field('Decks em largura', numInput(() => st.cols, (v) => { st.cols = Math.max(1, Math.round(v)); }, 1)),
     field('Decks em fundo', numInput(() => st.rows, (v) => { st.rows = Math.max(1, Math.round(v)); }, 1))));
-  box.append(field('Altura do palco (m)', numInput(() => st.pos[1], (v) => { st.pos[1] = Math.max(0, v); }, 0.1), 'Tampo do deck acima do chão; pernas de 20 a 100 cm'));
+  box.append(checkbox('Sem pés (decks assentes no chão)', () => !!st.noLegs, (v) => { st.noLegs = v || undefined; st.pos[1] = v ? stageSize(st).deck.t : 0.6; }));
+  if (!st.noLegs) box.append(field('Altura do palco (m)', numInput(() => st.pos[1], (v) => { st.pos[1] = Math.max(0, v); }, 0.1), 'Tampo do deck acima do chão; pernas de 20 a 100 cm'));
+  else box.append(h('small', { class: 'note' }, `Tampo a ${Math.round(stageSize(st).deck.t * 100)} cm do chão (altura do deck), sem pernas na lista de material.`));
+  // Revestimento: madeira à vista ou alcatifa de uma cor.
+  const known = CARPETS.some((c) => c.color === st.carpet);
+  box.append(field('Tampo', selectInput([{ value: '', label: 'Madeira à vista' }, ...CARPETS.map((c) => ({ value: c.color, label: `Alcatifa ${c.name}` })), { value: 'custom', label: 'Alcatifa de outra cor…' }],
+    () => (!st.carpet ? '' : known ? st.carpet : 'custom'), (v) => { st.carpet = v === '' ? undefined : v === 'custom' ? (st.carpet && !known ? st.carpet : '#7a3b8f') : v; })));
+  if (st.carpet && !known) {
+    const col = h('input', { type: 'color', value: st.carpet }) as HTMLInputElement;
+    col.addEventListener('change', () => { commit(); st.carpet = col.value; update(true); });
+    box.append(field('Cor da alcatifa', col));
+  }
   const r = (st.rails ??= {});
   box.append(h('div', { class: 'field' }, h('label', {}, 'Guarda-corpos EasyRail'), h('div', { class: 'actions wrap' },
     ...(['front', 'back', 'left', 'right'] as const).map((k) => checkbox({ front: 'Frente', back: 'Trás', left: 'Esquerda', right: 'Direita' }[k], () => !!r[k], (v) => { r[k] = v; })))));
@@ -1007,19 +1066,48 @@ function stageForm(box: HTMLElement, st: StageItem): void {
     box.append(h('div', { class: 'inline' },
       field('Largura da escada (m)', numInput(() => lay?.width ?? unit, (v) => { cfg.width = Math.max(unit, Math.round(v / unit) * unit); }, unit, true), `Em passos de ${unit} m (${cfg.kind === 'deck' ? 'um deck' : 'um módulo'})`),
       field('Desvio no lado (m)', numInput(() => cfg.offset ?? 0, (v) => { cfg.offset = v; }, 0.5, true), '0 = ao centro; − e + deslocam')));
+    box.append(checkbox('Corrimões na escada', () => cfg.handrail !== false, (v) => { cfg.handrail = v ? undefined : false; }));
     if (lay) box.append(h('p', { class: 'note' }, `${lay.steps} degraus de ${Math.round(lay.rise * 100)} cm × ${Math.round(lay.tread * 100)} cm · ${lay.width.toFixed(2)} m de largura · sai ${lay.run.toFixed(2)} m do palco · ${lay.kind === 'module' ? `${lay.modules} módulos` : `${lay.decks} decks, ${lay.legs.reduce((t, l) => t + l.qty, 0)} pernas`}`));
   }
+}
+
+/** Lista das peças de catálogo de um truss ou de uma estrutura, com a cor de cada uma (a do 3D e do PDF). */
+function piecesBox(title: string, pieces: (TrussItem | TrussPartItem)[]): HTMLElement {
+  const rows = new Map<string, { color: string; label: string; qty: number; kg: number }>();
+  const put = (key: string, r: { color: string; label: string; kg: number }) => { const e = rows.get(key); if (e) e.qty++; else rows.set(key, { ...r, qty: 1 }); };
+  let joints = 0;
+  for (const p of pieces) {
+    if (p.type === 'truss') {
+      const T = trussType(p.model), runs = trussRuns(T, p.length);
+      joints += Math.max(0, runs.length - 1);
+      for (const r of runs) put(`${T.id}:${r.len}`, { color: segmentColor(r.len), label: `${T.model} — troço de ${n(r.len, 2)} m`, kg: r.len * T.kgPerM });
+    } else {
+      const r = analysis.trussParts.find((x) => x.id === p.id), tp = trussPart(p.part);
+      put(`${p.part}:${r?.label ?? ''}`, { color: partColor(p.part), label: r?.label ?? `${tp.code} — ${tp.name}`, kg: r?.kg ?? tp.kg });
+    }
+  }
+  const list = [...rows.values()], total = list.reduce((t, r) => t + r.kg * r.qty, 0);
+  return h('div', { class: 'pieces' }, h('h3', { class: 'sub' }, title),
+    ...list.map((r) => h('div', { class: 'piece' }, h('span', { class: 'sw', style: `background:${r.color}` }), h('span', { class: 'what' }, `${r.qty} × ${r.label}`), h('span', { class: 'kg' }, `${n(r.kg * r.qty, 1)} kg`))),
+    h('small', { class: 'note' }, `${list.reduce((t, r) => t + r.qty, 0)} peças · ${n(total, 1)} kg${joints ? ` · ${joints} ${joints === 1 ? 'ligação' : 'ligações'} entre troços` : ''}. Cónicos, cavilhas e molas vêm na lista de material.`));
 }
 
 function trussForm(box: HTMLElement, t: TrussItem): void {
   box.append(field('Modelo', selectInput(TRUSS_TYPES.map((x) => ({ value: x.id, label: `${x.model} — ${x.profile === 'square' ? 'quadrada' : 'triangular'} ${Math.round(x.size * 1000)} mm`, group: x.brand })),
     () => t.model, (v) => { t.model = v; })));
   box.append(h('div', { class: 'inline' },
-    field('Comprimento (m)', numInput(() => t.length, (v) => { t.length = Math.max(0.25, v); }, 0.5)),
+    field('Comprimento (m)', numInput(() => t.length, (v) => { t.length = Math.max(0.25, v); }, 0.5, true)),
     field('Raio (m, 0 = reta)', numInput(() => t.radius, (v) => { t.radius = Math.abs(v) < 0.5 ? 0 : v; }, 0.5))));
   if (!t.radius) box.append(checkbox('Vertical (perna)', () => Math.abs(Math.abs(t.rot[2]) - 90) < 1, (v) => { t.rot = [t.rot[0], 0, v ? 90 : 0]; }));
   portsSection(box, t);
   box.append(h('small', { class: 'note' }, 'Raio positivo: côncava para +Z (como o cilindro); negativo: para o outro lado. Projetores a menos de 0,8 m do eixo contam como pendurados.'));
+  box.append(piecesBox('Peças deste truss', [t]));
+  // Comprimento que não se faz com troços de catálogo: diz quanto dá e deixa acertar com um clique.
+  const built = Math.round(trussRuns(trussType(t.model), t.length).reduce((sum, r) => sum + r.len, 0) * 1000) / 1000;
+  if (Math.abs(built - t.length) > 0.001)
+    box.append(h('div', { class: 'selbox' },
+      h('p', { class: 'note' }, `Com troços de catálogo este truss fica com ${n(built, 2)} m, não ${n(t.length, 2)} m: a lista acima é a do que se monta.`),
+      h('div', { class: 'actions wrap' }, h('button', { onclick: () => { commit(); t.length = built; update(true); } }, `Usar ${n(built, 2)} m`))));
   fitSection(box, t);
 }
 
@@ -1105,6 +1193,7 @@ function structureForm(box: HTMLElement, s: StructureItem): void {
   const d = structureDims(s);
   box.append(h('small', { class: 'note' }, `Medidas por fora. Com comprimentos de catálogo fica ${n(d.width)} × ${s.kind === 'box4' ? `${n(d.depth)} × ` : ''}${n(d.height)} m; `
     + `altura livre por baixo das vigas ${n(d.clearHeight)} m; vão livre ${n(d.spanW)}${s.kind === 'box4' ? ` × ${n(d.spanD)}` : ''} m.`));
+  box.append(piecesBox('Peças da estrutura (calculadas pelas medidas)', allPieces(project).filter((p) => p.id.startsWith(`${s.id}:`))));
   box.append(field('Cantos', selectInput([{ value: 'fixed', label: s.kind === 'box4' ? 'Canto fixo de 3 vias (C012)' : 'Canto fixo de 2 vias (C003)' }, { value: 'box', label: 'Box corner com attachments' }],
     () => s.corner, (v) => { s.corner = v as StructureItem['corner']; })));
   box.append(checkbox('Bases de chão nas pernas', () => s.base, (v) => { s.base = v; }));
@@ -2142,7 +2231,7 @@ window.addEventListener('keydown', (e) => {
   else if ((k === 'delete' || k === 'backspace') && tab === 'diagram') diagramTab.deleteSelected?.();
   else if (tab !== 'scene') return;
   else if (k === ' ' && showPanel.isOpen) { e.preventDefault(); showPanel.toggle(); }
-  else if ((k === 'delete' || k === 'backspace') && selected) removeItem(selected);
+  else if ((k === 'delete' || k === 'backspace') && selected) removeItems(selIds());
   else if (k === 'escape') {
     if (measureMode === 'ruler' && view.cancelRuler()) return;
     if (measureMode !== 'off') return setMeasureMode(measureMode);
@@ -2171,7 +2260,10 @@ function nudge(key: string, k: number): void {
   // Um só passo de anular por sequência de teclas (até 0,8 s sem mexer).
   if (Date.now() - nudgeArmed > 800) commit();
   nudgeArmed = Date.now();
-  item.pos = item.pos.map((p, i) => Math.round((p + dir[i] * step) * 10000) / 10000) as Vec3;
+  const to = item.pos.map((p, i) => Math.round((p + dir[i] * step) * 10000) / 10000) as Vec3;
+  const ids = selIds();
+  if (ids.length > 1) moveTogether(project.items, ids, item.id, to, item.rot);
+  item.pos = to;
   update(false);
 }
 window.addEventListener('dragover', (e) => e.preventDefault());

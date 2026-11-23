@@ -151,6 +151,10 @@ Abre **`dist/SmartSim.html`** com duplo clique (Chrome ou Edge). Não precisa de
   - **Material e pesos:** cantos, bases, attachments e ligações (CCS6-600, CCS6-603, CCS6-605) na lista de material; peso próprio, carga pendurada e estimativa de carga no chão por perna.
   - **Truss:** X30V nova; visto «Vertical» para pernas; as paredes LED e o ajuste automático de projetores aceitam as vigas das estruturas.
   - **Sala / pavilhão:** chão, paredes e teto recebem projeção.
+- **1.4.0:**
+  - **Seleção múltipla e grupos:** Ctrl ou Shift + clique (na vista 3D ou na lista) junta objetos à seleção; movem-se e rodam juntos com o gizmo e com as setas, e apagam-se de uma vez. «Agrupar» guarda o conjunto: escolher um objeto do grupo escolhe o grupo todo.
+  - **Truss e estruturas — peças calculadas:** ao escolher o tipo de truss e o comprimento (ou a largura, profundidade e altura de um box truss), o formulário mostra logo os troços de catálogo, cantos e bases necessários, com a cor e o peso de cada um.
+  - **Estrados:** tampo em madeira ou forrado a alcatifa de uma cor (entra em m² na lista de material); estrados sem pés, assentes no chão; escada com ou sem corrimões.
 - **1.3.0:**
   - **Várias controladoras por parede LED:** em «Cablagem LED» escolhe-se o n.º de controladoras e o sinal de entrada (conector da ficha — HDMI 2.0, DP, DVI, SDI — ou o limite da fonte: 4K standard ou Full HD por saída). A parede divide-se em fatias de colunas, uma por controladora, e cada uma mostra o recorte de imagem que tem de receber. Se a parede não couber na entrada de uma controladora (píxeis, largura ou altura, a contar com o frame rate), a divisão é automática.
   - **PDF — cablagem LED numa folha:** sinal e corrente de todas as paredes na mesma folha (mais folhas só acima de quatro paredes). As folhas de montagem, uma parede por folha, passam a ser opcionais (Projeto → «PDF: juntar folhas de montagem»).

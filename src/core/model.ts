@@ -41,6 +41,8 @@ interface Base {
   hidden?: boolean;
   /** Trancado: não se move com o gizmo nem com as setas. */
   locked?: boolean;
+  /** Grupo: os objetos com o mesmo nome de grupo selecionam-se e movem-se juntos. */
+  group?: string;
 }
 
 export type SurfaceShape = 'plane' | 'cylinder' | 'dome' | 'mesh';
@@ -239,7 +241,11 @@ export interface StageItem extends Base {
    * `width` em metros (arredonda ao módulo ou ao deck), `tread` = profundidade do degrau dos módulos, `rise` = altura
    * do degrau em estrados, `deck` = estrado dos degraus, `offset` = desvio ao longo do lado (0 = ao centro).
    */
-  stair?: { kind?: 'module' | 'deck'; width?: number; tread?: number; rise?: number; deck?: string; offset?: number };
+  /** Tampo forrado a alcatifa: cor em #rrggbb (ausente = madeira à vista). */
+  carpet?: string;
+  /** Sem pés: os decks assentam no chão e o tampo fica à altura do próprio deck. */
+  noLegs?: boolean;
+  stair?: { kind?: 'module' | 'deck'; width?: number; tread?: number; rise?: number; deck?: string; offset?: number; /** Corrimões dos dois lados (ausente = com corrimões). */ handrail?: boolean };
 }
 
 export type Item = SurfaceItem | ProjectorItem | LedWallItem | TrussItem | StageItem | TrussPartItem | StructureItem;

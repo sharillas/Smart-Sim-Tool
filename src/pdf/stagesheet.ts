@@ -1,7 +1,7 @@
 // Folha de estrados: palcos em planta e alçado com cada tamanho de deck na sua cor, escadas, lista de peças e cargas.
 import type { Project, StageItem } from '../core/model';
 import type { Analysis } from '../core/report';
-import { LEG, RAIL, STAGE_NOTE, STAIR_MODULE, STAIR_MODULE_COLOR, StageBox, deckColor, isStage, stageBoxes, stageSize, stageWorld } from '../core/stagedex';
+import { LEG, RAIL, STAGE_NOTE, STAIR_MODULE, STAIR_MODULE_COLOR, StageBox, carpetName, deckColor, isStage, stageBoxes, stageSize, stageWorld } from '../core/stagedex';
 import { FRAME, GREY, LIGHT, Sheet, TB, hex, int, num } from './sheet';
 import { rgb } from 'pdf-lib';
 
@@ -50,7 +50,8 @@ export function drawStagesSheet(s: Sheet, project: Project, a: Analysis): void {
     }
     const c = stageWorld(st, 0, H, 0);
     s.text(st.name, px(c[0], plan), planY(c[2]) + 1, 8, { anchor: 'c', bold: true });
-    s.text(`${num(w, 2)} × ${num(d, 2)} m · tampo a ${num(H, 2)} m`, px(c[0], plan), planY(c[2]) - 3, 6.5, { anchor: 'c' });
+    s.text(`${num(w, 2)} × ${num(d, 2)} m · tampo a ${num(H, 2)} m${st.noLegs ? ' · sem pés' : ''}`, px(c[0], plan), planY(c[2]) - 3, 6.5, { anchor: 'c' });
+    if (st.carpet) s.text(`alcatifa ${carpetName(st.carpet)}`, px(c[0], plan), planY(c[2]) - 6.4, 6, { anchor: 'c', color: GREY });
     const res = a.stages.find((x) => x.id === st.id);
     if (res?.stair?.steps) {
       const lay = res.stair, v = lay.run + 0.25, u = lay.offset;
@@ -91,6 +92,8 @@ export function drawStagesSheet(s: Sheet, project: Project, a: Analysis): void {
   const rows = new Map<string, Row>();
   const add = (key: string, r: Row) => { const e = rows.get(key); if (e) e.qty += r.qty; else rows.set(key, r); };
   let railM = 0;
+  // Decks de palcos sem pés não levam pernas (as caixas ficam assentes no chão, mas confirma-se pelo palco).
+  const noLegsIds = new Set<StageBox>(all.filter((x) => x.st.noLegs).flatMap((x) => x.boxes.filter((b) => b.kind === 'deck')));
   for (const { boxes } of all) for (const b of boxes) {
     if (b.kind === 'module') {
       const cm = (x: number) => Math.round(x * 100), depth = Math.min(b.x1 - b.x0, b.z1 - b.z0);
@@ -99,9 +102,10 @@ export function drawStagesSheet(s: Sheet, project: Project, a: Analysis): void {
       const dk = b.deck!;
       add(`d:${dk.id}`, { color: deckColor(dk), label: `StageDex ${dk.line} ${num(dk.w, 1)} × ${num(dk.d, 1)} m`, code: dk.code || '—', qty: 1, kg: dk.kg, est: !dk.official });
       const len = Math.round(b.y0 * 100);
-      if (len > 0) add(`l:${len}`, { label: `Perna StageDex Ø48 — ${len} cm`, code: '—', qty: 4, kg: (len / 100) * LEG.kgPerM, est: true });
+      if (len > 0 && !(b.kind === 'deck' && noLegsIds.has(b)))  add(`l:${len}`, { label: `Perna StageDex Ø48 — ${len} cm`, code: '—', qty: 4, kg: (len / 100) * LEG.kgPerM, est: true });
     }
   }
+  for (const { st, size } of all) if (st.carpet) add(`c:${st.carpet}`, { color: st.carpet, label: `Alcatifa ${carpetName(st.carpet)} (m²)`, code: '—', qty: Math.ceil(size.w * size.d), kg: 0 });
   for (const r of a.stages) railM += r.railM;
   if (railM) add('rail', { label: 'EasyRail — guarda-corpos (m)', code: '—', qty: Math.ceil(railM), kg: RAIL.kgPerM, est: true });
   const order = (r: Row) => (r.color ? 0 : 1);

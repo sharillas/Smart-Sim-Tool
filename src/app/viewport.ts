@@ -67,7 +67,8 @@ export interface LightOptions {
 }
 
 export interface ViewportEvents {
-  onSelect(id: string | null): void;
+  /** `additive`: Ctrl ou Shift carregado — junta à seleção em vez de a trocar. */
+  onSelect(id: string | null, additive?: boolean): void;
   /** O gizmo moveu/rodou um elemento. `done` = largou o rato. */
   onTransform(id: string, pos: Vec3, rot: Vec3, done: boolean): void;
   /** Régua: segundo ponto escolhido. */
@@ -289,6 +290,9 @@ export class Viewport {
   private beams = new THREE.Group();
   private labels: HTMLDivElement;
   private selected: string | null = null;
+  /** Outros objetos selecionados (além do principal, que tem o gizmo): ganham uma caixa de contorno. */
+  private extraSel: string[] = [];
+  private extraBoxes: THREE.BoxHelper[] = [];
   private mode: ViewMode = 'persp';
   private gizmoBusy = false;
   private framed = false;
@@ -533,7 +537,9 @@ export class Viewport {
       const hit = ray.intersectObjects([...this.handles.values()].filter((g) => g.visible), true).find((h) => (h.object as THREE.Mesh).isMesh);
       let o: THREE.Object3D | null = hit?.object ?? null;
       while (o && !o.userData.id) o = o.parent;
-      this.events.onSelect(o ? o.userData.id : null);
+      const additive = e.ctrlKey || e.shiftKey || e.metaKey;
+      // Clique no vazio com Ctrl/Shift não desfaz a seleção.
+      if (o || !additive) this.events.onSelect(o ? o.userData.id : null, additive);
     });
   }
 
@@ -999,6 +1005,9 @@ export class Viewport {
   }
 
   /** Atualiza a cena a partir do projeto e da análise. */
+  /** Objetos selecionados além do principal; vale a partir do próximo `sync`. */
+  setExtraSelection(ids: string[]): void { this.extraSel = ids; }
+
   sync(project: Project, analysis: Analysis, selected: string | null, mapMode: MapMode): void {
     this.selected = selected;
     this.last = { project, analysis };
@@ -1078,6 +1087,15 @@ export class Viewport {
     const sel = selected && !selItem?.locked && !selItem?.hidden ? this.handles.get(selected) : undefined;
     if (sel && this.gizmo.object !== sel) this.gizmo.attach(sel);
     if (!sel && this.gizmo.object) this.gizmo.detach();
+    for (const b of this.extraBoxes) { this.scene.remove(b); b.geometry.dispose(); (b.material as THREE.Material).dispose(); }
+    this.extraBoxes = [];
+    for (const id of this.extraSel) {
+      const hnd = this.handles.get(id);
+      if (!hnd || !hnd.visible) continue;
+      const b = new THREE.BoxHelper(hnd, 0xffb000);
+      this.scene.add(b);
+      this.extraBoxes.push(b);
+    }
 
     this.rebuildOverlay(project, analysis);
     this.lightDirty = true;
@@ -1661,7 +1679,8 @@ export class Viewport {
     const cols = Math.max(1, Math.round(st.cols)), rows = Math.max(1, Math.round(st.rows));
     const H = Math.max(0, st.pos[1]);
     const kit = rigKit(h), { V, box, tube, mats } = kit;
-    const top = new THREE.MeshLambertMaterial({ color: 0x5b4632 });
+    // Tampo: madeira à vista ou a cor da alcatifa.
+    const top = new THREE.MeshLambertMaterial({ color: st.carpet ? new THREE.Color(st.carpet) : 0x5b4632 });
     const frame = new THREE.MeshLambertMaterial({ color: 0xa9b0ba });
     for (let c = 0; c < cols; c++)
       for (let r = 0; r < rows; r++) {
@@ -1669,7 +1688,7 @@ export class Viewport {
         const m = box(h, deck.w - 0.006, 0.018, deck.d - 0.006, x, -0.009, z, top);
         m.layers.enable(OCCLUDER);
         box(h, deck.w - 0.004, deck.t - 0.018, deck.d - 0.004, x, -0.018 - (deck.t - 0.018) / 2, z, frame);
-        if (H > deck.t + 0.01)
+        if (!st.noLegs && H > deck.t + 0.01)
           for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
             const lx = x + sx * (deck.w / 2 - 0.07), lz = z + sz * (deck.d / 2 - 0.07);
             tube(h, V(lx, -H, lz), V(lx, -deck.t, lz), LEG.d / 2, mats.steel);

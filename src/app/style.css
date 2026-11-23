@@ -37,6 +37,9 @@ aside h2:not(:first-child) { border-top: 1px solid var(--line); margin-top: 10px
 #tree .row { display: flex; align-items: center; gap: 6px; padding: 4px 8px 4px 12px; cursor: pointer; border-left: 2px solid transparent; }
 #tree .row:hover { background: var(--panel-2); }
 #tree .row.sel { background: #2a2416; border-left-color: var(--accent); }
+#tree .row.sel2 { background: #221f16; border-left-color: #8a6a1f; }
+.selbox { border: 1px solid #8a6a1f; border-radius: 6px; padding: 6px 8px; margin-bottom: 8px; }
+.selbox .note { margin: 0 0 6px; }
 #tree .ico { width: 14px; text-align: center; color: var(--dim); }
 #tree .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #tree .warn { color: var(--accent-ink); background: var(--accent); border-radius: 50%; width: 14px; height: 14px; font-size: 10px; font-weight: 700; display: grid; place-items: center; }
@@ -380,3 +383,9 @@ svg.ledfront g.tile:hover rect { stroke: #7fd1ff; stroke-width: 6; }
 svg.graph .hit.segx { cursor: ew-resize; }
 svg.graph .hit.segy { cursor: ns-resize; }
 svg.graph .seghandle { fill: #fff; stroke: #14171c; stroke-width: 1.5; }
+
+.pieces { margin: 6px 0 8px; }
+.pieces .piece { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 1px 0; }
+.pieces .sw { width: 12px; height: 12px; border-radius: 2px; flex: none; border: 1px solid #0006; }
+.pieces .what { flex: 1; }
+.pieces .kg { color: var(--muted, #9aa0a6); white-space: nowrap; }

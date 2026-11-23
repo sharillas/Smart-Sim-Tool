@@ -51,6 +51,13 @@ const DECK_COLORS: Record<string, string> = { '2x1': '#2563eb', '2x0.5': '#16a34
 export const deckColor = (d: Pick<DeckType, 'w' | 'd'>): string => DECK_COLORS[`${d.w}x${d.d}`] ?? '#6b7280';
 export const STAIR_MODULE_COLOR = '#7c3aed';
 
+/** Cores de alcatifa mais comuns; qualquer outra cor em #rrggbb também serve. */
+export const CARPETS: { color: string; name: string }[] = [
+  { color: '#1a1a1a', name: 'preta' }, { color: '#5f646b', name: 'cinzenta' }, { color: '#a3151a', name: 'vermelha' },
+  { color: '#1f3a8a', name: 'azul' }, { color: '#1f6b3a', name: 'verde' }, { color: '#c8b89a', name: 'bege' }, { color: '#f2f2f2', name: 'branca' },
+];
+export const carpetName = (color: string): string => CARPETS.find((c) => c.color.toLowerCase() === color.toLowerCase())?.name ?? color;
+
 /** Caixa de uma peça do palco, em coordenadas do estrado (origem ao centro, no chão; +Z = frente). */
 export interface StageBox {
   kind: 'deck' | 'stairDeck' | 'module';
@@ -164,7 +171,7 @@ export function stairLayout(s: StageItem): StairLayout | null {
   for (const l of legs) if (l.len < LEG.min - 1e-6) warnings.push(`Escada: o degrau a ${r2(l.len + (deck?.t ?? 0))} m pede pernas de ${Math.round(l.len * 100)} cm e a mais curta é de ${LEG.min * 100} cm (usa pés ou calços).`);
   const modules = boxes.filter((b) => b.kind === 'module').length, decks = boxes.filter((b) => b.kind === 'stairDeck').length;
   const kg = modules * STAIR_MODULE.kg + decks * (deck?.kg ?? 0) + legs.reduce((t, l) => t + l.qty * l.len * LEG.kgPerM, 0);
-  const handrails: [Vec3, Vec3][] = steps < 2 ? [] : [-1, 1].map((sg) => {
+  const handrails: [Vec3, Vec3][] = steps < 2 || cfg.handrail === false ? [] : [-1, 1].map((sg) => {
     const u = offset + (sg * width) / 2, a = at(u, steps * tread), b = at(u, 0);
     return [[a[0], 0.9, a[1]], [b[0], H + 0.9, b[1]]] as [Vec3, Vec3];
   });
@@ -199,12 +206,14 @@ export function analyzeStage(s: StageItem): StageResult {
   const cols = Math.max(1, Math.round(s.cols)), rows = Math.max(1, Math.round(s.rows));
   const decks = cols * rows, H = Math.max(0, s.pos[1]);
   const legLen = H - deck.t;
-  const legs = decks * 4;
+  // Sem pés: os decks assentam no chão (o tampo fica à altura do deck) e não há pernas na lista.
+  const noLegs = !!s.noLegs, legs = noLegs ? 0 : decks * 4;
   const legStd = LEG_LENGTHS.find((l) => l >= legLen - 0.005 && l - legLen < 0.1 + 1e-9) ?? 0;
   const warnings: string[] = [];
-  if (legLen < LEG.min - 1e-6) warnings.push(`Altura ${r2(H)} m: a perna mais curta é de ${LEG.min * 100} cm (palco a ${r2(LEG.min + deck.t)} m).`);
-  if (legLen > LEG.max + 1e-6) warnings.push(`Pernas de ${r2(legLen)} m: acima de 1 m usa pernas telescópicas ou estrutura de andaime (confirma com a Prolyte).`);
-  if (legLen > 0.6) warnings.push('Acima de 60 cm de pernas, contraventa as pernas (diagonais) conforme o manual StageDex.');
+  if (noLegs && Math.abs(H - deck.t) > 0.005) warnings.push(`Estrado sem pés: o tampo fica a ${Math.round(deck.t * 100)} cm (altura do deck), não a ${r2(H)} m.`);
+  if (!noLegs && legLen < LEG.min - 1e-6) warnings.push(`Altura ${r2(H)} m: a perna mais curta é de ${LEG.min * 100} cm (palco a ${r2(LEG.min + deck.t)} m).`);
+  if (!noLegs && legLen > LEG.max + 1e-6) warnings.push(`Pernas de ${r2(legLen)} m: acima de 1 m usa pernas telescópicas ou estrutura de andaime (confirma com a Prolyte).`);
+  if (!noLegs && legLen > 0.6) warnings.push('Acima de 60 cm de pernas, contraventa as pernas (diagonais) conforme o manual StageDex.');
   const rails = s.rails ?? {};
   const railM = (rails.front ? w : 0) + (rails.back ? w : 0) + (rails.left ? d : 0) + (rails.right ? d : 0);
   if (H > 0.5 && railM === 0) warnings.push(`Palco a ${r2(H)} m sem guarda-corpos: acima de ~0,5 m o local costuma exigir EasyRail nos lados livres.`);
@@ -214,7 +223,8 @@ export function analyzeStage(s: StageItem): StageResult {
   const bom: StageResult['bom'] = [];
   const add = (q: number, n: string) => { if (q > 0) bom.push({ qty: q, name: n }); };
   add(decks, `Prolyte StageDex ${deck.line} ${deck.w}×${deck.d} m${deck.code ? ` (${deck.code})` : ''}`);
-  add(legs, legLen > LEG.max ? `Perna telescópica StageDex (${Math.round(legLen * 100)} cm)` : `Perna StageDex Ø48 ${Math.round((legStd || legLen) * 100)} cm`);
+  if (s.carpet) add(Math.ceil(w * d), `Alcatifa ${carpetName(s.carpet)} (m²)`);
+  if (legs) add(legs, legLen > LEG.max ? `Perna telescópica StageDex (${Math.round(legLen * 100)} cm)` : `Perna StageDex Ø48 ${Math.round((legStd || legLen) * 100)} cm`);
   if (railM) add(Math.ceil(railM), 'Prolyte StageDex EasyRail (m)');
   for (const l of stair?.bom ?? []) add(l.qty, l.name);
   return {
