@@ -1,4 +1,4 @@
-// Folhas de montagem (uma por parede e por camada, em grande, para levar para o palco) e folha dos quadros elétricos.
+// Folhas de montagem (uma por ledwall e por camada, em grande, para levar para o palco) e folha dos quadros elétricos.
 // Sinal: cada painel mostra a porta e a ordem na cadeia, o cabo com setas e o backup no último painel.
 // Corrente: cada painel mostra o circuito e a ordem, pintado com a cor da fase; a entrada diz o quadro, a saída e a corrente.
 import type { Catalog } from '../core/db';
@@ -130,7 +130,7 @@ export function drawBoardsSheet(s: Sheet, project: Project, plan: PowerPlan): vo
       by -= 5.4;
     });
     // Tabela das vias ligadas.
-    const heads: [string, number][] = [['Saída', 40], ['Fase', 10], ['Parede · circuito', 50], ['A', 18]];
+    const heads: [string, number][] = [['Saída', 40], ['Fase', 10], ['Ledwall · circuito', 50], ['A', 18]];
     let ty = by - 2;
     s.rect(x, ty - H, colW, H, 0.3, LIGHT);
     let hx = x;
@@ -155,7 +155,7 @@ export function drawBoardsSheet(s: Sheet, project: Project, plan: PowerPlan): vo
   // Resumo e avisos à esquerda do carimbo.
   const lx = FRAME.x0, ly = FRAME.y0, lw = TB.x - FRAME.x0;
   s.rect(lx, ly, lw, TB.h, 0.35);
-  s.text('DISTRIBUIÇÃO DE CORRENTE — PAREDES LED', lx + 4, ly + TB.h - 6, 8.5, { bold: true });
+  s.text('DISTRIBUIÇÃO DE CORRENTE — LEDWALLS', lx + 4, ly + TB.h - 6, 8.5, { bold: true });
   s.text(`Total por fase: L1 ${num(plan.totalA[0], 1)} A · L2 ${num(plan.totalA[1], 1)} A · L3 ${num(plan.totalA[2], 1)} A a ${V} V. ✎ = saída escolhida à mão.`, lx + 4, ly + TB.h - 13, 6.5);
   const free = plan.circuits.filter((c) => !c.slot).length;
   [...plan.warnings, ...(free && !plan.warnings.some((w) => w.includes('sem saída')) ? [`${free} circuito(s) sem saída.`] : [])].slice(0, 5)

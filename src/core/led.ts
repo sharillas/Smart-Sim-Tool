@@ -1,4 +1,4 @@
-// Cálculo de paredes LED: dimensões, resolução, peso, consumos, dados e distâncias de visão.
+// Cálculo de ledwalls: dimensões, resolução, peso, consumos, dados e distâncias de visão.
 import { DEG, Vec3 } from './math';
 import type { Catalog, DbLed } from './db';
 import type { LedWallItem, Settings } from './model';
@@ -53,8 +53,8 @@ export interface LedSpacing {
 }
 
 /**
- * Distância entre paredes LED vizinhas, medida no plano das paredes: «à direita» = a mais próxima à direita com
- * alturas sobrepostas; «acima» = a mais próxima por cima com larguras sobrepostas. Só compara paredes com a mesma
+ * Distância entre ledwalls vizinhas, medida no plano dos ledwalls: «à direita» = a mais próxima à direita com
+ * alturas sobrepostas; «acima» = a mais próxima por cima com larguras sobrepostas. Só compara ledwalls com a mesma
  * orientação (yaw ±1°, sem inclinação) e a menos de 1 m de profundidade uma da outra. Gap negativo = sobrepostas.
  */
 export function ledSpacing(walls: LedWallItem[], results: { id: string; ok: boolean; chordM: number; heightM: number }[]): LedSpacing[] {
@@ -88,7 +88,7 @@ export function ledSpacing(walls: LedWallItem[], results: { id: string; ok: bool
 /** Coluna: centro e orientação da corda; nos cabinets de canto, o arco (graus, < 0 = convexo) e o raio (m). */
 export interface ColumnFrame { center: Vec3; yawDeg: number; arcDeg?: number; radius?: number }
 
-/** Posição e orientação de cada coluna no referencial local da parede (centro na origem, face para +Z). */
+/** Posição e orientação de cada coluna no referencial local do ledwall (centro na origem, face para +Z). */
 export function ledColumns(item: LedWallItem, panel: DbLed): ColumnFrame[] {
   const w = panel.panel.w / 1000;
   if (panel.cornerDeg) return cornerColumns(item, panel);
@@ -125,7 +125,7 @@ function cornerColumns(item: LedWallItem, panel: DbLed): ColumnFrame[] {
     pts.push([x + c * Math.cos(h), z + c * Math.sin(h)]);
     t += s * th + item.curveDeg * DEG;
   }
-  // Sem rodar: o arco começa na direção X (continua uma parede reta encostada à esquerda) e vira 90° por coluna.
+  // Sem rodar: o arco começa na direção X (continua um ledwall reta encostada à esquerda) e vira 90° por coluna.
   const n = item.cols, rot = 0;
   const rp = pts.map(([x, z]): [number, number] => [x * Math.cos(rot) - z * Math.sin(rot), x * Math.sin(rot) + z * Math.cos(rot)]);
   const cx = (rp[0][0] + rp[n][0]) / 2, zs = rp.map((p) => p[1]), cz = (Math.min(...zs) + Math.max(...zs)) / 2;

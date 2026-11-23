@@ -1,9 +1,9 @@
 // PDF técnico vetorial em A3: implantação (planta, alçado, corte) + mapas de equipamento.
-import { PDFDocument, PDFFont, PDFPage, RGB, StandardFonts, degrees, rgb } from 'pdf-lib';
+import { PDFDocument, PDFFont, PDFImage, PDFPage, RGB, StandardFonts, degrees, rgb, pushGraphicsState, popGraphicsState, rectangle, clip, endPath } from 'pdf-lib';
 import type { Catalog } from '../core/db';
 import type { Project } from '../core/model';
 import { Analysis, analyzeProject } from '../core/report';
-import { Layer, P2, Prim, ViewDrawing, buildView } from '../core/drawing';
+import { Layer, P2, Prim, ViewDrawing, buildView, itemColors } from '../core/drawing';
 import { drawDiagramSheet, drawLedWiringSheets, drawLedWorkflowSheets } from './extra';
 import { drawStructuresSheet, hasStructures } from './structures';
 import { drawStagesSheet } from './stagesheet';
@@ -140,13 +140,16 @@ function drawTitleBlock(s: Sheet, project: Project, sheetNo: number, sheetCount:
   row.forEach(([l, v], i) => cell(x + cw * i, y, cw, 10, l, v, 8.5, i === 0 || i === 5));
 }
 
-function drawDim(s: Sheet, a: P2, b: P2, off: number, label: string): void {
+/** Linhas de chamada das cotas (do objeto até à cota): a tracejado, para não se confundirem com o desenho. */
+const DASH_EXT = [1.4, 1.1];
+
+export function drawDim(s: Sheet, a: P2, b: P2, off: number, label: string, halo = false): void {
   const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
   if (L < 0.5) return;
   const d: P2 = [dx / L, dy / L], n: P2 = [-d[1], d[0]], sg = Math.sign(off) || 1;
   const A: P2 = [a[0] + n[0] * off, a[1] + n[1] * off], B: P2 = [b[0] + n[0] * off, b[1] + n[1] * off];
   for (const [p, P] of [[a, A], [b, B]] as const) {
-    if (off) s.line(p[0] + n[0] * sg, p[1] + n[1] * sg, P[0] + n[0] * sg * 1.5, P[1] + n[1] * sg * 1.5, 0.13, GREY);
+    if (off) s.line(p[0] + n[0] * sg, p[1] + n[1] * sg, P[0] + n[0] * sg * 1.5, P[1] + n[1] * sg * 1.5, 0.13, GREY, DASH_EXT);
     const t = 0.9; // traço oblíquo a 45°
     s.line(P[0] - (d[0] + n[0]) * t, P[1] - (d[1] + n[1]) * t, P[0] + (d[0] + n[0]) * t, P[1] + (d[1] + n[1]) * t, 0.35);
   }
@@ -154,7 +157,14 @@ function drawDim(s: Sheet, a: P2, b: P2, off: number, label: string): void {
   let ang = (Math.atan2(d[1], d[0]) * 180) / Math.PI;
   if (ang > 90.01 || ang <= -89.99) ang += ang > 0 ? -180 : 180;
   const r = (ang * Math.PI) / 180, up: P2 = [-Math.sin(r), Math.cos(r)];
-  s.text(label.replace('.', ','), (A[0] + B[0]) / 2 + up[0] * 0.7, (A[1] + B[1]) / 2 + up[1] * 0.7, 6.5, { anchor: 'c', rot: ang });
+  const txt = label.replace('.', ','), tx = (A[0] + B[0]) / 2 + up[0] * 0.7, ty = (A[1] + B[1]) / 2 + up[1] * 0.7;
+  if (halo) {
+    // Fundo branco atrás do número, para se ler quando a cota passa por cima de uma peça.
+    const hw = s.width(txt, 6.5) / 2 + 0.6, ax: P2 = [Math.cos(r), Math.sin(r)];
+    const q = (u: number, v: number): P2 => [tx + ax[0] * u + up[0] * v, ty + ax[1] * u + up[1] * v];
+    s.polygon([q(-hw, -0.4), q(hw, -0.4), q(hw, 2.3), q(-hw, 2.3)], rgb(1, 1, 1), 1);
+  }
+  s.text(txt, tx, ty, 6.5, { anchor: 'c', rot: ang });
 }
 
 function drawScaleBar(s: Sheet, x: number, y: number, den: number): void {
@@ -168,12 +178,19 @@ function drawScaleBar(s: Sheet, x: number, y: number, den: number): void {
 interface Viewport { x: number; y: number; w: number; h: number }
 const PAD = 15;
 
-function drawView(s: Sheet, vp: Viewport, view: ViewDrawing, den: number, index: number): void {
+const OVERLAY: Layer[] = ['beam', 'image', 'axis', 'ground'];
+
+function drawView(s: Sheet, vp: Viewport, view: ViewDrawing, den: number, index: number, image?: PDFImage): void {
   s.rect(vp.x, vp.y, vp.w, vp.h, 0.18);
   const k = 1000 / den;
   const cx = vp.x + vp.w / 2, cy = vp.y + vp.h / 2 + 3;
   const bx = (view.min[0] + view.max[0]) / 2, by = (view.min[1] + view.max[1]) / 2;
   const T = (p: P2): P2 => [cx + (p[0] - bx) * k, cy + (p[1] - by) * k];
+  // Desenho tirado da cena 3D: cobre exatamente o retângulo min–max da vista, por isso as cotas caem no sítio.
+  if (image) {
+    const p0 = T(view.min), p1 = T(view.max);
+    s.page.drawImage(image, { x: p0[0] * MM, y: p0[1] * MM, width: (p1[0] - p0[0]) * MM, height: (p1[1] - p0[1]) * MM });
+  }
 
   const order: Record<string, number> = { poly: 0, dim: 1, text: 2 };
   const prims = [...view.prims].sort((a, b) => order[a.k] - order[b.k] || (a.k === 'dim' && b.k === 'dim' ? Math.hypot(a.b[0] - a.a[0], a.b[1] - a.a[1]) - Math.hypot(b.b[0] - b.a[0], b.b[1] - b.a[1]) : 0));
@@ -214,13 +231,13 @@ function drawView(s: Sheet, vp: Viewport, view: ViewDrawing, den: number, index:
       const gap = Math.min(5.5, Math.max(3.4, room[d.side] / (lanes[d.side].length + 0.4))), off = Math.min(5, gap) + d.lane * gap;
       if (d.side === 'below' || d.side === 'above') {
         const sg = d.side === 'above' ? 1 : -1, Y = (sg > 0 ? ext.y1 : ext.y0) + sg * off;
-        for (const p of [d.a, d.b]) s.line(p[0], p[1] + sg, p[0], Y + sg * 1.2, 0.1, GREY);
+        for (const p of [d.a, d.b]) s.line(p[0], p[1] + sg, p[0], Y + sg * 1.2, 0.1, GREY, DASH_EXT);
         drawDim(s, [d.a[0], Y], [d.b[0], Y], 0, d.s);
         const m = (d.a[0] + d.b[0]) / 2, tw = s.width(d.s, 6.5) / 2 + 0.6;
         busy.push([m - tw, Y - 0.6, m + tw, Y + 3.4]);
       } else {
         const sg = d.side === 'right' ? 1 : -1, X = (sg > 0 ? ext.x1 : ext.x0) + sg * off;
-        for (const p of [d.a, d.b]) s.line(p[0] + sg, p[1], X + sg * 1.2, p[1], 0.1, GREY);
+        for (const p of [d.a, d.b]) s.line(p[0] + sg, p[1], X + sg * 1.2, p[1], 0.1, GREY, DASH_EXT);
         drawDim(s, [X, d.a[1]], [X, d.b[1]], 0, d.s);
         const m = (d.a[1] + d.b[1]) / 2, tw = s.width(d.s, 6.5) / 2 + 0.6;
         busy.push([X - 3.4, m - tw, X + 0.6, m + tw]);
@@ -229,10 +246,12 @@ function drawView(s: Sheet, vp: Viewport, view: ViewDrawing, den: number, index:
   };
   for (const q of prims as Prim[]) {
     if (q.k === 'poly') {
+      // Com o desenho tirado da cena 3D, a geometria já lá está: por cima só os feixes, a imagem projetada e o chão.
+      if (image && !OVERLAY.includes(q.layer)) continue;
       const st = STYLE[q.layer];
       const color = q.color ? hex(q.color, 0.72) : st.color;
       const pts = q.pts.map(T);
-      if (q.fill && pts.length > 2) s.polygon(pts, BLUE, 0.1);
+      if (q.fill && pts.length > 2) s.polygon(pts, q.color ? hex(q.color) : BLUE, 0.12);
       const n = pts.length;
       for (let i = 0; i < (q.closed ? n : n - 1); i++) {
         const a = pts[i], b = pts[(i + 1) % n];
@@ -264,28 +283,27 @@ function drawView(s: Sheet, vp: Viewport, view: ViewDrawing, den: number, index:
   drawScaleBar(s, vp.x + vp.w - 6, vp.y + 4, den);
 }
 
-function drawLegend(s: Sheet, project: Project, a: Analysis): void {
+function drawLegend(s: Sheet, project: Project, a: Analysis, side: 'summary' | 'notes' = 'summary'): void {
   const x = FRAME.x0, y = FRAME.y0, w = TB.x - FRAME.x0, h = TB.h;
   s.rect(x, y, w, h, 0.35);
-  const c1 = x + 3, c2 = x + 62, c3 = x + 128, top = y + h - 5;
-  s.line(c2 - 3, y, c2 - 3, y + h); s.line(c3 - 3, y, c3 - 3, y + h);
-  const head = (t: string, cx: number) => s.text(t, cx, top, 7, { bold: true });
+  // Legenda dos objetos à esquerda (larga); resumo ou notas à direita.
+  const c1 = x + 3, c3 = x + 148, c2 = c3, top = y + h - 5;
+  s.line(c3 - 3, y, c3 - 3, y + h);
+  const head = (t: string, cx: number) => s.text(t, cx, top, 8.5, { bold: true });
 
-  head('LEGENDA', c1);
-  const items: [Layer, string][] = [['surface', 'Superfície de projeção'], ['led', 'Parede LED'], ['projector', 'Projetor'], ['image', 'Contorno da imagem'], ['beam', 'Feixe'], ['axis', 'Eixo ótico']];
-  items.forEach(([layer, label], i) => {
-    const ly = top - 5.2 - i * 4.4, st = STYLE[layer];
-    s.line(c1, ly + 1, c1 + 12, ly + 1, st.w, st.color, st.dash);
-    s.text(label, c1 + 15, ly, 6.5);
+  // Legenda: a cor de cada objeto e o seu nome (os nomes já não vão no desenho).
+  head('LEGENDA — objetos', c1);
+  const colors = itemColors(project), entries = project.items.filter((i) => colors.has(i.id));
+  const perCol = entries.length > 24 ? 9 : 8, nCols = entries.length > 24 ? 4 : 3, size = entries.length > 24 ? 7 : 8;
+  const colW = (c3 - 6 - c1) / nCols, pitch = (top - 5.5 - (y + 2)) / perCol;
+  entries.slice(0, perCol * nCols).forEach((it, i) => {
+    const ex = c1 + Math.floor(i / perCol) * colW, ey = top - 6 - (i % perCol) * pitch;
+    s.rect(ex, ey - 0.3, 3.4, 2.8, 0.1, hex(colors.get(it.id)!, 0.72));
+    const last = i === perCol * nCols - 1 && entries.length > perCol * nCols;
+    s.text(s.fit(last ? `… e mais ${entries.length - i}` : it.name, size, colW - 6.5), ex + 4.6, ey, size);
   });
-  let px = c1;
-  for (const p of project.items) {
-    if (p.type !== 'projector' || px > c2 - 16) continue;
-    s.rect(px, y + 3.2, 3, 3, 0.13, hex(p.color, 0.72));
-    s.text(s.fit(p.name, 6, 8), px + 4, y + 3.8, 6);
-    px += 6 + s.width(s.fit(p.name, 6, 8), 6) + 2;
-  }
 
+  if (side === 'summary') {
   head('RESUMO', c2);
   const t = a.totals;
   const sum: [string, string][] = [
@@ -298,10 +316,12 @@ function drawLegend(s: Sheet, project: Project, a: Analysis): void {
     ['Dissipação térmica', `${int(t.btuH)} BTU/h`],
   ];
   sum.forEach(([l, v], i) => {
-    const ly = top - 5.2 - i * 4.4;
-    s.text(l, c2, ly, 6.5, { color: GREY });
-    s.text(v, c3 - 6, ly, 6.5, { anchor: 'r', bold: true });
+    const ly = top - 6 - i * 5;
+    s.text(l, c2, ly, 7.5, { color: GREY });
+    s.text(v, x + w - 3, ly, 7.5, { anchor: 'r', bold: true });
   });
+  return;
+  }
 
   head('NOTAS', c3);
   const notes = [
@@ -314,12 +334,58 @@ function drawLegend(s: Sheet, project: Project, a: Analysis): void {
     '5. Consumos máximos de catálogo.',
     ...(project.meta.notes ? [`6. ${project.meta.notes}`] : []),
   ];
-  notes.slice(0, 9).forEach((n, i) => s.text(s.fit(n, 6, x + w - c3 - 3), c3, top - 5.2 - i * 4.2, 6));
+  notes.slice(0, 8).forEach((n, i) => s.text(s.fit(n, 6.5, x + w - c3 - 3), c3, top - 6 - i * 4.6, 6.5));
 }
 
 interface Col { h: string; w: number; a?: Anchor }
 
-export async function buildPdf(project: Project, cat: Catalog, analysis?: Analysis): Promise<Uint8Array> {
+/** Resumo do projeto ao lado do carimbo, na folha de apresentação. */
+function drawSummary(s: Sheet, project: Project, a: Analysis): void {
+  const x = FRAME.x0, y = FRAME.y0, w = TB.x - FRAME.x0, h = TB.h;
+  s.rect(x, y, w, h, 0.35);
+  s.text(s.fit(project.meta.name || 'Projeto', 16, w - 8, true), x + 4, y + h - 9, 16, { bold: true });
+  const count = (t: string) => project.items.filter((i) => i.type === t).length;
+  const parts = [
+    [count('projector'), 'projetor', 'projetores'], [count('ledwall'), 'ledwall', 'ledwalls'], [count('surface'), 'superfície de projeção', 'superfícies de projeção'],
+    [count('stage'), 'palco de estrados', 'palcos de estrados'], [count('structure'), 'estrutura truss', 'estruturas truss'], [count('truss'), 'truss', 'truss'],
+  ].filter(([n]) => n).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`);
+  s.text(s.fit(parts.join(' · ') || 'Projeto vazio', 8, w - 8), x + 4, y + h - 16, 8);
+  const lm = a.projectors.reduce((t, p) => t + (p.lumens ?? 0), 0), px = a.wiring.reduce((t, r) => t + r.totalPixels, 0);
+  const facts = [lm ? `${int(lm)} lm de projeção instalados` : '', px ? `${num(px / 1e6, 2)} MP de LED` : '', a.stages.length ? `${num(a.stages.reduce((t, r) => t + r.areaM2, 0), 1)} m² de palco` : ''].filter(Boolean);
+  if (facts.length) s.text(s.fit(facts.join(' · '), 8, w - 8), x + 4, y + h - 22, 8, { color: GREY });
+  s.text('Imagem 3D gerada pela aplicação a partir do projeto; as medidas estão nas folhas seguintes.', x + 4, y + 4, 6.5, { color: GREY });
+}
+
+/** Categorias da lista de material, pela ordem em que saem no PDF. */
+export const BOM_CATEGORIES = ['Projeção', 'Truss', 'Estrados e escadas', 'Ledwall', 'Power', 'Sinal e outros'] as const;
+
+/** Categoria de uma linha do material, pelo tipo e pela descrição. */
+export function bomCategory(b: { kind: string; model: string }): (typeof BOM_CATEGORIES)[number] {
+  const t = `${b.kind} ${b.model}`;
+  if (/truss|rigging de projetor|manilha|estropo|motor|clamp/i.test(b.kind) && !/LED/i.test(b.kind)) return 'Truss';
+  if (/estrado|stagedex|escada|alcatifa/i.test(t)) return 'Estrados e escadas';
+  if (/circuito|quadro|corrente|power|alimenta|cetac|schuko|powercon|distribui|trifás|monofás/i.test(t)) return 'Power';
+  if (/LED|ledwall|controladora|novastar|brompton|colorlight|fibra|conversor/i.test(t)) return 'Ledwall';
+  if (/projetor|lente|frame/i.test(b.kind)) return 'Projeção';
+  return 'Sinal e outros';
+}
+
+/** Linhas do material agrupadas por categoria (só as categorias que têm linhas). */
+export function bomByCategory<T extends { kind: string; model: string }>(bom: T[]): [string, T[]][] {
+  return BOM_CATEGORIES.map((c): [string, T[]] => [c, bom.filter((b) => bomCategory(b) === c)]).filter(([, l]) => l.length > 0);
+}
+
+export interface PdfOptions {
+  /** Imagem 3D do projeto (JPEG) para a folha de apresentação; sem ela, essa folha não sai. */
+  render?: Uint8Array;
+  /**
+   * Desenho em traço de cada vista (PNG), tirado da cena 3D com o enquadramento de `buildView` (min/max).
+   * Com ele, a folha mostra a geometria real e por cima só vão as cotas, os feixes e o chão.
+   */
+  views?: Partial<Record<ViewDrawing['kind'], Uint8Array>>;
+}
+
+export async function buildPdf(project: Project, cat: Catalog, analysis?: Analysis, opts: PdfOptions = {}): Promise<Uint8Array> {
   const a = analysis ?? analyzeProject(project, cat);
   const doc = await PDFDocument.create();
   doc.setTitle(`${project.meta.name} — Desenho técnico`);
@@ -335,38 +401,50 @@ export async function buildPdf(project: Project, cat: Catalog, analysis?: Analys
     return s;
   };
 
-  // ── Folha 1: implantação ────────────────────────────────────────────────
-  const views = (['plan', 'front', 'side'] as const).map((v) => buildView(project, a, cat, v));
-  const top = FRAME.y0 + TB.h, H = FRAME.y1 - top, split = 222;
-  const vps: Viewport[] = [
-    { x: FRAME.x0, y: top, w: split - FRAME.x0, h: H },
-    { x: split, y: top + H / 2, w: FRAME.x1 - split, h: H / 2 },
-    { x: split, y: top, w: FRAME.x1 - split, h: H / 2 },
-  ];
-  const den = SCALES.find((d) => views.every((v, i) =>
-    ((v.max[0] - v.min[0]) * 1000) / d <= vps[i].w - 2 * PAD && ((v.max[1] - v.min[1]) * 1000) / d <= vps[i].h - 2 * PAD - 6,
-  )) ?? SCALES[SCALES.length - 1];
-  const s1 = newSheet('Implantação — Planta, alçado e corte', `1:${den}`);
-  views.forEach((v, i) => drawView(s1, vps[i], v, den, i + 1));
-  drawLegend(s1, project, a);
+  // ── Folha 1: apresentação, com a imagem 3D do projeto (só quando a aplicação a fornece) ──
+  if (opts.render) {
+    const s0 = newSheet('Apresentação — vista 3D do projeto', '—');
+    const img = await doc.embedJpg(opts.render);
+    const top0 = FRAME.y0 + TB.h, box = { x: FRAME.x0, y: top0, w: FRAME.x1 - FRAME.x0, h: FRAME.y1 - top0 };
+    // A imagem enche a área toda acima do carimbo, sem deformar (o que sobra dos lados fica fora).
+    const k = Math.max(box.w / img.width, box.h / img.height), iw = img.width * k, ih = img.height * k;
+    s0.page.pushOperators(pushGraphicsState(), rectangle(box.x * MM, box.y * MM, box.w * MM, box.h * MM), clip(), endPath());
+    s0.page.drawImage(img, { x: (box.x + (box.w - iw) / 2) * MM, y: (box.y + (box.h - ih) / 2) * MM, width: iw * MM, height: ih * MM });
+    s0.page.pushOperators(popGraphicsState());
+    s0.rect(box.x, box.y, box.w, box.h, 0.35);
+    drawSummary(s0, project, a);
+  }
 
-  // ── Cablagem de cada parede LED e diagrama de sinal ─────────────────────
-  // Sinal e corrente de todas as paredes numa só folha (mais folhas só com muitas paredes); a seguir, o caminho do
-  // sinal da fonte às controladoras. As folhas de montagem, uma parede por folha, só saem se forem pedidas.
+  // ── Vista 3D em traço, depois planta, alçado e corte: cada vista numa folha inteira ──
+  const top = FRAME.y0 + TB.h, full: Viewport = { x: FRAME.x0, y: top, w: FRAME.x1 - FRAME.x0, h: FRAME.y1 - top };
+  const SHEET_TITLES: Record<string, string> = { iso: 'Vista 3D — conjunto', plan: 'Planta', front: 'Alçado frontal', side: 'Corte lateral' };
+  for (const kind of ['iso', 'plan', 'front', 'side'] as const) {
+    const v = buildView(project, a, cat, kind);
+    // A maior escala normalizada em que a vista cabe na folha, com margem para as cotas.
+    const den = SCALES.find((d) => ((v.max[0] - v.min[0]) * 1000) / d <= full.w - 2 * PAD - 16 && ((v.max[1] - v.min[1]) * 1000) / d <= full.h - 2 * PAD - 16) ?? SCALES[SCALES.length - 1];
+    const sv = newSheet(SHEET_TITLES[kind], `1:${den}`);
+    drawView(sv, full, v, den, 1, opts.views?.[kind] ? await doc.embedPng(opts.views[kind]!) : undefined);
+    drawLegend(sv, project, a, kind === 'iso' ? 'notes' : 'summary');
+  }
+  // Estrados e truss logo a seguir às vistas; depois a cablagem LED e o resto.
+  if (a.stages.length) drawStagesSheet(newSheet('Estrados — planta, alçado e peças', '—'), project, a);
+  if (hasStructures(project)) drawStructuresSheet(newSheet('Estruturas truss — peças e cargas', '—'), project, a);
+
+  // ── Cablagem de cada ledwall e diagrama de sinal ─────────────────────
+  // Sinal e corrente de todos os ledwalls numa só folha (mais folhas só com muitos ledwalls); a seguir, o caminho do
+  // sinal da fonte às controladoras. As folhas de montagem, um ledwall por folha, só saem se forem pedidas.
   drawLedWiringSheets(a.wiring, (title) => newSheet(title, '—'), project, cat, a.power);
   drawLedWorkflowSheets(a.wiring, (title) => newSheet(title, '—'), project, cat);
   if (project.settings.pdfAssembly) for (const w of a.wiring) {
     drawAssemblySheet(newSheet(`Montagem — sinal — ${w.name}`, '—'), project, cat, w, 'data', a.power);
     drawAssemblySheet(newSheet(`Montagem — corrente — ${w.name}`, '—'), project, cat, w, 'power', a.power);
   }
-  if (hasStructures(project)) drawStructuresSheet(newSheet('Estruturas truss — peças e cargas', '—'), project, a);
-  if (a.stages.length) drawStagesSheet(newSheet('Estrados — planta, alçado e peças', '—'), project, a);
   for (const r of a.rigs) if (r.mode !== 'none') drawRigSheet(newSheet(`Estrutura — ${r.name}`, '—'), project, cat, r);
-  if (a.power.boards.length) drawBoardsSheet(newSheet('Quadros elétricos — paredes LED', '—'), project, a.power);
+  if (a.power.boards.length) drawBoardsSheet(newSheet('Quadros elétricos — ledwalls', '—'), project, a.power);
   if (project.diagram.nodes.length) drawDiagramSheet(newSheet('Diagrama de sinal', '—'), project, cat);
 
   // ── Folhas seguintes: mapas ─────────────────────────────────────────────
-  const ROW = 5.6, X = FRAME.x0 + 5, LIMIT = FRAME.y0 + TB.h + 6;
+  const ROW = 6.4, X = FRAME.x0 + 5, LIMIT = FRAME.y0 + TB.h + 6;
   let s = newSheet('Mapas de equipamento e quadro elétrico', '—');
   let y = FRAME.y1 - 10;
   const ensure = (need: number) => {
@@ -379,7 +457,7 @@ export async function buildPdf(project: Project, cat: Catalog, analysis?: Analys
     s.rect(X, y - ROW, W, ROW, 0.35, LIGHT);
     let cx = X;
     for (const c of cols) {
-      s.text(s.fit(c.h, 6, c.w - 2, true), c.a === 'r' ? cx + c.w - 1.2 : cx + 1.2, y - ROW + 1.7, 6, { bold: true, anchor: c.a === 'r' ? 'r' : 'l' });
+      s.text(s.fit(c.h, 7, c.w - 2, true), c.a === 'r' ? cx + c.w - 1.2 : cx + 1.2, y - ROW + 1.9, 7, { bold: true, anchor: c.a === 'r' ? 'r' : 'l' });
       cx += c.w;
     }
     y -= ROW;
@@ -387,7 +465,7 @@ export async function buildPdf(project: Project, cat: Catalog, analysis?: Analys
   const table = (title: string, cols: Col[], rows: string[][]) => {
     if (!rows.length) return;
     ensure(ROW * 3 + 8);
-    s.text(title, X, y - 3.5, 9, { bold: true });
+    s.text(title, X, y - 3.5, 10, { bold: true });
     y -= 6;
     header(cols);
     const W = cols.reduce((t, c) => t + c.w, 0);
@@ -396,7 +474,7 @@ export async function buildPdf(project: Project, cat: Catalog, analysis?: Analys
       let cx = X;
       s.line(X, y - ROW, X + W, y - ROW, 0.1, GREY);
       cols.forEach((c, i) => {
-        s.text(s.fit(r[i] ?? '', 6.5, c.w - 2), c.a === 'r' ? cx + c.w - 1.2 : cx + 1.2, y - ROW + 1.7, 6.5, { anchor: c.a === 'r' ? 'r' : 'l', bold: i === 0 });
+        s.text(s.fit(r[i] ?? '', 7.5, c.w - 2), c.a === 'r' ? cx + c.w - 1.2 : cx + 1.2, y - ROW + 1.9, 7.5, { anchor: c.a === 'r' ? 'r' : 'l', bold: i === 0 });
         cx += c.w;
       });
       y -= ROW;
@@ -426,7 +504,7 @@ export async function buildPdf(project: Project, cat: Catalog, analysis?: Analys
     ];
   }).filter((r) => r.length > 0));
 
-  table('MAPA DE PAREDES LED', [
+  table('MAPA DE LEDWALLS', [
     { h: 'Ref.', w: 24 }, { h: 'Painel', w: 68 }, { h: 'Matriz', w: 18, a: R }, { h: 'L × A (m)', w: 28, a: R }, { h: 'Resolução (px)', w: 30, a: R },
     { h: 'Pitch', w: 13, a: R }, { h: 'Nits', w: 14, a: R }, { h: 'Área (m2)', w: 17, a: R }, { h: 'Peso (kg)', w: 18, a: R }, { h: 'P máx. (W)', w: 20, a: R },
     { h: 'P méd. (W)', w: 20, a: R }, { h: 'I máx. (A)', w: 18, a: R }, { h: 'Circ. 16 A', w: 17, a: R }, { h: 'Portas 1G', w: 17, a: R },
@@ -441,7 +519,7 @@ export async function buildPdf(project: Project, cat: Catalog, analysis?: Analys
   if (sp.length) {
     const name = (id: string) => a.ledWalls.find((l) => l.id === id)?.name ?? id;
     const gap = (g: { name: string; gapM: number } | null) => !g ? '—' : g.gapM < -0.001 ? `sobreposta ${num(-g.gapM)} (${g.name})` : `${num(Math.max(0, g.gapM))} (${g.name})`;
-    table('POSIÇÃO DAS PAREDES LED', [
+    table('POSIÇÃO DOS LEDWALLS', [
       { h: 'Ref.', w: 40 }, { h: 'Base ao chão (m)', w: 30, a: R }, { h: 'Ao LED à direita (m)', w: 60 }, { h: 'Ao LED por cima (m)', w: 60 },
     ], sp.map((x) => [name(x.id), num(x.floorM), gap(x.right), gap(x.above)]));
   }
@@ -454,8 +532,12 @@ export async function buildPdf(project: Project, cat: Catalog, analysis?: Analys
     num(f.map.coverage * 100, 0), num(f.map.overlap * 100, 0), int(f.map.luxAvg), int(f.map.maxLux), int(f.map.nitsAvg),
   ]));
 
-  table('LISTA DE MATERIAL', [{ h: 'Qt.', w: 16, a: R }, { h: 'Tipo', w: 36 }, { h: 'Marca', w: 44 }, { h: 'Modelo', w: 120 }],
-    a.bom.map((b) => [String(b.qty), b.kind, b.brand, b.model]));
+  // Lista de material por categorias, cada uma com a sua tabela.
+  // Power: os circuitos de cada ledwall entram na lista, ao lado do material físico.
+  const powerLines = a.wiring.filter((r) => r.power.length).map((r) => ({ qty: r.power.length, kind: 'Circuito', brand: '', model: `${r.wiring.circuitA} A a 230 V — ${r.name} (${int(r.power.reduce((t, c) => t + c.load, 0))} W máx.)` }));
+  for (const [name, lines] of bomByCategory([...a.bom, ...powerLines]))
+    table(`LISTA DE MATERIAL — ${name.toUpperCase()}`, [{ h: 'Qt.', w: 16, a: R }, { h: 'Tipo', w: 36 }, { h: 'Marca', w: 44 }, { h: 'Modelo', w: 120 }],
+      lines.map((b) => [String(b.qty), b.kind, b.brand, b.model]));
 
   const t = a.totals;
   table('QUADRO ELÉTRICO — RESUMO', [{ h: 'Grandeza', w: 80 }, { h: 'Valor', w: 50, a: R }], [

@@ -46,7 +46,7 @@ export function nodePorts(node: DiagNode, project: Project, cat: Catalog): PortG
 export function nodeSubtitle(node: DiagNode, project: Project, cat: Catalog): string {
   if (node.kind === 'device') { const d = cat.device(node.device ?? ''); return d ? `${d.brand} ${d.model}` : 'Dispositivo desconhecido'; }
   const item = project.items.find((i) => i.id === node.ref);
-  if (node.kind === 'ledwall') return item?.type === 'ledwall' ? `Parede LED · ${cat.led(item.panel)?.model ?? ''}` : 'Parede LED removida';
+  if (node.kind === 'ledwall') return item?.type === 'ledwall' ? `Ledwall · ${cat.led(item.panel)?.model ?? ''}` : 'Ledwall removido';
   if (node.kind === 'projector') { const p = item?.type === 'projector' ? cat.projector(item.model) : undefined; return p ? `${p.brand} ${p.model}` : 'Projetor removido'; }
   return 'Personalizado';
 }
@@ -165,7 +165,7 @@ export function removeNode(diagram: Diagram, id: string): void {
   diagram.links = diagram.links.filter((l) => l.from.node !== id && l.to.node !== id);
 }
 
-/** Remove ligações cujos nós ou portas deixaram de existir (ex.: a parede passou a ter menos portas). */
+/** Remove ligações cujos nós ou portas deixaram de existir (ex.: o ledwall passou a ter menos portas). */
 export function pruneDiagram(project: Project, cat: Catalog): void {
   const d = project.diagram;
   const ok = (p: DiagPort) => {
@@ -176,7 +176,7 @@ export function pruneDiagram(project: Project, cat: Catalog): void {
   d.links = d.links.filter((l) => ok(l.from) && ok(l.to));
 }
 
-/** Cria o diagrama base a partir da cena: fonte → controladoras → paredes LED, e fonte → projetores. */
+/** Cria o diagrama base a partir da cena: fonte → controladoras → ledwalls, e fonte → projetores. */
 export function generateDiagram(project: Project, cat: Catalog): Diagram {
   const d: Diagram = { nodes: [], links: [] };
   const node = (n: Omit<DiagNode, 'id'>): DiagNode => { const x = { ...n, id: newId('n') }; d.nodes.push(x); return x; };
@@ -196,7 +196,7 @@ export function generateDiagram(project: Project, cat: Catalog): Diagram {
     }
   };
 
-  // Projetores em cima; cada controladora fica à altura da sua parede, para os cabos não passarem por trás de caixas.
+  // Projetores em cima; cada controladora fica à altura do seu ledwall, para os cabos não passarem por trás de caixas.
   let y = 40;
   for (const item of project.items) {
     if (item.type !== 'projector') continue;
@@ -222,7 +222,7 @@ export function generateDiagram(project: Project, cat: Catalog): Diagram {
       const ledOut = proc.ports.find((g) => g.dir === 'out' && g.type === 'led')?.id ?? 'out-led';
       const fib = res.fiber;
       if (fib?.converter && fib.links.length) {
-        // Fibra: OPT da controladora → OPT do conversor; Ethernet do conversor → portas da parede.
+        // Fibra: OPT da controladora → OPT do conversor; Ethernet do conversor → portas do ledwall.
         const conv = fib.converter;
         // A n.ª OPT conta por ordem em todos os grupos de portas de fibra (há equipamentos com um grupo por OPT).
         // Se o equipamento tiver grupos de backup à parte (etiqueta «BK» / «backup»), as fibras de backup vão para esses.

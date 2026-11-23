@@ -47,7 +47,7 @@ export interface StructureResult {
   dims: StructureDims;
   /** Peso próprio: troços, cantos e bases. */
   selfKg: number;
-  /** Carga pendurada nas vigas (projetores e paredes LED). */
+  /** Carga pendurada nas vigas (projetores e ledwalls). */
   loadKg: number;
   totalKg: number;
   /** Estimativa da carga no chão por perna (distribuição simples pelos apoios; não é cálculo estrutural). */
@@ -73,7 +73,7 @@ export interface Analysis {
   ledWalls: LedWallResult[];
   /** Altura ao chão e distância às paredes vizinhas (mesma ordem de `ledWalls`). */
   ledSpacing: LedSpacing[];
-  /** Cablagem de cada parede LED (mesma ordem de `ledWalls`). */
+  /** Cablagem de cada ledwall (mesma ordem de `ledWalls`). */
   wiring: WiringResult[];
   surfaces: SurfaceResult[];
   /** Quadros elétricos, saídas e fases dos circuitos LED. */
@@ -84,7 +84,7 @@ export interface Analysis {
   trussParts: TrussPartResult[];
   /** Estruturas de truss paramétricas. */
   structures: StructureResult[];
-  /** Estrutura de cada parede LED (mesma ordem de `ledWalls`). */
+  /** Estrutura de cada ledwall (mesma ordem de `ledWalls`). */
   rigs: RigResult[];
   /** Estrados Prolyte StageDex. */
   stages: StageResult[];
@@ -154,7 +154,7 @@ export function analyzeProject(project: Project, cat: Catalog, mapRes: [number, 
 
   const rigs = project.items.filter((i): i is LedWallItem => i.type === 'ledwall')
     .map((w) => analyzeRig(w, cat.led(w.panel), project, (id) => { const p = project.items.find((i) => i.id === id) as { model?: string; frame?: boolean } | undefined; return projectorKg(cat.projector(p?.model ?? ''), p ?? {}); }));
-  // Paredes penduradas numa truss somam-se à carga dessa truss.
+  // Ledwalls penduradas numa truss somam-se à carga dessa truss.
   for (const r of rigs) {
     const w = project.items.find((i) => i.id === r.id) as LedWallItem;
     const t = r.mode === 'flown' && w.rig?.truss ? trusses.find((x) => x.id === w.rig!.truss) : undefined;
@@ -180,7 +180,7 @@ export function analyzeProject(project: Project, cat: Catalog, mapRes: [number, 
       const r = tr.find((t) => t.id === `${s.id}:${key}`);
       if (!r) continue;
       const proj = list.filter((x) => x.beam === r.id), projKg = proj.reduce((x, y) => x + y.kg, 0);
-      // Peso próprio e outras cargas (paredes LED) a meias; projetores pela posição na viga.
+      // Peso próprio e outras cargas (ledwalls) a meias; projetores pela posição na viga.
       const even = r.weightKg + (r.loadKg - projKg);
       legKg[a] += even / 2; legKg[b] += even / 2;
       for (const x of proj) { legKg[a] += x.kg * (1 - x.t); legKg[b] += x.kg * x.t; }

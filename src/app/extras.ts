@@ -1,4 +1,4 @@
-// Janelas extra: sala imersiva, fachada, vista 2D de frente de uma parede LED e todas as controladoras LED.
+// Janelas extra: sala imersiva, fachada, vista 2D de frente de um ledwall e todas as controladoras LED.
 import type { Catalog } from '../core/db';
 import type { LedWallItem, Project, SurfaceItem } from '../core/model';
 import type { Analysis } from '../core/report';
@@ -133,7 +133,7 @@ export function openLedFront(w: LedWallItem, cat: Catalog, analysis: Analysis): 
   modal(`Vista de frente — ${w.name}`, body, (close) => [h('span', { class: 'spacer' }), h('button', { onclick: close }, 'Fechar')], 'wide');
 }
 
-/** Todas as controladoras LED do projeto, cada uma com a sua cor e caixa, e as portas usadas por parede. */
+/** Todas as controladoras LED do projeto, cada uma com a sua cor e caixa, e as portas usadas por ledwall. */
 export function openProcessors(project: Project, analysis: Analysis): void {
   const HUES = ['#4c6ef5', '#12b886', '#fab005', '#e64980', '#7950f2', '#15aabf', '#fd7e14', '#82c91e'];
   const cards: HTMLElement[] = [];
@@ -171,9 +171,9 @@ export function openProcessors(project: Project, analysis: Analysis): void {
   }
   const missing = analysis.wiring.filter((r) => !r.processor).map((r) => r.name);
   const body = h('div', { class: 'body' },
-    cards.length ? h('div', { class: 'pgrid' }, ...cards) : h('p', { class: 'note' }, 'Nenhuma parede tem controladora escolhida (Cablagem LED → controladora).'),
+    cards.length ? h('div', { class: 'pgrid' }, ...cards) : h('p', { class: 'note' }, 'Nenhum ledwall tem controladora escolhida (Cablagem LED → controladora).'),
     missing.length ? h('p', { class: 'warning' }, `Sem controladora: ${missing.join(', ')}.`) : null,
-    h('p', { class: 'note' }, 'Cada caixa é uma controladora; as portas estão pintadas com a cor da cadeia (a mesma dos desenhos de cablagem). Passa o rato por cima de uma porta para ver a parede, os painéis e a carga. B = backup.'));
+    h('p', { class: 'note' }, 'Cada caixa é uma controladora; as portas estão pintadas com a cor da cadeia (a mesma dos desenhos de cablagem). Passa o rato por cima de uma porta para ver o ledwall, os painéis e a carga. B = backup.'));
   void project;
   modal('Controladoras LED do projeto', body, (close) => [h('span', { class: 'spacer' }), h('button', { onclick: close }, 'Fechar')], 'wide');
   void backupLabel;

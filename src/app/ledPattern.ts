@@ -1,5 +1,5 @@
-// Pixel map de uma parede LED à resolução real: padrão, painéis numerados, portas da cablagem, guias e ficha.
-// Desenhado em coordenadas de píxel do LED; quando a parede é maior do que o canvas aceita (ou na vista 3D),
+// Pixel map de um ledwall à resolução real: padrão, painéis numerados, portas da cablagem, guias e ficha.
+// Desenhado em coordenadas de píxel do LED; quando o ledwall é maior do que o canvas aceita (ou na vista 3D),
 // o mesmo desenho é feito à escala.
 import type { Catalog } from '../core/db';
 import { LedWallItem, Settings, wiringOf } from '../core/model';
@@ -249,7 +249,7 @@ export function drawClock(g: CanvasRenderingContext2D, A: LedAnim, now: number, 
  * Pixel map animado: a imagem estática é desenhada uma vez e, a cada frame, copiada (com rotação de hue) e
  * coberta pelo varrimento e pelo relógio. O tempo vem do relógio do sistema, para todas as saídas ficarem em fase.
  */
-/** O que a saída e a gravação precisam de um sinal animado (uma parede ou o canvas inteiro). */
+/** O que a saída e a gravação precisam de um sinal animado (um ledwall ou o canvas inteiro). */
 export interface Animator {
   readonly base: LedRender | null;
   readonly fps: number;

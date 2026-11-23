@@ -1,4 +1,4 @@
-// Folhas adicionais do PDF: cablagem de cada parede LED e diagrama de sinal.
+// Folhas adicionais do PDF: cablagem de cada ledwall e diagrama de sinal.
 import type { Catalog, Signal } from '../core/db';
 import type { Project } from '../core/model';
 import { CHAIN_COLORS, ChainInfo, UnitInfo, WiringResult, backupLabel, ctrlText, fiberFeedLabel, fiberText, inputLimit, unitText } from '../core/wiring';
@@ -17,11 +17,11 @@ function viewTag(s: Sheet, x: number, y: number, index: number, title: string, s
   s.text(sub, x + 12.5, y + 3, 6.5, { color: GREY });
 }
 
-function drawChains(s: Sheet, box: { x: number; y: number; w: number; h: number }, r: WiringResult, chains: ChainInfo[], prefix: string, aspect: number, zones: UnitInfo[] = []): void {
+function drawChains(s: Sheet, box: { x: number; y: number; w: number; h: number }, r: WiringResult, chains: ChainInfo[], prefix: string, aspect: number, zones: UnitInfo[] = [], reserve = 0): void {
   s.rect(box.x, box.y, box.w, box.h, 0.18);
-  const availW = box.w - 24, availH = box.h - 30;
+  const availW = box.w - 24, availH = box.h - (reserve ? 27 : 30) - reserve;
   const t = Math.min(availW / r.cols, availH / (r.rows * aspect), 22), th = t * aspect;
-  const x0 = box.x + (box.w - r.cols * t) / 2, y0 = box.y + 14 + (box.h - 14 - r.rows * th) / 2;
+  const x0 = box.x + (box.w - r.cols * t) / 2, y0 = box.y + 14 + reserve + (box.h - 14 - reserve - r.rows * th) / 2;
   const cx = (i: number) => x0 + (i % r.cols) * t + t / 2;
   const cy = (i: number) => y0 + Math.floor(i / r.cols) * th + th / 2;
 
@@ -60,6 +60,82 @@ function drawChains(s: Sheet, box: { x: number; y: number; w: number; h: number 
   }
 }
 
+/**
+ * Controladoras de um ledwall, desenhadas por baixo da grelha do sinal: uma caixa por unidade com as portas em fila,
+ * cada porta na cor do circuito que alimenta. Porta cheia = MAIN; porta com aro = BACKUP (a cor é a do circuito que
+ * protege); porta vazia = livre. Com controladoras de backup em espelho, a fila BACKUP fica na caixa da principal
+ * a que corresponde. `h` é a altura que a faixa ocupa (0 se a controladora não tem portas conhecidas); `k` aumenta tudo.
+ */
+function ctrlStrip(s: Sheet, r: WiringResult, maxW: number, k = 1): { h: number; draw: (x: number, y: number, w: number) => void } {
+  const ports = r.processor?.led?.ethPorts ?? 0;
+  if (!ports || !r.processor) return { h: 0, draw: () => undefined };
+  const PORT = 4.2 * k, ROW = 4.5 * k, HEAD = 4.4 * k, GAP = 4, TAG = 11.5 * k, F = 5.5 * k;
+  interface Port { n: number; color?: string; backup: boolean }
+  interface Unit { label: string; rows: { tag: string; ports: Port[] }[]; w: number; h: number }
+  const colorOf = (c: number) => CHAIN_COLORS[c % CHAIN_COLORS.length];
+  const backedBy = (g: number) => r.backup.ports.findIndex((bp, c) => bp === g && !!r.data[c]?.tiles.length);
+  const mk = (label: string, rows: Unit['rows']): Unit => ({
+    label, rows, h: HEAD + rows.length * ROW + 1.2 * k,
+    w: Math.max(TAG + Math.max(...rows.map((x) => x.ports.length)) * PORT + 2.5 * k, s.width(label, F, true) + 4 * k),
+  });
+  const nMain = Math.max(1, r.processorsNeeded), mirror = r.backup.mode === 'processor';
+  const bp = mirror ? r.backup.processor ?? r.processor : null, bPorts = bp?.led?.ethPorts ?? ports, nB = mirror ? Math.max(1, r.backup.processors) : 0;
+  const backupRow = (u: number): Port[] => Array.from({ length: bPorts }, (_, i): Port => {
+    const c = backedBy(u * bPorts + i);
+    return c >= 0 ? { n: i + 1, color: colorOf(c), backup: true } : { n: i + 1, backup: false };
+  });
+  const units: Unit[] = [];
+  for (let u = 0; u < nMain; u++) {
+    const list = Array.from({ length: ports }, (_, i): Port => {
+      const g = u * ports + i, c = r.backup.mode === 'ports' ? backedBy(g) : -1;
+      if (r.data[g]?.tiles.length) return { n: i + 1, color: colorOf(g), backup: false };
+      return c >= 0 ? { n: i + 1, color: colorOf(c), backup: true } : { n: i + 1, backup: false };
+    });
+    const rows = [{ tag: 'MAIN', ports: list }];
+    // Espelho com o mesmo n.º de unidades: a de backup #n fica na caixa da principal #n.
+    if (mirror && nB === nMain) rows.push({ tag: 'BACKUP', ports: backupRow(u) });
+    const twin = rows.length > 1 && bp && bp.model !== r.processor.model ? ` + ${bp.model}` : '';
+    units.push(mk(`${r.processor.brand} ${r.processor.model}${twin}${nMain > 1 ? ` #${u + 1}` : ''}`, rows));
+  }
+  if (mirror && nB !== nMain && bp) for (let u = 0; u < nB; u++) units.push(mk(`${bp.brand} ${bp.model}${nB > 1 ? ` #${u + 1}` : ''} (backup)`, [{ tag: 'BACKUP', ports: backupRow(u) }]));
+  // Em linha, lado a lado; passam à linha seguinte quando não cabem na largura.
+  const lines: Unit[][] = [[]];
+  let used = 0;
+  for (const u of units) {
+    const cur = lines[lines.length - 1];
+    if (cur.length && used + GAP + u.w > maxW) { lines.push([u]); used = u.w; } else { used += (cur.length ? GAP : 0) + u.w; cur.push(u); }
+  }
+  const lineH = lines.map((l) => Math.max(...l.map((u) => u.h)));
+  return {
+    h: lineH.reduce((a, b) => a + b + 2, 0),
+    draw: (x, y, w) => {
+      let top = y + lineH.reduce((a, b) => a + b + 2, 0) - 2;
+      lines.forEach((line, li) => {
+        const total = line.reduce((a, u) => a + u.w, 0) + GAP * (line.length - 1);
+        let bx = x + (w - total) / 2;
+        for (const u of line) {
+          const by = top - u.h;
+          s.rect(bx, by, u.w, u.h, 0.3);
+          s.text(u.label, bx + 1.6 * k, top - HEAD + 1.1 * k, F, { bold: true });
+          u.rows.forEach((row, ri) => {
+            const py = top - HEAD - (ri + 1) * ROW + 0.5 * k, S = PORT - 0.7 * k;
+            s.text(row.tag, bx + 1.6 * k, py + S / 2 - 0.75 * k, 4.6 * k, { bold: true, color: GREY });
+            row.ports.forEach((pt, i) => {
+              const px = bx + TAG + i * PORT;
+              if (pt.color && !pt.backup) s.rect(px, py, S, S, 0, hex(pt.color));
+              else if (pt.color) { s.rect(px, py, S, S, 0, hex(pt.color)); s.rect(px + 0.7 * k, py + 0.7 * k, S - 1.4 * k, S - 1.4 * k, 0, WHITE); }
+              else s.rect(px, py, S, S, 0.1);
+              s.text(String(pt.n), px + S / 2, py + S / 2 - 0.75 * k, (pt.n > 9 ? 4 : 4.6) * k, { anchor: 'c', bold: !!pt.color, color: pt.color && !pt.backup ? WHITE : pt.color ? BLACK : GREY });
+            });
+          });
+          bx += u.w + GAP;
+        }
+        top -= lineH[li] + 2;
+      });
+    },
+  };
+}
+
 function chainTable(s: Sheet, x: number, top: number, title: string, heads: [string, number][], rows: { color: string; cells: string[]; over: boolean }[], maxRows: number): void {
   const H = 4.6, W = heads.reduce((a, [, w]) => a + w, 0);
   s.text(title, x, top, 8, { bold: true });
@@ -91,8 +167,10 @@ function drawWiringSheet(s: Sheet, project: Project, cat: Catalog, r: WiringResu
     { x: FRAME.x0, y: split, w: mid - FRAME.x0, h: FRAME.y1 - split },
     { x: mid, y: split, w: FRAME.x1 - mid, h: FRAME.y1 - split },
   ];
-  drawChains(s, boxes[0], r, r.data, 'P', aspect, r.units);
-  viewTag(s, boxes[0].x, boxes[0].y, 1, 'SINAL', `Vista de frente · ${r.cols} × ${r.rows} tiles · círculo = início, quadrado = fim`);
+  const strip = ctrlStrip(s, r, boxes[0].w - 16, 1.35);
+  drawChains(s, boxes[0], r, r.data, 'P', aspect, r.units, strip.h ? strip.h + 3 : 0);
+  strip.draw(boxes[0].x, boxes[0].y + 11.5, boxes[0].w);
+  viewTag(s, boxes[0].x, boxes[0].y, 1, 'SINAL', `Vista de frente · ${r.cols} × ${r.rows} tiles · círculo = início, quadrado = fim · em baixo: portas das controladoras na cor de cada circuito`);
   drawChains(s, boxes[1], r, r.power, 'C', aspect);
   viewTag(s, boxes[1].x, boxes[1].y, 2, 'CORRENTE', `Vista de frente · circuitos de ${r.wiring.circuitA} A a 80 %`);
 
@@ -146,17 +224,19 @@ function drawWiringSheet(s: Sheet, project: Project, cat: Catalog, r: WiringResu
     s.text(s.fit(`! ${w}`, 6, TB.w - 8), bx + 4, wy - i * 4.2, 6, { color: rgb(0.75, 0.1, 0.1) }));
 }
 
-/** Paredes por folha quando há mais do que uma: sinal e corrente lado a lado, uma parede por faixa. */
+/** Ledwalls por folha quando há mais do que uma: sinal e corrente lado a lado, um ledwall por faixa. */
 const WALLS_PER_SHEET = 4;
 
 /**
- * Cablagem de todas as paredes LED: sinal e corrente na mesma folha. Uma parede ocupa a folha inteira, com as
+ * Cablagem de todos os ledwalls: sinal e corrente na mesma folha. Um ledwall ocupa a folha inteira, com as
  * tabelas de portas e circuitos; várias repartem a folha em faixas, e só com mais de quatro se passa a outra folha.
  */
 export function drawLedWiringSheets(walls: WiringResult[], newSheet: (title: string) => Sheet, project: Project, cat: Catalog, plan?: PowerPlan): void {
   if (!walls.length) return;
   if (walls.length === 1) { drawWiringSheet(newSheet(`Cablagem LED — sinal e corrente — ${walls[0].name}`), project, cat, walls[0], plan); return; }
-  const pages = Math.ceil(walls.length / WALLS_PER_SHEET), per = Math.ceil(walls.length / pages);
+  // Com controladoras de backup (ou muitas principais) a faixa das controladoras é mais alta: aí cabem três ledwalls por folha.
+  const cap = walls.some((w) => w.backup.mode === 'processor' || w.processorsNeeded > 2) ? 3 : WALLS_PER_SHEET;
+  const pages = Math.ceil(walls.length / cap), per = Math.ceil(walls.length / pages);
   for (let p = 0; p < pages; p++) {
     const group = walls.slice(p * per, (p + 1) * per);
     const s = newSheet(`Cablagem LED — sinal e corrente${pages > 1 ? ` (${p + 1}/${pages})` : ''}`);
@@ -167,7 +247,9 @@ export function drawLedWiringSheets(walls: WiringResult[], newSheet: (title: str
       const panel = wall?.type === 'ledwall' ? cat.led(wall.panel) : undefined;
       const aspect = panel ? panel.panel.h / panel.panel.w : 1;
       const used = r.data.filter((c) => c.tiles.length).length;
-      drawChains(s, { x: FRAME.x0, y, w: mid - FRAME.x0, h: rowH }, r, r.data, 'P', aspect, r.units);
+      const strip = ctrlStrip(s, r, mid - FRAME.x0 - 16);
+      drawChains(s, { x: FRAME.x0, y, w: mid - FRAME.x0, h: rowH }, r, r.data, 'P', aspect, r.units, strip.h ? strip.h + 3 : 0);
+      strip.draw(FRAME.x0, y + 11.5, mid - FRAME.x0);
       viewTag(s, FRAME.x0, y, k * 2 + 1, s.fit(`${r.name} — SINAL`, 9, mid - FRAME.x0 - 20, true),
         s.fit(`${r.cols} × ${r.rows} tiles · ${r.resX} × ${r.resY} px · ${ctrlText(r)} · ${used} portas${r.backup.mode !== 'none' ? ' · com backup' : ''}`, 6.5, mid - FRAME.x0 - 18));
       drawChains(s, { x: mid, y, w: FRAME.x1 - mid, h: rowH }, r, r.power, 'C', aspect);
@@ -180,7 +262,8 @@ export function drawLedWiringSheets(walls: WiringResult[], newSheet: (title: str
     s.text('LEGENDA', FRAME.x0 + 4, bottom - 6, 8, { bold: true });
     const legend = ['Vistas de frente. Círculo = entrada do cabo (P = porta da controladora, C = circuito); quadrado = fim da cadeia.',
       'Cada cor é uma cadeia. Tracejado = zona de cada controladora, com o recorte de imagem que ela recebe.',
-      'Portas, píxeis e saídas dos quadros: ver «Sinal — das fontes às controladoras» e «Quadros elétricos».'];
+      'Por baixo de cada ledwall: as controladoras, com cada porta na cor do circuito que alimenta. Porta cheia = MAIN; porta com aro = BACKUP, na cor do circuito que protege; vazia = livre.',
+      'Píxeis por porta e saídas dos quadros: ver «Sinal — das fontes às controladoras» e «Quadros elétricos».'];
     legend.forEach((l, i) => s.text(s.fit(l, 6.5, TB.x - FRAME.x0 - 8), FRAME.x0 + 4, bottom - 11 - i * 4.2, 6.5, { color: GREY }));
     const warns = group.flatMap((r) => r.warnings.map((w) => `${r.name}: ${w}`));
     const room = Math.floor((bottom - 11 - legend.length * 4.2 - FRAME.y0 - 2) / 4);
@@ -193,19 +276,30 @@ const UNITS_PER_SHEET = 8;
 
 /**
  * Caminho do sinal: de cada saída da fonte (processador de vídeo ou media server) à entrada de cada controladora,
- * e daí às portas e à zona da parede que ela alimenta. Uma linha por controladora principal.
+ * e daí às portas e à zona do ledwall que ela alimenta. Uma linha por controladora principal.
  */
 export function drawLedWorkflowSheets(walls: WiringResult[], newSheet: (title: string) => Sheet, project: Project, cat: Catalog): void {
   const rows = walls.flatMap((r) => (r.units.length ? r.units : [null]).map((u) => ({ r, u })));
   if (!rows.length) return;
-  const pages = Math.ceil(rows.length / UNITS_PER_SHEET), per = Math.ceil(rows.length / pages);
+  // Altura de cada linha: o que as portas dessa controladora precisam (duas colunas de portas), no mínimo 26 mm.
+  const PORT_PITCH = 4.2;
+  const need = (x: (typeof rows)[number]) => Math.max(x.r.backup.mode === 'processor' ? 40 : 26, (x.u?.chains.length ?? 0) * PORT_PITCH + 18 + (x.r.backup.mode !== 'none' || x.r.fiber ? 4 : 0));
+  const room = FRAME.y1 - 12 - (TB.y + TB.h) - 4;
+  const groups: (typeof rows)[] = [[]];
+  let usedH = 0;
+  for (const x of rows) {
+    const g = groups[groups.length - 1];
+    if (g.length && (usedH + need(x) > room || g.length >= UNITS_PER_SHEET)) { groups.push([x]); usedH = need(x); }
+    else { g.push(x); usedH += need(x); }
+  }
+  const pages = groups.length;
   for (let p = 0; p < pages; p++) {
-    const group = rows.slice(p * per, (p + 1) * per);
+    const group = groups[p];
     const s = newSheet(`Sinal — das fontes às controladoras LED${pages > 1 ? ` (${p + 1}/${pages})` : ''}`);
     const bottom = TB.y + TB.h, top = FRAME.y1 - 12;
-    const rowH = Math.min(34, (top - bottom - 4) / group.length), bh = Math.min(22, rowH - 5);
+    const heights = group.map(need), tops = heights.map((_, i) => top - heights.slice(0, i).reduce((a, b) => a + b, 0));
     const X = { src: FRAME.x0 + 6, ctrl: FRAME.x0 + 112, wall: FRAME.x0 + 232, info: FRAME.x0 + 318 }, BW = 70;
-    const heads: [string, number][] = [['FONTE DE VÍDEO (processador ou media server)', X.src], ['CONTROLADORA LED', X.ctrl], ['ZONA DA PAREDE', X.wall], ['PORTAS E CARGA', X.info]];
+    const heads: [string, number][] = [['FONTE DE VÍDEO (processador ou media server)', X.src], ['CONTROLADORA LED', X.ctrl], ['ZONA DO LEDWALL', X.wall], ['CIRCUITOS — MAIN E BACKUP', X.info]];
     for (const [h, x] of heads) s.text(h, x, FRAME.y1 - 7, 7, { bold: true });
     s.line(FRAME.x0, top, FRAME.x1, top, 0.35);
     const arrow = (x1: number, x2: number, y: number, upper: string, lower: string) => {
@@ -215,8 +309,10 @@ export function drawLedWorkflowSheets(walls: WiringResult[], newSheet: (title: s
       s.text(s.fit(lower, 5.5, x2 - x1 - 3), (x1 + x2) / 2, y - 3.4, 5.5, { anchor: 'c', color: GREY });
     };
     group.forEach(({ r, u }, k) => {
-      const yc = top - (k + 0.5) * rowH, y0 = yc - bh / 2;
-      if (k) s.line(FRAME.x0, top - k * rowH, FRAME.x1, top - k * rowH, 0.08, GREY);
+      // Com controladora de backup, a principal sobe um pouco para a de backup caber por baixo, na mesma linha.
+      const twin = r.backup.mode === 'processor';
+      const rowH = heights[k], bh = Math.min(22, rowH - (twin ? 17 : 5)), yc = tops[k] - rowH / 2 + (twin ? 5.5 : 0), y0 = yc - bh / 2;
+      if (k) s.line(FRAME.x0, tops[k], FRAME.x1, tops[k], 0.08, GREY);
       const color = hex(CHAIN_COLORS[(u?.index ?? 0) % CHAIN_COLORS.length]);
       const link = inputLimit(r.processor, r.wiring.input), cap = r.processor?.led;
       const n = rows.findIndex((x) => x.r === r && x.u === u) + 1;
@@ -224,12 +320,25 @@ export function drawLedWorkflowSheets(walls: WiringResult[], newSheet: (title: s
       s.rect(X.src, y0, BW, bh, 0.3, LIGHT);
       s.text(`Saída ${n}`, X.src + 3, y0 + bh - 5, 8, { bold: true });
       s.text(u?.tiles ? `${u.w} × ${u.h} px @ ${r.wiring.fps} Hz · ${r.wiring.bitDepth} bit` : '—', X.src + 3, y0 + bh - 9.6, 6.5);
-      if (u?.tiles && r.units.length > 1) s.text(s.fit(`recorte da imagem da parede: X ${u.x}, Y ${u.y}`, 6, BW - 6), X.src + 3, y0 + bh - 13.6, 6, { color: GREY });
-      else if (u?.tiles) s.text('imagem inteira da parede', X.src + 3, y0 + bh - 13.6, 6, { color: GREY });
+      if (u?.tiles && r.units.length > 1) s.text(s.fit(`recorte da imagem do ledwall: X ${u.x}, Y ${u.y}`, 6, BW - 6), X.src + 3, y0 + bh - 13.6, 6, { color: GREY });
+      else if (u?.tiles) s.text('imagem inteira do ledwall', X.src + 3, y0 + bh - 13.6, 6, { color: GREY });
       arrow(X.src + BW, X.ctrl, yc, link.id === 'auto' ? 'vídeo' : link.label.split(' — ')[0], link.id === 'auto' ? 'entrada: ver ficha' : `máx. ${link.w} × ${link.h}`);
       // Controladora: modelo, unidade e quanto da entrada fica ocupado.
       s.rect(X.ctrl, y0, BW, bh, 0.3);
       s.rect(X.ctrl, y0, 2.2, bh, 0, color);
+      s.text('MAIN', X.ctrl + BW - 2, y0 + bh - 4.4, 6.5, { anchor: 'r', bold: true, color: GREY });
+      if (r.backup.mode === 'processor') {
+        const bp = r.backup.processor ?? r.processor, byb = y0 - 10.5, DASH = [1.4, 1.1];
+        s.rect(X.ctrl, byb, BW, 8, 0.3, LIGHT);
+        // A de backup recebe a mesma imagem e fecha o anel pelo último painel de cada circuito.
+        s.line(X.src + BW, byb + 4, X.ctrl, byb + 4, 0.3, GREY, DASH);
+        s.text('mesma imagem (2.ª saída ou splitter)', (X.src + BW + X.ctrl) / 2, byb + 5.2, 5.5, { anchor: 'c', color: GREY });
+        s.line(X.ctrl + BW, byb + 4, X.wall, byb + 4, 0.3, GREY, DASH);
+        s.polygon([[X.wall, byb + 4], [X.wall - 2.2, byb + 5.1], [X.wall - 2.2, byb + 2.9]], GREY, 1);
+        s.text('backup: entra pelo último painel de cada circuito', (X.ctrl + BW + X.wall) / 2, byb + 5.2, 5.5, { anchor: 'c', color: GREY });
+        s.text(s.fit(`${bp ? `${bp.brand} ${bp.model}` : 'Controladora'}${r.units.length > 1 ? ` #${(u?.index ?? 0) + 1}` : ''}`, 7, BW - 22, true), X.ctrl + 5, byb + 2.6, 7, { bold: true });
+        s.text('BACKUP', X.ctrl + BW - 2, byb + 2.6, 6.5, { anchor: 'r', bold: true, color: GREY });
+      }
       s.text(s.fit(r.processor ? `${r.processor.brand} ${r.processor.model}${r.units.length > 1 ? ` #${(u?.index ?? 0) + 1}` : ''}` : 'Controladora por escolher', 8, BW - 8, true), X.ctrl + 5, y0 + bh - 5, 8, { bold: true });
       s.text(s.fit(r.name, 6.5, BW - 8), X.ctrl + 5, y0 + bh - 9.6, 6.5);
       if (u?.tiles && cap) {
@@ -240,24 +349,45 @@ export function drawLedWorkflowSheets(walls: WiringResult[], newSheet: (title: s
       const ports = cap?.ethPorts ?? 0, mine = u?.chains ?? [];
       const first = mine.length ? (ports ? (mine[0] % ports) + 1 : mine[0] + 1) : 0, last = mine.length ? (ports ? (mine[mine.length - 1] % ports) + 1 : mine[mine.length - 1] + 1) : 0;
       arrow(X.ctrl + BW, X.wall, yc, mine.length ? `portas ${first}–${last}` : 'sem portas', r.fiber ? 'fibra + conversor → rede' : 'cabo de rede (Ethernet)');
-      // Miniatura da parede com a zona desta controladora.
+      // Miniatura do ledwall com a zona desta controladora.
       const mw = 72, mh = bh - 4, sc = Math.min(mw / r.cols, mh / r.rows), wx = X.wall + 2, wy = yc - (r.rows * sc) / 2 + 1.5;
       s.rect(wx, wy, r.cols * sc, r.rows * sc, 0.3, LIGHT);
       if (u?.tiles) s.rect(wx + u.col0 * sc, wy + u.row0 * sc, (u.col1 - u.col0) * sc, (u.row1 - u.row0) * sc, 0.3, color);
       s.text(s.fit(u?.tiles ? `colunas ${u.col0 + 1}–${u.col1} de ${r.cols} · linhas ${u.row0 + 1}–${u.row1} de ${r.rows}` : `${r.cols} × ${r.rows} tiles`, 5.5, 80), wx, wy - 3, 5.5, { color: GREY });
-      // Portas e carga.
-      const loads = mine.map((i) => r.data[i]);
-      const lines = [
-        `${mine.length} cadeias${ports ? ` de ${ports} portas` : ''} · ${u?.tiles ?? 0} tiles`,
-        loads.length ? `porta mais cheia: ${Math.round(Math.max(...loads.map((c) => c.usage)) * 100)} % de ${int(r.pxPerPort)} px` : '',
-        r.backup.mode === 'ports' ? 'backup: portas livres, cabo ao último painel' : r.backup.mode === 'processor' ? `backup: ${(r.backup.processor ?? r.processor)?.model ?? ''} espelho` : 'sem backup',
+      // Circuitos: uma linha por circuito de sinal, com a porta MAIN e a porta de BACKUP que o alimentam, tiles e carga.
+      const infoW = FRAME.x1 - X.info - 3;
+      let ty = tops[k] - 6;
+      s.text(s.fit(`${mine.length} circuitos${ports ? ` · controladora de ${ports} portas` : ''} · ${u?.tiles ?? 0} tiles`, 7, infoW, true), X.info, ty, 7, { bold: true });
+      ty -= 4.4;
+      const CX = { circ: X.info + 3.2, main: X.info + 17, bkp: X.info + 31, tiles: X.info + 56, load: X.info + infoW };
+      s.text('Circuito', CX.circ, ty, 6, { bold: true, color: GREY }); s.text('MAIN', CX.main, ty, 6, { bold: true, color: GREY });
+      s.text('BACKUP', CX.bkp, ty, 6, { bold: true, color: GREY }); s.text('Tiles', CX.tiles, ty, 6, { anchor: 'r', bold: true, color: GREY });
+      s.text('Carga', CX.load, ty, 6, { anchor: 'r', bold: true, color: GREY });
+      s.line(X.info, ty - 1.2, X.info + infoW, ty - 1.2, 0.1, GREY);
+      ty -= PORT_PITCH + 0.4;
+      // O n.º do circuito conta só as cadeias com painéis, pela ordem das portas do ledwall.
+      const order = r.data.map((c, i) => (c.tiles.length ? i : -1)).filter((i) => i >= 0);
+      const bProc = r.backup.mode === 'processor' ? r.backup.processor ?? r.processor : r.processor, bPorts = bProc?.led?.ethPorts ?? 0;
+      mine.forEach((ci, i) => {
+        const c = r.data[ci], pn = ports ? (ci % ports) + 1 : ci + 1, pct = Math.round(c.usage * 100), bp = r.backup.mode === 'none' ? undefined : r.backup.ports[ci];
+        const bUnit = bp !== undefined && bPorts ? Math.floor(bp / bPorts) : 0;
+        const bk = bp === undefined ? '—' : `P${bPorts ? (bp % bPorts) + 1 : bp + 1}${bUnit !== (u?.index ?? 0) ? ` #${bUnit + 1}` : ''}`;
+        const y = ty - i * PORT_PITCH, col = pct > 100 ? rgb(0.8, 0.1, 0.1) : BLACK, n = order.indexOf(ci) + 1 || ci + 1;
+        s.rect(X.info, y - 0.2, 2.2, 2.2, 0, hex(CHAIN_COLORS[ci % CHAIN_COLORS.length]));
+        s.text(`C${n}`, CX.circ, y, 6.5, { bold: true, color: col }); s.text(`P${pn}`, CX.main, y, 6.5, { color: col });
+        s.text(bk, CX.bkp, y, 6.5, { color: col }); s.text(String(c.tiles.length), CX.tiles, y, 6.5, { anchor: 'r', color: col });
+        s.text(`${pct} %`, CX.load, y, 6.5, { anchor: 'r', color: col });
+      });
+      const tail = [
+        r.backup.mode === 'ports' ? 'backup: portas livres, cabo ao último painel' : r.backup.mode === 'processor' ? `backup: ${(r.backup.processor ?? r.processor)?.model ?? ''} em espelho, cabo ao último painel` : '',
         r.fiber ? fiberText(r) ?? '' : '',
       ].filter(Boolean);
-      lines.forEach((l, i) => s.text(s.fit(l, 6, FRAME.x1 - X.info - 3), X.info, yc + (lines.length - 1) * 2 - i * 4 - 1, 6, { bold: i === 0 }));
+      const by = ty - mine.length * PORT_PITCH - 0.4;
+      tail.forEach((l, i) => s.text(s.fit(l, 6, infoW), X.info, by - i * 3.6, 6, { color: GREY }));
     });
-    // Resumo por parede e avisos de sinal, ao lado do carimbo.
+    // Resumo por ledwall e avisos de sinal, ao lado do carimbo.
     s.rect(FRAME.x0, FRAME.y0, TB.x - FRAME.x0, TB.h, 0.35);
-    s.text('PAREDES E CONTROLADORAS', FRAME.x0 + 4, bottom - 6, 8, { bold: true });
+    s.text('LEDWALLS E CONTROLADORAS', FRAME.x0 + 4, bottom - 6, 8, { bold: true });
     const shown = [...new Set(group.map((g) => g.r))];
     const sum = shown.map((r) => `${r.name}: ${r.resX} × ${r.resY} px (${num(r.totalPixels / 1e6, 2)} MP) — ${ctrlText(r)}`);
     const notes = shown.flatMap((r) => r.warnings.filter((w) => /controladora|excede|MP|unidades|Largura|Altura|largura|altura/i.test(w)).map((w) => `! ${r.name}: ${w}`));

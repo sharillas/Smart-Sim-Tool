@@ -54,14 +54,14 @@ export function createWiringTab(host: HTMLElement, ctx: AppCtx): Tab {
     host.replaceChildren();
     const list = walls();
     if (!list.length) {
-      host.append(h('div', { class: 'blank' }, 'Ainda não há paredes LED no projeto. Adiciona uma na aba Cena 3D.'));
+      host.append(h('div', { class: 'blank' }, 'Ainda não há ledwalls no projeto. Adiciona um na aba Cena 3D.'));
       return;
     }
     const wall = list.find((w) => w.id === wallId) ?? list[0];
     wallId = wall.id;
     const res = ctx.analysis().wiring.find((w) => w.id === wall.id);
     if (!res) {
-      host.append(h('div', { class: 'blank' }, 'O painel desta parede não está na base de dados.'));
+      host.append(h('div', { class: 'blank' }, 'O painel deste ledwall não está na base de dados.'));
       return;
     }
     const k = keys(layer), w = res.wiring;
@@ -79,16 +79,16 @@ export function createWiringTab(host: HTMLElement, ctx: AppCtx): Tab {
     const corners: [string, string][] = [['bl', 'Baixo, esquerda'], ['br', 'Baixo, direita'], ['tl', 'Cima, esquerda'], ['tr', 'Cima, direita']];
     const what = layer === 'data' ? 'porta' : 'circuito';
     return h('aside', { class: 'side' },
-      h('h2', {}, 'Parede'),
+      h('h2', {}, 'Ledwall'),
       h('div', { class: 'pad' },
-        labelled('Parede LED', pick(walls().map((x): [string, string] => [x.id, x.name]), wall.id, (v) => { wallId = v; active = 0; render(); })),
+        labelled('Ledwall', pick(walls().map((x): [string, string] => [x.id, x.name]), wall.id, (v) => { wallId = v; active = 0; render(); })),
         labelled('Controladora', pick(procs, w.processor, (v) => edit(wall, (x) => { x.processor = v; })), res.processor?.note),
         labelled('N.º de controladoras', pick([['0', `Automático (${res.processorsNeeded || 1})`], ...[2, 3, 4, 5, 6, 8].map((q): [string, string] => [String(q), `${q} — dividir o sinal`])], String(w.controllers ?? 0),
             (v) => edit(wall, (x) => { x.controllers = +v || undefined; })),
-            'Divide a parede em fatias de colunas, uma por controladora; cada uma recebe só o seu recorte da imagem. Só no encaminhamento automático e sem backup nas portas livres.'),
+            'Divide o ledwall em fatias de colunas, uma por controladora; cada uma recebe só o seu recorte da imagem. Só no encaminhamento automático e sem backup nas portas livres.'),
         labelled('Sinal de entrada (por controladora)', pick(inputChoices(res.processor).map((l): [string, string] => [l.id, l.label]), w.input ?? 'auto',
             (v) => edit(wall, (x) => { x.input = v === 'auto' ? undefined : v; })),
-            'O conector por onde o sinal entra (ficha da controladora) ou o que a fonte — Barco E2/E3/S3, media server — consegue dar por saída. Se a parede não couber, o sinal divide-se por mais controladoras.'),
+            'O conector por onde o sinal entra (ficha da controladora) ou o que a fonte — Barco E2/E3/S3, media server — consegue dar por saída. Se o ledwall não couber, o sinal divide-se por mais controladoras.'),
         h('div', { class: 'inline' },
           labelled('Frame rate', pick([24, 25, 30, 50, 60, 100, 120].map((f): [string, string] => [String(f), `${f} Hz`]), String(w.fps), (v) => edit(wall, (x) => { x.fps = +v; }))),
           labelled('Cor', pick([['8', '8 bit'], ['10', '10 bit']], String(w.bitDepth), (v) => edit(wall, (x) => { x.bitDepth = v === '10' ? 10 : 8; })))),
@@ -112,10 +112,10 @@ export function createWiringTab(host: HTMLElement, ctx: AppCtx): Tab {
         layer === 'data' && (w.backup ?? 'none') === 'processor' && labelled('Modelo da controladora de backup',
           pick([['', 'O mesmo da principal'], ...procs.slice(1)], w.backupProcessor ?? '', (v) => edit(wall, (x) => { x.backupProcessor = v; })),
           'Pode ser outro modelo (ex.: MX40 Pro principal e MCTRL4K de backup); a app avisa se não aguentar as cadeias.'),
-        layer === 'data' && labelled('Ligação controladora → parede',
+        layer === 'data' && labelled('Ligação controladora → ledwall',
           pick([['', 'Cabo de rede direto'], ...ctx.cat.devices().filter((d) => d.fiberMode).map((d): [string, string] => [d.id, `Fibra → ${d.brand} ${d.model} (${d.fiberMode === 'SM' ? 'single mode' : 'multimode'})`])],
             w.fiber?.on ? w.fiber.converter : '', (v) => edit(wall, (x) => { x.fiber = v ? { on: true, converter: v, lengthM: x.fiber?.lengthM ?? 100, backup: x.fiber?.backup ?? false } : undefined; })),
-          w.fiber?.on ? (fiberText(res) ?? '') : 'Com fibra: as OPT (SFP, LC duplex) da controladora vão a um conversor junto da parede, que dá as portas Ethernet aos painéis.'),
+          w.fiber?.on ? (fiberText(res) ?? '') : 'Com fibra: as OPT (SFP, LC duplex) da controladora vão a um conversor junto do ledwall, que dá as portas Ethernet aos painéis.'),
         layer === 'data' && w.fiber?.on && h('div', { class: 'inline' },
           labelled('Comprimento da fibra (m)', (() => {
             const i = h('input', { type: 'number', min: 1, step: 10, value: w.fiber!.lengthM });
@@ -136,14 +136,14 @@ export function createWiringTab(host: HTMLElement, ctx: AppCtx): Tab {
         h('p', { class: 'note' },
           `Escolhe a ${what} na lista à direita e arrasta o rato a partir do primeiro tile — para cima, baixo, esquerda ou direita — para desenhar a cobra. `
           + 'Voltar atrás com o rato desfaz. Começar num tile que já é da cadeia continua a partir dele. Botão direito retira um tile.'
-          + (manual ? '' : ' Ao desenhar, a parede passa a Manual.')),
+          + (manual ? '' : ' Ao desenhar, o ledwall passa a Manual.')),
         labelled('Vista', toggle([['f', 'De frente'], ['b', 'De trás']], mirror ? 'b' : 'f', (v) => { mirror = v === 'b'; render(); })),
       ),
       layer === 'power' ? h('h2', {}, 'Quadros elétricos') : h('h2', {}, 'Software da controladora'),
       h('div', { class: 'pad' }, layer === 'power' ? boardsPanel() : exportCsv(wall, res)));
   }
 
-  /** Quadros do projeto (servem todas as paredes): tipo, saídas e carga por fase. */
+  /** Quadros do projeto (servem todos os ledwalls): tipo, saídas e carga por fase. */
   function boardsPanel(): HTMLElement {
     const P = ctx.project(), plan = ctx.analysis().power, V = P.settings.mainsVoltage;
     const editP = (f: (c: PowerCfg) => void) => { ctx.commit(); const c = powerOf(P); f(c); P.power = c; ctx.changed(); };
@@ -220,7 +220,7 @@ export function createWiringTab(host: HTMLElement, ctx: AppCtx): Tab {
       plan.boards.length ? h('p', { class: 'note' },
         `Total: L1 ${n(plan.totalA[0], 1)} A · L2 ${n(plan.totalA[1], 1)} A · L3 ${n(plan.totalA[2], 1)} A a ${V} V. `
         + 'Os circuitos ligam-se sozinhos à fase mais leve; escolhe uma saída na lista à direita para a fixar.') :
-        h('p', { class: 'note' }, 'Acrescenta os quadros que vais usar: os circuitos de todas as paredes LED ligam-se às saídas (Socapex = 6 vias, CEE 16 A e Schuko = 1), a rodar as fases L1, L2 e L3.'),
+        h('p', { class: 'note' }, 'Acrescenta os quadros que vais usar: os circuitos de todos os ledwalls ligam-se às saídas (Socapex = 6 vias, CEE 16 A e Schuko = 1), a rodar as fases L1, L2 e L3.'),
       ...plan.warnings.map((w) => h('p', { class: 'warning' }, w)));
   }
 
@@ -329,7 +329,7 @@ export function createWiringTab(host: HTMLElement, ctx: AppCtx): Tab {
       e.preventDefault();
       draft = saved();
       strokeStart(draft, active, t);
-      try { svg.setPointerCapture(e.pointerId); } catch { /* sem captura: o traço continua enquanto o rato estiver na parede */ }
+      try { svg.setPointerCapture(e.pointerId); } catch { /* sem captura: o traço continua enquanto o rato estiver no ledwall */ }
       draw(draft, true);
     });
     svg.addEventListener('pointermove', (e) => {
@@ -346,7 +346,7 @@ export function createWiringTab(host: HTMLElement, ctx: AppCtx): Tab {
       draft = null;
       const wasAuto = res.wiring[k.mode] !== 'manual';
       edit(wall, (x) => { x[k.mode] = 'manual'; x[k.chains] = result; });
-      if (wasAuto) ctx.toast('A parede passou a Manual. "Repor automático" volta ao percurso calculado.');
+      if (wasAuto) ctx.toast('O ledwall passou a Manual. "Repor automático" volta ao percurso calculado.');
     };
     svg.addEventListener('pointerup', finish);
     svg.addEventListener('pointercancel', finish);

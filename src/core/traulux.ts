@@ -82,7 +82,7 @@ export function stackColumns(cols: number, pw: number, spacingM: number): number
 export function spiderLayout(w: LedWallItem, panel: DbLed, spacingM = 2): SpiderLayout {
   const cols = Math.max(1, Math.round(w.cols)), rows = Math.max(1, Math.round(w.rows));
   const H = rows * (panel.panel.h / 1000), pd = panel.panel.d / 1000;
-  // A torre tem de chegar ao topo da parede (o último braço fica 13 mm acima).
+  // A torre tem de chegar ao topo do ledwall (o último braço fica 13 mm acima).
   const need = SPIDER.baseH + H + SPIDER.armDy + 0.02 - SPIDER.towerY;
   const modules = Math.max(1, Math.ceil(need / SPIDER.module - 1e-6));
   const frames = ledColumns({ ...w, cols }, panel);

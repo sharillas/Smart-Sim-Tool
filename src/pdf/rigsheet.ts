@@ -1,4 +1,4 @@
-// Folha de estrutura de uma parede LED: vista de lado e de frente com pontos / stacks, números, veredicto e material.
+// Folha de estrutura de um ledwall: vista de lado e de frente com pontos / stacks, números, veredicto e material.
 import type { Catalog } from '../core/db';
 import type { LedWallItem, Project } from '../core/model';
 import { RIG_NOTE, RigResult, VERDICT_LABEL, rigOf } from '../core/rigging';
@@ -70,7 +70,7 @@ export function drawRigSheet(s: Sheet, project: Project, cat: Catalog, r: RigRes
     s.text(`${r.stacks} stacks · troço ${num(r.spanM, 2)} m · ${r.bases} base plates de ${num(rig.baseM, 1)} m`, fx + fw / 2, gy - 11.5, 6.5, { anchor: 'c', color: GREY });
   }
 
-  // Vista de lado (frente da parede à esquerda).
+  // Vista de lado (frente do ledwall à esquerda).
   const sx = fx + fw + 26, sd = (panel.panel.d / 1000) * k;
   s.text('VISTA DE LADO', sx, FRAME.y1 - 8, 7.5, { bold: true });
   s.rect(sx, wy, Math.max(0.8, sd), H * k, 0.35, LIGHT);

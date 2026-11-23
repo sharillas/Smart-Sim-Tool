@@ -50,9 +50,9 @@ test('Suspensa numa truss: motores automáticos e a carga soma-se à truss', () 
   const a = analyzeProject(proj, cat);
   near(a.trusses[0].loadKg, r.ledKg + r.hardwareKg, 1e-6);
   assert.ok(a.bom.some((l) => l.kind === 'Estrutura LED' && /Motor de corrente 500 kg/.test(l.model)));
-  // Parede mais larga do que a truss.
+  // Ledwall mais largo do que a truss.
   const wide = wall({ cols: 20, rig: { mode: 'flown', truss: 't', attach: 'clamp' } });
-  assert.ok(analyzeRig(wide, cat.led(PANEL), { ...emptyProject(), items: [t, wide] }).problems.some((x) => /mais larga/.test(x)));
+  assert.ok(analyzeRig(wide, cat.led(PANEL), { ...emptyProject(), items: [t, wide] }).problems.some((x) => /mais largo/.test(x)));
 });
 
 test('No chão: stacks a cada 2 m, derrube × 1,5 e lastro ≥ peso do LED', () => {

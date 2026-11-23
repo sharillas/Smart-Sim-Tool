@@ -151,6 +151,16 @@ Abre **`dist/SmartSim.html`** com duplo clique (Chrome ou Edge). Não precisa de
   - **Material e pesos:** cantos, bases, attachments e ligações (CCS6-600, CCS6-603, CCS6-605) na lista de material; peso próprio, carga pendurada e estimativa de carga no chão por perna.
   - **Truss:** X30V nova; visto «Vertical» para pernas; as paredes LED e o ajuste automático de projetores aceitam as vigas das estruturas.
   - **Sala / pavilhão:** chão, paredes e teto recebem projeção.
+- **1.5.0 — PDF técnico reorganizado:**
+  - **Folha 1, apresentação:** imagem 3D do projeto tirada da cena (vista de três quartos, com sombras, sem grelha nem ajudas de edição) e um resumo do projeto. Só sai quando o PDF é exportado pela aplicação.
+  - **Folha 2, vista 3D em traço:** axonometria de cima, inclinada, desenhada a partir da cena 3D (truss, pernas, escadas, suportes e projetores com a forma real), sem linhas escondidas.
+  - **Folhas 3 a 5:** planta, alçado e corte, cada um numa folha inteira e à maior escala que cabe, também tirados da cena 3D, com cotas nos dois eixos, linhas de chamada a tracejado, cada objeto na sua cor e os nomes na legenda.
+  - **Folha da cablagem LED:** por baixo de cada ledwall aparecem as controladoras, com as portas em fila e cada porta na cor do circuito que alimenta — porta cheia = MAIN, porta com aro = BACKUP (na cor do circuito que protege), vazia = livre. Com controladoras de backup em espelho, a fila BACKUP fica na caixa da principal.
+  - **Folha do sinal LED:** cada controladora com a etiqueta MAIN e, havendo controladora de backup, a de BACKUP por baixo, ligada à fonte e ao ledwall; ao lado, uma linha por circuito com a porta MAIN, a porta de BACKUP, tiles e carga.
+  - **Folha de estrados** (só se houver): alçado em cima, a toda a largura, e planta por baixo, cada um à sua escala; cotas dos palcos e das escadas (largura e quanto saem do palco); a lista ao lado tem só descrição, referência e quantidade, e as pernas dos estrados passam a chamar-se «pés». **Folha de truss** (só se houver) logo a seguir. Depois vêm a cablagem LED, os quadros, o diagrama e os mapas.
+  - **Desenho em traço:** cada peça leva um contorno escuro e as diagonais do truss entram no desenho, para os tubos, cantos, pés e corrimões não ficarem esbatidos.
+  - **Lista de material por categorias:** Projeção, Truss, Estrados e escadas, Ledwall, Power (com os circuitos de cada ledwall) e Sinal e outros, cada uma na sua tabela.
+  - **Nomenclatura:** «Ledwall» em vez de «Parede LED», na aplicação e no PDF.
 - **1.4.0:**
   - **Seleção múltipla e grupos:** Ctrl ou Shift + clique (na vista 3D ou na lista) junta objetos à seleção; movem-se e rodam juntos com o gizmo e com as setas, e apagam-se de uma vez. «Agrupar» guarda o conjunto: escolher um objeto do grupo escolhe o grupo todo.
   - **Truss e estruturas — peças calculadas:** ao escolher o tipo de truss e o comprimento (ou a largura, profundidade e altura de um box truss), o formulário mostra logo os troços de catálogo, cantos e bases necessários, com a cor e o peso de cada um.

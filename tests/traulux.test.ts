@@ -109,5 +109,7 @@ test('Spider: a folha de estrutura entra no PDF', async () => {
   const bytes = await buildPdf(project, cat, analysis);
   const doc = await PDFDocument.load(bytes);
   const none = await PDFDocument.load(await buildPdf({ ...project, items: [wall({ cols: 6, rows: 6, rig: { mode: 'none' } })] }, cat, analyzeProject({ ...project, items: [wall({ cols: 6, rows: 6, rig: { mode: 'none' } })] }, cat)));
-  assert.equal(doc.getPageCount(), none.getPageCount() + 1);
+  // Mais a folha de estrutura; os mapas (material por categorias) podem ganhar uma de continuação.
+  const extra = doc.getPageCount() - none.getPageCount();
+  assert.ok(extra >= 1 && extra <= 2, `folhas a mais: ${extra}`);
 });

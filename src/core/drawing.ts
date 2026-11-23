@@ -11,7 +11,7 @@ import { chordOffsets, trussLocal, trussType, trussWorld } from './truss';
 import { SERIES, trussPart } from './trussparts';
 import { allPieces } from './structure';
 
-export type ViewKind = 'plan' | 'front' | 'side';
+export type ViewKind = 'plan' | 'front' | 'side' | 'iso';
 export type P2 = [number, number];
 export type Layer = 'surface' | 'led' | 'ledgrid' | 'projector' | 'beam' | 'image' | 'axis' | 'ground';
 
@@ -30,6 +30,7 @@ export interface ViewDrawing {
 
 export const VIEW_TITLES: Record<ViewKind, string> = {
   plan: 'PLANTA',
+  iso: 'VISTA 3D',
   front: 'ALÇADO FRONTAL',
   side: 'CORTE LATERAL',
 };
@@ -38,7 +39,24 @@ export const VIEW_TITLES: Record<ViewKind, string> = {
 export function projectPoint(view: ViewKind, p: Vec3): P2 {
   if (view === 'plan') return [p[0], -p[2]];
   if (view === 'front') return [p[0], p[1]];
+  if (view === 'iso') {
+    // Axonometria: vista de cima e inclinada, rodada 35° para se verem a frente e o lado direito.
+    const a = (35 * Math.PI) / 180, e = (38 * Math.PI) / 180;
+    const xr = p[0] * Math.cos(a) + p[2] * Math.sin(a), zr = -p[0] * Math.sin(a) + p[2] * Math.cos(a);
+    return [xr, p[1] * Math.cos(e) - zr * Math.sin(e)];
+  }
   return [-p[2], p[1]];
+}
+
+/** Cores dos objetos nos desenhos e na legenda: bem distintas e legíveis em papel. */
+const ITEM_PALETTE = ['#1f77b4', '#d62728', '#2ca02c', '#9467bd', '#ff7f0e', '#17becf', '#8c564b', '#e377c2', '#4d7c0f', '#0f766e', '#b45309', '#7c3aed', '#be123c', '#0369a1', '#a16207', '#475569'];
+
+/** Cor de cada objeto do projeto (pela ordem na lista; os escondidos não contam). */
+export function itemColors(project: Project): Map<string, string> {
+  const out = new Map<string, string>();
+  let n = 0;
+  for (const it of project.items) if (!it.hidden) out.set(it.id, ITEM_PALETTE[n++ % ITEM_PALETTE.length]);
+  return out;
 }
 
 const fmt = (m: number): string => m.toFixed(2);
@@ -65,6 +83,12 @@ function boxEdges(corner: (x: number, y: number, z: number) => Vec3, x: [number,
 
 export function buildView(project: Project, analysis: Analysis, cat: Catalog, view: ViewKind): ViewDrawing {
   const prims: Prim[] = [];
+  // Cada objeto tem a sua cor (a da legenda da folha); os nomes já não vão escritos no desenho.
+  const colors = itemColors(project);
+  let cur: string | undefined;
+  const KEEP: Layer[] = ['beam', 'image', 'axis', 'ground', 'ledgrid'];
+  const rawPush = prims.push.bind(prims);
+  prims.push = (...ps: Prim[]) => rawPush(...ps.map((q) => (q.k === 'poly' && cur && !KEEP.includes(q.layer) ? { ...q, color: cur } : q)));
   const pr = (p: Vec3) => projectPoint(view, p);
   const dims = new Map<string, Prim>();
   const addDim = (a: P2, b: P2, offsetMm: number, outer = false) => {
@@ -77,9 +101,11 @@ export function buildView(project: Project, analysis: Analysis, cat: Catalog, vi
   const bboxDims = (pts: P2[], far = false) => {
     const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-    if (view === 'plan') addDim([x0, y1], [x1, y1], 7, true);
-    if (view === 'front') { addDim([x0, y0], [x1, y0], -7, true); addDim([x0, y0], [x0, y1], 7, true); }
-    if (view === 'side') addDim([x1, y0], [x1, y1], far ? -15 : -7, true);
+    // Cotas nos dois eixos da vista (X e Y do papel); lados com menos de 30 cm não levam cota.
+    const wide = x1 - x0 >= 0.3, tall = y1 - y0 >= 0.3;
+    if (view === 'plan') { if (wide) addDim([x0, y1], [x1, y1], 7, true); if (tall) addDim([x0, y0], [x0, y1], 7, true); }
+    if (view === 'front') { if (wide) addDim([x0, y0], [x1, y0], -7, true); if (tall) addDim([x0, y0], [x0, y1], 7, true); }
+    if (view === 'side') { if (wide) addDim([x0, y0], [x1, y0], -7, true); if (tall) addDim([x1, y0], [x1, y1], far ? -15 : -7, true); }
     return { cx: (x0 + x1) / 2, y1 };
   };
   const labels = new Map<string, Prim & { k: 'text' }>();
@@ -92,6 +118,7 @@ export function buildView(project: Project, analysis: Analysis, cat: Catalog, vi
   };
 
   for (const item of project.items) {
+    cur = colors.get(item.id);
     if (item.type === 'surface') {
       const s = item as SurfaceItem;
       const line = (f: (t: number) => [number, number], n: number, closed = false) => {
@@ -157,6 +184,7 @@ export function buildView(project: Project, analysis: Analysis, cat: Catalog, vi
   // Truss: os tubos principais (contorno do perfil ao longo do eixo), dos troços soltos e dos das estruturas.
   const trussColor = '#7a828e';
   for (const item of allPieces(project)) {
+    cur = colors.get(item.id.split(':')[0]);
     const M = rotYXZ(item.rot[0], item.rot[1], item.rot[2]);
     const world = (l: Vec3): P2 => pr(add(item.pos, mulMV(M, l)));
     if (item.type === 'truss') {
@@ -197,6 +225,11 @@ export function buildView(project: Project, analysis: Analysis, cat: Catalog, vi
   // Uma etiqueta por estrutura, com as medidas reais por fora.
   for (const st of analysis.structures) {
     const it = project.items.find((x) => x.id === st.id);
+    if (it) {
+      const yw = (it.rot[0] * Math.PI) / 180, cs = Math.cos(yw), sn2 = Math.sin(yw), hw = st.dims.width / 2, hd = st.dims.depth / 2;
+      const K = (x: number, y: number, z: number): P2 => pr([it.pos[0] + x * cs + z * sn2, it.pos[1] + y, it.pos[2] - x * sn2 + z * cs]);
+      bboxDims([-1, 1].flatMap((sx) => [-1, 1].flatMap((sz) => [K(sx * hw, 0, sz * hd), K(sx * hw, st.dims.height, sz * hd)])));
+    }
     if (it) addLabel(pr([it.pos[0], it.pos[1] + st.dims.height, it.pos[2]]), `${st.name} — ${st.dims.width.toFixed(2)} × ${st.kind === 'box4' ? `${st.dims.depth.toFixed(2)} × ` : ''}${st.dims.height.toFixed(2)} m`, view === 'plan' ? -6 : 4);
   }
 
@@ -211,6 +244,7 @@ export function buildView(project: Project, analysis: Analysis, cat: Catalog, vi
   // Estrados: contorno de cada deck no tampo e a caixa até ao chão.
   for (const item of project.items) {
     if (item.type !== 'stage') continue;
+    cur = colors.get(item.id);
     const { w, d, deck } = stageSize(item);
     const yaw = item.rot[0] * Math.PI / 180, c = Math.cos(yaw), sn = Math.sin(yaw);
     const P = (x: number, y: number, z: number): P2 => pr([item.pos[0] + x * c + z * sn, y, item.pos[2] - x * sn + z * c]);
@@ -227,10 +261,12 @@ export function buildView(project: Project, analysis: Analysis, cat: Catalog, vi
       prims.push({ k: 'poly', pts: [Q(b.x0, b.z0), Q(b.x1, b.z0), Q(b.x1, b.z1), Q(b.x0, b.z1)], closed: true, layer: 'surface', color: '#8a6a45' });
     }
     addLabel(P(0, H, 0), item.name, view === 'plan' ? -6 : 2);
+    bboxDims([P(-w / 2, 0, -d / 2), P(w / 2, 0, -d / 2), P(w / 2, 0, d / 2), P(-w / 2, 0, d / 2), P(-w / 2, H, -d / 2), P(w / 2, H, d / 2), P(w / 2, H, -d / 2), P(-w / 2, H, d / 2)]);
   }
 
   let n = 0;
   for (const item of project.items) {
+    cur = colors.get(item.id);
     if (item.type !== 'projector') continue;
     const p = item as ProjectorItem;
     const res = analysis.projectors.find((r) => r.id === p.id);
@@ -265,7 +301,9 @@ export function buildView(project: Project, analysis: Analysis, cat: Catalog, vi
     n++;
   }
 
-  prims.push(...dims.values(), ...labels.values());
+  cur = undefined;
+  void labels;
+  prims.push(...dims.values());
 
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const grow = (p: P2) => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); };
@@ -275,7 +313,8 @@ export function buildView(project: Project, analysis: Analysis, cat: Catalog, vi
     else grow(q.at);
   }
   if (!isFinite(x0)) { x0 = -1; x1 = 1; y0 = -1; y1 = 1; }
-  if (view !== 'plan') {
+  // Linha do chão só no alçado e no corte (na planta e na vista 3D não faz sentido).
+  if (view !== 'plan' && view !== 'iso') {
     y0 = Math.min(y0, 0);
     prims.push({ k: 'poly', pts: [[x0 - 0.5, 0], [x1 + 0.5, 0]], closed: false, layer: 'ground' });
     x0 -= 0.5; x1 += 0.5;

@@ -491,7 +491,7 @@ export class Viewport {
   }
 
   private lastLedFrame = 0;
-  /** Paredes LED com sinais dinâmicos: redesenha a textura (no máximo 30 vezes por segundo). */
+  /** Ledwalls com sinais dinâmicos: redesenha a textura (no máximo 30 vezes por segundo). */
   private animateLed(t: number): void {
     if (t - this.lastLedFrame < 33) return;
     this.lastLedFrame = t;
@@ -1054,7 +1054,7 @@ export class Viewport {
       h.position.set(item.pos[0], item.pos[1], item.pos[2]);
       h.rotation.set(item.rot[1] * DEG, item.rot[0] * DEG, item.rot[2] * DEG);
       const { pos: _p, rot: _r, name: _n, wiring: _w, mesh: _m, color: _c, on: _o, warp: _wp, orient: _or, hidden: _hd, locked: _lk, ...shape } = item as Item & Record<string, unknown>;
-      // O pixel map da parede LED mostra o nome e pode mostrar as portas da cablagem.
+      // O pixel map do ledwall mostra o nome e pode mostrar as portas da cablagem.
       // A estrutura suspensa numa truss depende da altura dessa truss.
       const tr = item.type === 'ledwall' && item.rig?.truss ? allTrusses(project).find((i) => i.id === item.rig!.truss) : undefined;
       const led = item.type === 'ledwall' ? [item.name, item.wiring, project.settings.mainsVoltage, tr ? [tr.pos, tr.model] : 0] : 0;
@@ -1285,7 +1285,7 @@ export class Viewport {
     if (!panel) return;
     const cols = Math.max(1, Math.round(w.cols)), rows = Math.max(1, Math.round(w.rows));
     const pw = panel.panel.w / 1000, ph = panel.panel.h / 1000, pd = panel.panel.d / 1000, H = rows * ph;
-    // O pixel map da parede (o mesmo que se exporta), reduzido; o brilho escurece a imagem.
+    // O pixel map do ledwall (o mesmo que se exporta), reduzido; o brilho escurece a imagem.
     // Com sinais dinâmicos (varrimento, hue, relógio) a textura é redesenhada no ciclo de render.
     const anim = new LedAnimator(w, this.cat, settings, { maxSide: 2048 });
     const canvas = document.createElement('canvas');
@@ -1346,7 +1346,7 @@ export class Viewport {
     });
   }
 
-  /** Estrutura da parede LED: fly bars, estropos e motores, ou base plates, stacks e lastro (coordenadas locais). */
+  /** Estrutura do ledwall: fly bars, estropos e motores, ou base plates, stacks e lastro (coordenadas locais). */
   /**
    * Sistema Spider da Traulux, à medida dos desenhos do fabricante: base de chão, pé traseiro de 2 tubos Ø50 com pé nivelador,
    * torre em escada (módulos de 1040 mm), braço por linha e tubos de travamento entre torres. O chão fica 120 mm abaixo da 1.ª linha.
@@ -1541,7 +1541,7 @@ export class Viewport {
     } else if (rig.mode === 'flown') {
       const per = Math.max(1, Math.round(rig.barM / pw));
       const t = rig.truss ? allTrusses(project).find((i) => i.id === rig.truss) : undefined;
-      // Altura do fundo da truss em coordenadas da parede (sem pitch/roll).
+      // Altura do fundo da truss em coordenadas do ledwall (sem pitch/roll).
       const topY = t ? t.pos[1] - trussType(t.model).size / 2 - w.pos[1] : H / 2 + 1.6;
       for (let b = 0; b < Math.ceil(cols / per); b++) {
         const fs = frames.slice(b * per, b * per + per);
@@ -1966,4 +1966,157 @@ export class Viewport {
 
   /** Imagem PNG da vista atual. */
   snapshot(): string { return this.renderer.domElement.toDataURL('image/png'); }
+
+  /**
+   * Desenho em traço da cena para o PDF (PNG): vista ortográfica com as faces a claro e as arestas na cor de cada
+   * objeto, sem linhas escondidas. Usa as mesmas coordenadas das vistas de `core/drawing.ts` (`min`/`max` em metros),
+   * para as cotas vetoriais do PDF caírem em cima da imagem.
+   */
+  renderTechnical(kind: 'iso' | 'plan' | 'front' | 'side', min: [number, number], max: [number, number], colors: Map<string, string>, maxPx = 2600): string | null {
+    const du = max[0] - min[0], dv = max[1] - min[1];
+    if (!(du > 0 && dv > 0)) return null;
+    const r = this.renderer, LAYER = 7, k = Math.min(maxPx / du, 1800 / dv, 400), W = Math.max(64, Math.round(du * k)), H = Math.max(64, Math.round(dv * k));
+    const outline = 1.15 / k; // espessura do contorno: pouco mais de um píxel, em metros
+    const cam = new THREE.OrthographicCamera(min[0], max[0], max[1], min[1], 0.1, 4000);
+    if (kind === 'plan') { cam.position.set(0, 1000, 0); cam.up.set(0, 0, -1); }
+    else if (kind === 'front') { cam.position.set(0, 0, 1000); cam.up.set(0, 1, 0); }
+    else if (kind === 'side') { cam.position.set(1000, 0, 0); cam.up.set(0, 1, 0); }
+    else {
+      // A mesma axonometria de projectPoint('iso'): direita R, cima U, câmara ao longo de R × U.
+      const a = (35 * Math.PI) / 180, e = (38 * Math.PI) / 180;
+      const R = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), U = new THREE.Vector3(Math.sin(a) * Math.sin(e), Math.cos(e), -Math.cos(a) * Math.sin(e));
+      cam.position.copy(new THREE.Vector3().crossVectors(R, U).multiplyScalar(1000)); cam.up.copy(U);
+    }
+    cam.lookAt(0, 0, 0);
+    cam.layers.set(LAYER);
+    const saved: { m: THREE.Mesh; mat: THREE.Material | THREE.Material[]; mask: number }[] = [], added: THREE.Object3D[] = [], mats: THREE.Material[] = [];
+    const edges = new Map<THREE.BufferGeometry, THREE.EdgesGeometry>();
+    const savedLines: { l: THREE.Line; mat: THREE.Material; mask: number }[] = [];
+    const keep = { ratio: r.getPixelRatio(), clear: r.getClearColor(new THREE.Color()).getHex(), tone: r.toneMapping };
+    const white = new THREE.Color(0xffffff);
+    try {
+      for (const [id, hnd] of this.handles) {
+        if (!hnd.visible) continue;
+        const base = new THREE.Color(colors.get(id) ?? '#555555');
+        const fill = new THREE.MeshBasicMaterial({ color: base.clone().lerp(white, 0.84), polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, side: THREE.DoubleSide });
+        const line = new THREE.LineBasicMaterial({ color: base.clone().multiplyScalar(0.42) });
+        // Contorno: as faces de trás, um pouco «inchadas» pela normal, deixam um fio da cor do traço à volta de cada peça.
+        // É o que dá leitura aos tubos e cantos redondos, que não têm arestas vivas para a EdgesGeometry apanhar.
+        const hull = new THREE.MeshBasicMaterial({ color: base.clone().multiplyScalar(0.42), side: THREE.BackSide });
+        hull.onBeforeCompile = (sh) => {
+          sh.uniforms.uOut = { value: outline };
+          sh.vertexShader = 'uniform float uOut;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed += normalize(normal) * uOut;');
+        };
+        mats.push(fill, line, hull);
+        const meshes: THREE.Mesh[] = [];
+        hnd.traverse((o) => {
+          const m = o as THREE.Mesh, mat = m.material as THREE.Material | THREE.Material[] | undefined;
+          // Só sólidos: os feixes e as ajudas (transparentes, invisíveis) ficam de fora. Uma peça com vários materiais
+          // (ledwall: face e lados) conta se algum for sólido.
+          if (m.isMesh && mat && (Array.isArray(mat) ? mat : [mat]).some((x) => x.visible && (!x.transparent || x.opacity >= 0.5))) meshes.push(m);
+        });
+        // Linhas sólidas do próprio objeto (diagonais do truss, por exemplo) entram no desenho, na cor do traço.
+        hnd.traverse((o) => {
+          const l = o as THREE.Line, mat = l.material as THREE.Material | undefined;
+          if ((l.isLine || (l as unknown as { isLineSegments?: boolean }).isLineSegments) && mat && !Array.isArray(mat) && mat.visible && !mat.transparent) {
+            savedLines.push({ l, mat, mask: l.layers.mask });
+            l.material = line; l.layers.set(LAYER);
+          }
+        });
+        for (const m of meshes) {
+          saved.push({ m, mat: m.material, mask: m.layers.mask });
+          m.material = fill; m.layers.set(LAYER);
+          if ((m as unknown as { isInstancedMesh?: boolean }).isInstancedMesh) continue;
+          let eg = edges.get(m.geometry);
+          if (!eg) { eg = new THREE.EdgesGeometry(m.geometry, 28); edges.set(m.geometry, eg); }
+          const ls = new THREE.LineSegments(eg, line);
+          ls.layers.set(LAYER);
+          m.add(ls); added.push(ls);
+          if (m.geometry.getAttribute('normal')) {
+            const hm = new THREE.Mesh(m.geometry, hull);
+            hm.layers.set(LAYER);
+            m.add(hm); added.push(hm);
+          }
+        }
+      }
+      r.toneMapping = THREE.NoToneMapping;
+      r.setClearColor(0xffffff);
+      r.setPixelRatio(1); r.setSize(W, H, false);
+      r.render(this.scene, cam);
+      return r.domElement.toDataURL('image/png');
+    } finally {
+      for (const ls of added) ls.parent?.remove(ls);
+      for (const s of saved) { s.m.material = s.mat; s.m.layers.mask = s.mask; }
+      for (const s of savedLines) { s.l.material = s.mat; s.l.layers.mask = s.mask; }
+      for (const eg of edges.values()) eg.dispose();
+      for (const m of mats) m.dispose();
+      r.toneMapping = keep.tone; r.setClearColor(keep.clear); r.setPixelRatio(keep.ratio);
+      this.resize();
+    }
+  }
+
+  /**
+   * Imagem de apresentação do projeto (JPEG): vista de três quartos a enquadrar tudo, com sombras e sem as ajudas
+   * de edição (grelha, gizmo, caixas de seleção). É a mesma cena da vista 3D, não um render fotográfico.
+   */
+  renderPresentation(width: number, height: number): string {
+    const r = this.renderer, box = new THREE.Box3();
+    // Enquadra pelos sólidos (corpos, ledwalls, truss, palcos); os feixes e as ajudas transparentes não contam.
+    for (const hnd of this.handles.values()) if (hnd.visible) hnd.traverse((o) => {
+      const m = o as THREE.Mesh, mat = m.material as THREE.Material | THREE.Material[] | undefined;
+      if (m.isMesh && mat && (Array.isArray(mat) ? mat : [mat]).some((x) => x.visible && !x.transparent)) box.expandByObject(m);
+    });
+    if (box.isEmpty()) box.set(new THREE.Vector3(-3, 0, -3), new THREE.Vector3(3, 3, 3));
+    const center = box.getCenter(new THREE.Vector3()), radius = Math.max(2, box.getSize(new THREE.Vector3()).length() / 2);
+    const cam = new THREE.PerspectiveCamera(34, width / height, 0.1, radius * 40);
+    const az = (32 * Math.PI) / 180, el = (20 * Math.PI) / 180, dist = (radius / Math.sin((34 * Math.PI) / 360)) * 0.78;
+    cam.position.set(center.x + dist * Math.sin(az) * Math.cos(el), Math.max(1.2, center.y + dist * Math.sin(el)), center.z + dist * Math.cos(az) * Math.cos(el));
+    cam.lookAt(center.x, center.y * 0.9, center.z);
+    // Estado a repor no fim.
+    const keep = { ratio: r.getPixelRatio(), clear: r.getClearColor(new THREE.Color()).getHex(), grid: this.grid.visible, obj: this.gizmo.object, tone: r.toneMapping, expo: r.toneMappingExposure,
+      shadows: r.shadowMap.enabled, sunCast: this.sun.castShadow, sunPos: this.sun.position.clone() };
+    const touched: { m: THREE.Mesh; cast: boolean; recv: boolean }[] = [];
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(radius * 30, radius * 30), new THREE.MeshLambertMaterial({ color: 0x2b2f36 }));
+    floor.rotation.x = -Math.PI / 2; floor.position.set(center.x, -0.004, center.z); floor.receiveShadow = true;
+    const refresh = () => this.scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined; for (const x of Array.isArray(m) ? m : m ? [m] : []) x.needsUpdate = true; });
+    try {
+      this.grid.visible = false;
+      if (keep.obj) this.gizmo.detach();
+      for (const b of this.extraBoxes) b.visible = false;
+      this.scene.add(floor);
+      this.scene.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || m === floor) return;
+        const mat = m.material as THREE.Material;
+        const solid = !Array.isArray(mat) && !mat.transparent && mat.opacity >= 1 && mat.visible && (mat as THREE.MeshLambertMaterial).isMeshLambertMaterial === true;
+        touched.push({ m, cast: m.castShadow, recv: m.receiveShadow });
+        m.castShadow = solid; m.receiveShadow = solid;
+      });
+      r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+      this.sun.castShadow = true;
+      this.sun.position.set(center.x + radius * 0.9, radius * 2.2 + center.y, center.z + radius * 1.3);
+      this.sun.target.position.copy(center); this.sun.target.updateMatrixWorld();
+      const sc = this.sun.shadow.camera as THREE.OrthographicCamera;
+      sc.left = -radius * 1.6; sc.right = radius * 1.6; sc.top = radius * 1.6; sc.bottom = -radius * 1.6; sc.near = 0.1; sc.far = radius * 8; sc.updateProjectionMatrix();
+      this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0015;
+      r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.15;
+      r.setClearColor(0x191c21);
+      r.setPixelRatio(1); r.setSize(width, height, false);
+      refresh();
+      r.render(this.scene, cam);
+      return r.domElement.toDataURL('image/jpeg', 0.9);
+    } finally {
+      this.scene.remove(floor); floor.geometry.dispose(); (floor.material as THREE.Material).dispose();
+      for (const t of touched) { t.m.castShadow = t.cast; t.m.receiveShadow = t.recv; }
+      r.shadowMap.enabled = keep.shadows; this.sun.castShadow = keep.sunCast; this.sun.position.copy(keep.sunPos);
+      this.sun.target.position.set(0, 0, 0); this.sun.target.updateMatrixWorld();
+      r.toneMapping = keep.tone; r.toneMappingExposure = keep.expo; r.setClearColor(keep.clear);
+      this.grid.visible = keep.grid;
+      for (const b of this.extraBoxes) b.visible = true;
+      if (keep.obj) this.gizmo.attach(keep.obj);
+      r.setPixelRatio(keep.ratio);
+      refresh();
+      this.resize();
+    }
+  }
 }

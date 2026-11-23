@@ -1,4 +1,4 @@
-// Cablagem de paredes LED: cadeias de sinal por porta e circuitos de corrente, com validação da controladora.
+// Cablagem de ledwalls: cadeias de sinal por porta e circuitos de corrente, com validação da controladora.
 import type { Catalog, DbDevice } from './db';
 import { Corner, LedWallItem, LedWiring, Settings, wiringOf } from './model';
 import { CIRCUIT_LOAD } from './led';
@@ -37,13 +37,13 @@ export function inputChoices(processor: DbDevice | null): InputLimit[] {
   return [auto, ...conns, ...SOURCE_LIMITS.map((l) => ({ ...l, px: Math.min(auto.px, l.px) }))];
 }
 
-/** Limite escolhido numa parede (o automático se a escolha não existir nesta controladora). */
+/** Limite escolhido num ledwall (o automático se a escolha não existir nesta controladora). */
 export function inputLimit(processor: DbDevice | null, key?: string): InputLimit {
   const all = inputChoices(processor);
   return all.find((l) => l.id === (key || 'auto')) ?? all[0];
 }
 
-/** Uma controladora principal de uma parede: a zona da parede que alimenta e o sinal de entrada de que precisa. */
+/** Uma controladora principal de um ledwall: a zona do ledwall que alimenta e o sinal de entrada de que precisa. */
 export interface UnitInfo {
   /** 0 = controladora #1. */
   index: number;
@@ -51,9 +51,9 @@ export interface UnitInfo {
   chains: number[];
   tiles: number;
   pixels: number;
-  /** Zona da parede (colunas e linhas de tiles, 0 = esquerda / baixo, fim exclusivo). */
+  /** Zona do ledwall (colunas e linhas de tiles, 0 = esquerda / baixo, fim exclusivo). */
   col0: number; col1: number; row0: number; row1: number;
-  /** Posição e tamanho da zona na imagem da parede (px, origem em cima à esquerda): é o recorte a enviar a esta controladora. */
+  /** Posição e tamanho da zona na imagem do ledwall (px, origem em cima à esquerda): é o recorte a enviar a esta controladora. */
   x: number; y: number; w: number; h: number;
 }
 
@@ -86,7 +86,7 @@ export interface WiringResult {
   backup: { mode: 'none' | 'ports' | 'processor'; ports: number[]; processors: number; processor: DbDevice | null };
   /** Controladoras de reserva (redundância). */
   spares: { count: number; processor: DbDevice | null };
-  /** Fibra até à parede (null = cabo de rede direto). */
+  /** Fibra até ao ledwall (null = cabo de rede direto). */
   fiber: FiberResult | null;
   unassignedData: number[];
   unassignedPower: number[];
@@ -222,7 +222,7 @@ export function analyzeWiring(item: LedWallItem, cat: Catalog, settings: Setting
   const pxPerPort = portCapacity(processor, wiring);
   const circuitW = settings.mainsVoltage * wiring.circuitA * CIRCUIT_LOAD;
 
-  // Sinal automático com várias controladoras: a parede divide-se em fatias de colunas seguidas, uma por controladora.
+  // Sinal automático com várias controladoras: o ledwall divide-se em fatias de colunas seguidas, uma por controladora.
   // Cada fatia encaminha-se sozinha e as suas cadeias ocupam as portas dessa unidade (as que sobram ficam vazias),
   // para que a cadeia i continue a ser a porta i do sistema. O número de fatias é o menor que cabe na entrada
   // (píxeis e largura máximos) e nas portas de cada unidade, ou o pedido em `controllers` se for maior.
@@ -302,7 +302,7 @@ export function analyzeWiring(item: LedWallItem, cat: Catalog, settings: Setting
       warnings.push(usedPorts === lastPort
         ? `${backupMode === 'ports' ? usedPorts * 2 : usedPorts} portas usadas${backupMode === 'ports' ? ' (com backup)' : ''} e a ${processor.model} tem ${cap.ethPorts}: são precisas ${byPorts} unidades.`
         : `A cablagem usa até à porta ${lastPort} e a ${processor.model} tem ${cap.ethPorts}: são precisas ${byPorts} unidades.`);
-    // Sinal de entrada: cada controladora recebe só a sua zona da parede, e é essa que tem de caber na entrada.
+    // Sinal de entrada: cada controladora recebe só a sua zona do ledwall, e é essa que tem de caber na entrada.
     units = unitsOf(data, cap.ethPorts, processorsNeeded, cols, rows, panel.res[0], panel.res[1], tilePixels);
     const one = units.length === 1;
     for (const u of units) {
@@ -336,7 +336,7 @@ export function analyzeWiring(item: LedWallItem, cat: Catalog, settings: Setting
   };
 }
 
-/** Zona da parede e sinal de entrada de cada controladora principal, pelas cadeias (portas) que lhe pertencem. */
+/** Zona do ledwall e sinal de entrada de cada controladora principal, pelas cadeias (portas) que lhe pertencem. */
 function unitsOf(data: ChainInfo[], ethPorts: number, n: number, cols: number, rows: number, tileW: number, tileH: number, tilePixels: number): UnitInfo[] {
   const out: UnitInfo[] = [];
   for (let u = 0; u < Math.max(1, n); u++) {
@@ -356,7 +356,7 @@ export function unitText(u: UnitInfo): string {
   return u.tiles ? `${u.w} × ${u.h} px (${(u.pixels / 1e6).toFixed(2)} MP) · colunas ${u.col0 + 1}–${u.col1}` : 'sem tiles';
 }
 
-/** Resumo das controladoras de uma parede: principais, backup e reservas. */
+/** Resumo das controladoras de um ledwall: principais, backup e reservas. */
 export function ctrlText(res: WiringResult): string {
   if (!res.processor) return 'por escolher';
   const parts = [`${res.processorsNeeded} × ${res.processor.brand} ${res.processor.model}`];
@@ -440,7 +440,7 @@ export function trimChains(chains: number[][]): number[][] {
   return out;
 }
 
-/** Texto da fibra de uma parede: conversores, n.º de fibras e tipo. */
+/** Texto da fibra de um ledwall: conversores, n.º de fibras e tipo. */
 export function fiberText(res: WiringResult): string | null {
   const f = res.fiber;
   if (!f) return null;

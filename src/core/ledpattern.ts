@@ -1,4 +1,4 @@
-// Pixel map / test pattern de paredes LED: opções guardadas com a parede e geometria dos painéis em píxeis.
+// Pixel map / test pattern de ledwalls: opções guardadas com o ledwall e geometria dos painéis em píxeis.
 // O desenho (canvas) está em app/ledPattern.ts; aqui fica o que se pode testar sem browser.
 import type { WiringResult } from './wiring';
 
@@ -46,7 +46,7 @@ export type Corner4 = 'tl' | 'tr' | 'bl' | 'br' | 'center';
 
 export interface LedAnim {
   sweep: SweepMode;
-  /** Largura do varrimento em fração do lado menor da parede. */
+  /** Largura do varrimento em fração do lado menor do ledwall. */
   sweepWidth: number;
   sweepColor: string;
   /** Segundos por volta / passagem. */
@@ -128,14 +128,14 @@ export const defaultLedPattern = (): LedPattern => ({
   anim: { sweep: 'none', sweepWidth: 0.12, sweepColor: '#ffffff', period: 4, hue: false, clock: false, clockPos: 'br' },
 });
 
-/** Opções da parede, com valores por omissão para o que faltar (projetos antigos). */
+/** Opções do ledwall, com valores por omissão para o que faltar (projetos antigos). */
 export function ledPatternOf(item: { pattern?: Partial<LedPattern> }): LedPattern {
   const d = defaultLedPattern(), p = item.pattern ?? {};
   const colors = Array.isArray(p.colors) && p.colors.length >= 2 ? p.colors.slice(0, 4) : d.colors;
   return { ...d, ...p, colors, guides: { ...d.guides, ...p.guides }, anim: { ...d.anim, ...p.anim } };
 }
 
-/** Retângulo de um painel em píxeis, origem no canto superior esquerdo (a linha 0 da parede é a de baixo). */
+/** Retângulo de um painel em píxeis, origem no canto superior esquerdo (a linha 0 do ledwall é a de baixo). */
 export function tileRect(t: number, cols: number, rows: number, res: [number, number]): { x: number; y: number; w: number; h: number; col: number; row: number } {
   const col = t % cols, row = Math.floor(t / cols);
   return { x: col * res[0], y: (rows - 1 - row) * res[1], w: res[0], h: res[1], col, row };

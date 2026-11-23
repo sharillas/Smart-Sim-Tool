@@ -27,7 +27,7 @@ export interface Settings {
   ambientLux: number;
   /** Queda de luz nas bordas da lente (vinheta); ausente = ligada. */
   vignette?: boolean;
-  /** PDF: juntar as folhas de montagem de cada parede LED (sinal e corrente, uma parede por folha). */
+  /** PDF: juntar as folhas de montagem de cada ledwall (sinal e corrente, um ledwall por folha). */
   pdfAssembly?: boolean;
 }
 
@@ -140,7 +140,7 @@ export interface LedWallItem extends Base {
   /** Brilho de operação em % do máximo. */
   brightnessPct: number;
   wiring?: LedWiring;
-  /** Pixel map / test pattern da parede (também o que se vê na vista 3D). */
+  /** Pixel map / test pattern do ledwall (também o que se vê na vista 3D). */
   pattern?: Partial<LedPattern>;
   /** Estrutura: suspensa ou no chão (ground stack). */
   rig?: Partial<LedRig>;
@@ -150,12 +150,12 @@ export interface LedWallItem extends Base {
 
 export type Corner = 'bl' | 'br' | 'tl' | 'tr';
 
-/** Cablagem de uma parede LED. Tiles numerados por linha×colunas + coluna, linha 0 em baixo, vista de frente. */
+/** Cablagem de um ledwall. Tiles numerados por linha×colunas + coluna, linha 0 em baixo, vista de frente. */
 export interface LedWiring {
   /** Id da controladora na base de dados ('' = por escolher). */
   processor: string;
   /**
-   * N.º de controladoras principais pelas quais se divide o sinal da parede (0 ou ausente = as necessárias).
+   * N.º de controladoras principais pelas quais se divide o sinal do ledwall (0 ou ausente = as necessárias).
    * Em encaminhamento automático, cada uma leva uma fatia de colunas seguidas e recebe só essa parte da imagem.
    */
   controllers?: number;
@@ -180,7 +180,7 @@ export interface LedWiring {
   /** Modelo das controladoras de backup no modo 'processor' ('' = o mesmo da principal). */
   backupProcessor?: string;
   /**
-   * Fibra até à parede: controladora → fibras LC duplex (SFP) → conversor (ex.: NovaStar CVT4K-S / CVT4K-M) → Ethernet aos painéis.
+   * Fibra até ao ledwall: controladora → fibras LC duplex (SFP) → conversor (ex.: NovaStar CVT4K-S / CVT4K-M) → Ethernet aos painéis.
    * `backup` = fibras também nas OPT de backup (cópias). Comprimento de cada fibra em metros.
    */
   fiber?: { on: boolean; converter: string; lengthM: number; backup: boolean };
@@ -215,7 +215,7 @@ export interface DiagNode {
   x: number;
   y: number;
   ports?: { id: string; label: string; dir: 'in' | 'out'; type: string; count: number }[];
-  /** Parede LED: n.º de portas de dados / de backup à mão (em vez das da cablagem). */
+  /** Ledwall: n.º de portas de dados / de backup à mão (em vez das da cablagem). */
   ledPorts?: number;
   ledBackup?: number;
 }
@@ -264,7 +264,7 @@ export interface Project {
   library?: { devices: DbDevice[] };
   /** Medidas da régua, guardadas com o projeto. */
   measures?: Measure[];
-  /** Canvas LED: paredes montadas num raster, sinais em todo o canvas e saída para o media server. */
+  /** Canvas LED: ledwalls montadas num raster, sinais em todo o canvas e saída para o media server. */
   ledCanvas?: Partial<LedCanvasCfg>;
   /** Quadros elétricos e ligação dos circuitos LED às saídas. */
   power?: Partial<PowerCfg>;
@@ -282,7 +282,7 @@ export interface Venue {
   h: number;
   x: number;
   z: number;
-  /** Paredes a mostrar (frente = +Z, fundo = −Z). */
+  /** Ledwalls a mostrar (frente = +Z, fundo = −Z). */
   walls: { front: boolean; back: boolean; left: boolean; right: boolean };
   ceiling: boolean;
   /** O chão, as paredes e o teto recebem projeção (entram no cálculo de luz como superfícies). */

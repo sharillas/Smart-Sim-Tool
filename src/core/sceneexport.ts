@@ -52,14 +52,14 @@ function surfaceObj(o: ObjOut, s: SurfaceItem): void {
   grid(o, nu, nv, (u, v) => surfaceWorld(s, u, v));
 }
 
-/** Parede LED: um quadrado por coluna (segue a curvatura), UV = posição no canvas da parede. */
+/** Ledwall: um quadrado por coluna (segue a curvatura), UV = posição no canvas do ledwall. */
 function ledObj(o: ObjOut, w: LedWallItem, cat: Catalog): void {
   const panel = cat.led(w.panel);
   if (!panel) return;
   const cols = Math.max(1, Math.round(w.cols)), rows = Math.max(1, Math.round(w.rows));
   const pw = panel.panel.w / 1000, H = (rows * panel.panel.h) / 1000;
   const frames = ledColumns({ ...w, cols }, panel), R = rotYXZ(w.rot[0], w.rot[1], w.rot[2]);
-  // Arestas das colunas no referencial da parede.
+  // Arestas das colunas no referencial do ledwall.
   const edge = (i: number): Vec3 => {
     const fr = frames[Math.min(i, cols - 1)], sign = i < cols ? -1 : 1, a = -fr.yawDeg * DEG;
     return [fr.center[0] + (sign * pw / 2) * Math.cos(a), 0, fr.center[2] + (sign * pw / 2) * Math.sin(a)];
@@ -74,7 +74,7 @@ function ledObj(o: ObjOut, w: LedWallItem, cat: Catalog): void {
 
 export function sceneObj(project: Project, cat: Catalog): string {
   const o: ObjOut = {
-    lines: [`# Smart Sim Tool — ${project.meta.name}`, '# Unidades: metros · Y para cima · +Z para a plateia', '# Cada superfície e parede LED é um objeto com UV 0..1 (o conteúdo cobre o objeto inteiro).'],
+    lines: [`# Smart Sim Tool — ${project.meta.name}`, '# Unidades: metros · Y para cima · +Z para a plateia', '# Cada superfície e ledwall é um objeto com UV 0..1 (o conteúdo cobre o objeto inteiro).'],
     v: 1, vt: 1, vn: 1,
   };
   for (const it of project.items) {

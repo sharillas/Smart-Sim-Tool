@@ -1,5 +1,6 @@
 // Smart Sim Tool — aplicação: estado do projeto, painéis e ligação à vista 3D.
 // Base de dados da aplicação: só o equipamento em stock (o catálogo completo está em data/equipment.json).
+import { buildView, itemColors } from '../core/drawing';
 import equipment from '../../data/equipment-stock.json';
 import { moveTogether, nextGroupName, selectionIds } from '../core/groups';
 import { Catalog, EquipmentDb, frameOf } from '../core/db';
@@ -36,7 +37,7 @@ import { ORIENT_LABELS, Orient, contentRes, contentTurn, swapIf } from '../core/
 import { surfaceWorld } from '../core/surface';
 import { clampShift } from '../core/optics';
 import { projectorsCsv, sceneObj } from '../core/sceneexport';
-import { buildPdf } from '../pdf/sheet';
+import { PdfOptions, buildPdf } from '../pdf/sheet';
 import { FOCUS_CSS, LightContent, MapMode, MeasureMode, PickPoint, RAMP_CSS, ViewMode, Viewport } from './viewport';
 import { SystemPanel, host } from './system';
 import { generateDiagram, pruneDiagram } from '../core/diagram';
@@ -347,12 +348,12 @@ function hoverText(it: Item, tail: string): string | null {
 let dragId: string | null = null;
 const ICON: Record<Item['type'], string> = { projector: '◣', surface: '▭', ledwall: '▦', truss: '⊟', stage: '▬', trusspart: '⌜', structure: '⊞' };
 const STRUCT_KIND: Record<StructureItem['kind'], string> = { box4: 'Box de 4 pernas', goalpost: 'Pórtico de 2 pernas' };
-const TYPE_NAME: Record<Item['type'], string> = { projector: 'Projetor', surface: 'Superfície', ledwall: 'Parede LED', truss: 'Truss', stage: 'Estrado', trusspart: 'Peça de truss', structure: 'Estrutura de truss' };
+const TYPE_NAME: Record<Item['type'], string> = { projector: 'Projetor', surface: 'Superfície', ledwall: 'Ledwall', truss: 'Truss', stage: 'Estrado', trusspart: 'Peça de truss', structure: 'Estrutura de truss' };
 
 function renderTree(): void {
   const list = $('tree');
   list.replaceChildren();
-  const groups: [Item['type'], string][] = [['surface', 'Superfícies'], ['projector', 'Projetores'], ['ledwall', 'Paredes LED'], ['structure', 'Estruturas de truss'], ['truss', 'Truss'], ['trusspart', 'Peças de truss'], ['stage', 'Estrados']];
+  const groups: [Item['type'], string][] = [['surface', 'Superfícies'], ['projector', 'Projetores'], ['ledwall', 'Ledwalls'], ['structure', 'Estruturas de truss'], ['truss', 'Truss'], ['trusspart', 'Peças de truss'], ['stage', 'Estrados']];
   for (const [type, title] of groups) {
     const items = project.items.filter((i) => i.type === type);
     if (!items.length) continue;
@@ -399,7 +400,7 @@ function renderTree(): void {
       ));
     }
   }
-  if (!project.items.length) list.append(h('div', { class: 'empty' }, 'Cena vazia. Adiciona uma superfície, um projetor ou uma parede LED.'));
+  if (!project.items.length) list.append(h('div', { class: 'empty' }, 'Cena vazia. Adiciona uma superfície, um projetor ou um ledwall.'));
 }
 
 // ── Menu do botão direito na lista ──────────────────────────────────────────
@@ -897,7 +898,7 @@ function rigSection(box: HTMLElement, w: LedWallItem): void {
   if (cur.mode === 'flown') {
     // Truss soltas e vigas das estruturas (as pernas não servem para pendurar).
     const trusses = allTrusses(project).filter((t) => !t.id.includes(':perna'));
-    if (usesOx(cur, panel)) box.append(h('p', { class: 'note' }, 'Fly bars Prolights OXHGB02 (2 colunas) e OXHGB01 (1 coluna, e nas paredes curvas): um olhal por coluna.'));
+    if (usesOx(cur, panel)) box.append(h('p', { class: 'note' }, 'Fly bars Prolights OXHGB02 (2 colunas) e OXHGB01 (1 coluna, e nos ledwalls curvos): um olhal por coluna.'));
     if (usesSpiderFly(cur, panel)) box.append(h('p', { class: 'note' }, 'Traulux: a barra de 500 mm do Spider em cima de cada coluna, com o conector para manilha, estropo, cabo de aço ou clamp de motor.'));
     box.append(h('div', { class: 'inline' },
       usesOx(cur, panel) || usesSpiderFly(cur, panel) ? null : sel('Fly bar', [[1, '1 m (2 painéis)'], [0.5, '0,5 m (1 painel)']], () => cur.barM, (v) => { rig().barM = v as LedRig['barM']; }),
@@ -922,7 +923,7 @@ function rigSection(box: HTMLElement, w: LedWallItem): void {
     const discs = usesDiscs(cur, panel);
     box.append(h('div', { class: 'inline' },
       sel('Lastro', [['auto', 'Automático'], ['discs', 'Discos de 10 kg'], ['kg', 'Valor em kg']], () => cur.ballastMode, (v) => { rig().ballastMode = v as LedRig['ballastMode']; }),
-      discs ? num(`Discos por pé (0 = regra: ${discRule(H)})`, () => cur.discs, (v) => { rig().discs = Math.max(0, Math.round(v)); }, 1, `Ferro ${DISC.kg} kg Ø${Math.round(DISC.d * 1000)}; regra da casa: 1 m de parede = 2 discos, 2 m = 3, 3 m = 4…`)
+      discs ? num(`Discos por pé (0 = regra: ${discRule(H)})`, () => cur.discs, (v) => { rig().discs = Math.max(0, Math.round(v)); }, 1, `Ferro ${DISC.kg} kg Ø${Math.round(DISC.d * 1000)}; regra da casa: 1 m de ledwall = 2 discos, 2 m = 3, 3 m = 4…`)
         : num(usesSpider(cur, panel) || usesOx(cur, panel) ? 'Lastro por pé (kg)' : 'Lastro por stack (kg)', () => cur.ballastKg, (v) => { rig().ballastKg = Math.max(0, v); }, 10)));
     box.append(h('div', { class: 'inline' },
       num('Carga horizontal (kg/m²)', () => cur.hLoadKgM2, (v) => { rig().hLoadKgM2 = Math.max(0, v); }, 1, 'Interior ~10; exterior: valor de vento do engenheiro'),
@@ -1001,17 +1002,17 @@ function renderProjectForm(box: HTMLElement): void {
       field('Tensão (V)', numInput(() => project.settings.mainsVoltage, (v) => { project.settings.mainsVoltage = Math.max(1, v); }, 1)),
       field('Luz ambiente (lux)', numInput(() => project.settings.ambientLux, (v) => { project.settings.ambientLux = Math.max(0, v); }, 1))),
     checkbox('Queda de luz nas bordas da lente (vinheta)', () => project.settings.vignette !== false, (v) => { project.settings.vignette = v ? undefined : false; }),
-    checkbox('PDF: juntar folhas de montagem por parede LED (sinal e corrente, uma parede por folha)', () => !!project.settings.pdfAssembly, (v) => { project.settings.pdfAssembly = v || undefined; }));
+    checkbox('PDF: juntar folhas de montagem por ledwall (sinal e corrente, um ledwall por folha)', () => !!project.settings.pdfAssembly, (v) => { project.settings.pdfAssembly = v || undefined; }));
   venueSection(box);
   if (project.items.some((i) => i.type === 'projector'))
     box.append(h('div', { class: 'actions' }, h('button', { onclick: () => openPatterns(null) }, 'Test patterns de todos os projetores…')));
   if (project.items.some((i) => i.type === 'ledwall'))
-    box.append(h('div', { class: 'actions' }, h('button', { onclick: () => openLedPatterns(null) }, 'Pixel maps das paredes LED…'),
+    box.append(h('div', { class: 'actions' }, h('button', { onclick: () => openLedPatterns(null) }, 'Pixel maps dos ledwalls…'),
       h('button', { onclick: () => openLedCanvas() }, 'Canvas LED / Resolume…'),
-      h('button', { title: 'Todas as controladoras LED, com as portas usadas por cada parede', onclick: () => openProcessors(project, analysis) }, 'Controladoras…')));
+      h('button', { title: 'Todas as controladoras LED, com as portas usadas por cada ledwall', onclick: () => openProcessors(project, analysis) }, 'Controladoras…')));
   if (project.items.length)
     box.append(h('h3', { class: 'sub' }, 'Exportar para media servers'), h('div', { class: 'actions wrap' },
-      h('button', { title: 'Superfícies e paredes LED em OBJ (metros, Y para cima), com UV — disguise, PIXERA, WATCHOUT…', onclick: () => download(`${fileName()}_cena.obj`, sceneObj(project, cat), 'model/obj') }, 'Cena 3D (OBJ)'),
+      h('button', { title: 'Superfícies e ledwalls em OBJ (metros, Y para cima), com UV — disguise, PIXERA, WATCHOUT…', onclick: () => download(`${fileName()}_cena.obj`, sceneObj(project, cat), 'model/obj') }, 'Cena 3D (OBJ)'),
       project.items.some((i) => i.type === 'projector') ? h('button', { title: 'Posição, rotação, lente, throw ratio, shift e imagem de cada projetor', onclick: () => download(`${fileName()}_projetores.csv`, projectorsCsv(project, cat, analysis), 'text/csv') }, 'Projetores (CSV)') : null,
       project.items.some((i) => i.type === 'projector') ? h('button', { title: 'MPCDI v2 (2D Media): warp e blend de cada projetor — WATCHOUT 7 e outros', onclick: () => exportMpcdi() }, 'WATCHOUT (MPCDI)') : null,
       project.items.some((i) => i.type === 'projector') ? h('button', { title: 'Advanced Output do Resolume Arena 7: um ecrã por projetor, com a slice e o warper', onclick: () => exportResolumeProj() }, 'Resolume (projeção)') : null,
@@ -1036,8 +1037,8 @@ function stageForm(box: HTMLElement, st: StageItem): void {
     field('Decks em largura', numInput(() => st.cols, (v) => { st.cols = Math.max(1, Math.round(v)); }, 1)),
     field('Decks em fundo', numInput(() => st.rows, (v) => { st.rows = Math.max(1, Math.round(v)); }, 1))));
   box.append(checkbox('Sem pés (decks assentes no chão)', () => !!st.noLegs, (v) => { st.noLegs = v || undefined; st.pos[1] = v ? stageSize(st).deck.t : 0.6; }));
-  if (!st.noLegs) box.append(field('Altura do palco (m)', numInput(() => st.pos[1], (v) => { st.pos[1] = Math.max(0, v); }, 0.1), 'Tampo do deck acima do chão; pernas de 20 a 100 cm'));
-  else box.append(h('small', { class: 'note' }, `Tampo a ${Math.round(stageSize(st).deck.t * 100)} cm do chão (altura do deck), sem pernas na lista de material.`));
+  if (!st.noLegs) box.append(field('Altura do palco (m)', numInput(() => st.pos[1], (v) => { st.pos[1] = Math.max(0, v); }, 0.1), 'Tampo do deck acima do chão; pés de 20 a 100 cm'));
+  else box.append(h('small', { class: 'note' }, `Tampo a ${Math.round(stageSize(st).deck.t * 100)} cm do chão (altura do deck), sem pés na lista de material.`));
   // Revestimento: madeira à vista ou alcatifa de uma cor.
   const known = CARPETS.some((c) => c.color === st.carpet);
   box.append(field('Tampo', selectInput([{ value: '', label: 'Madeira à vista' }, ...CARPETS.map((c) => ({ value: c.color, label: `Alcatifa ${c.name}` })), { value: 'custom', label: 'Alcatifa de outra cor…' }],
@@ -1054,7 +1055,7 @@ function stageForm(box: HTMLElement, st: StageItem): void {
     () => st.stairs ?? 'none', (v) => { st.stairs = v as StageItem['stairs']; })));
   if (st.stairs && st.stairs !== 'none') {
     const cfg = (st.stair ??= {}), lay = stairLayout(st);
-    box.append(field('Tipo de escada', selectInput([{ value: 'module', label: 'Módulos de escada (1 m × 20 cm), empilhados' }, { value: 'deck', label: 'Estrados em degraus (decks em pernas)' }],
+    box.append(field('Tipo de escada', selectInput([{ value: 'module', label: 'Módulos de escada (1 m × 20 cm), empilhados' }, { value: 'deck', label: 'Estrados em degraus (decks com pés)' }],
       () => cfg.kind ?? 'module', (v) => { cfg.kind = v as 'module' | 'deck'; cfg.width = undefined; })));
     if (cfg.kind === 'deck')
       box.append(h('div', { class: 'inline' },
@@ -1067,7 +1068,7 @@ function stageForm(box: HTMLElement, st: StageItem): void {
       field('Largura da escada (m)', numInput(() => lay?.width ?? unit, (v) => { cfg.width = Math.max(unit, Math.round(v / unit) * unit); }, unit, true), `Em passos de ${unit} m (${cfg.kind === 'deck' ? 'um deck' : 'um módulo'})`),
       field('Desvio no lado (m)', numInput(() => cfg.offset ?? 0, (v) => { cfg.offset = v; }, 0.5, true), '0 = ao centro; − e + deslocam')));
     box.append(checkbox('Corrimões na escada', () => cfg.handrail !== false, (v) => { cfg.handrail = v ? undefined : false; }));
-    if (lay) box.append(h('p', { class: 'note' }, `${lay.steps} degraus de ${Math.round(lay.rise * 100)} cm × ${Math.round(lay.tread * 100)} cm · ${lay.width.toFixed(2)} m de largura · sai ${lay.run.toFixed(2)} m do palco · ${lay.kind === 'module' ? `${lay.modules} módulos` : `${lay.decks} decks, ${lay.legs.reduce((t, l) => t + l.qty, 0)} pernas`}`));
+    if (lay) box.append(h('p', { class: 'note' }, `${lay.steps} degraus de ${Math.round(lay.rise * 100)} cm × ${Math.round(lay.tread * 100)} cm · ${lay.width.toFixed(2)} m de largura · sai ${lay.run.toFixed(2)} m do palco · ${lay.kind === 'module' ? `${lay.modules} módulos` : `${lay.decks} decks, ${lay.legs.reduce((t, l) => t + l.qty, 0)} pés`}`));
   }
 }
 
@@ -1482,7 +1483,7 @@ function openPatterns(id: string | null): void {
 // ── Pixel map / test patterns LED ─────────────────────────────────────────
 function openLedPatterns(id: string | null): void {
   const list = project.items.filter((i): i is LedWallItem => i.type === 'ledwall');
-  if (!list.length) return toast('Não há paredes LED.', true);
+  if (!list.length) return toast('Não há ledwalls.', true);
   let cur = list.find((w) => w.id === id) ?? list[0];
   let P = ledPatternOf(cur);
   let committed = false;
@@ -1512,9 +1513,9 @@ function openLedPatterns(id: string | null): void {
     const full = fitScale(r.resX, r.resY);
     info.textContent = full >= 1
       ? `Exporta ${r.resX} × ${r.resY} px, píxel a píxel (um painel = ${cat.led(cur.panel)!.res.join(' × ')} px).`
-      : `A parede tem ${r.resX} × ${r.resY} px, mais do que um PNG aceita: exporta reduzido a ${Math.round(r.resX * full)} × ${Math.round(r.resY * full)} px.`;
+      : `O ledwall tem ${r.resX} × ${r.resY} px, mais do que um PNG aceita: exporta reduzido a ${Math.round(r.resX * full)} × ${Math.round(r.resY * full)} px.`;
   };
-  // Cada alteração fica na parede (vê-se na vista 3D) e pode ser anulada.
+  // Cada alteração fica no ledwall (vê-se na vista 3D) e pode ser anulada.
   const change = (f: () => void, rebuild = false) => {
     if (!committed) { commit(); committed = true; }
     f();
@@ -1562,7 +1563,7 @@ function openLedPatterns(id: string | null): void {
     if (P.mode === 'solid') {
       mode.push(labelled('Cor', h('div', { class: 'lpcolors' }, color(() => P.solid, (v) => { P.solid = v; }),
         ...SOLID_PRESETS.map(([c, t]) => h('button', { class: 'swatch', title: t, style: `background:${c}`, onclick: () => change(() => { P.solid = c; }, true) })))));
-      mode.push(h('p', { class: 'note' }, 'Cor pura em toda a parede, sem guias nem texto: percorre branco, vermelho, verde e azul para encontrar píxeis mortos e ver a uniformidade.'));
+      mode.push(h('p', { class: 'note' }, 'Cor pura em todo o ledwall, sem guias nem texto: percorre branco, vermelho, verde e azul para encontrar píxeis mortos e ver a uniformidade.'));
     }
     const rest: HTMLElement[] = P.mode === 'solid' ? [] : [
       h('div', { class: 'grid2' },
@@ -1582,7 +1583,7 @@ function openLedPatterns(id: string | null): void {
         labelled('Espessura (px do LED)', num(() => P.guideWidth, (v) => { P.guideWidth = v; }, 1, 32))),
       h('h3', {}, 'Texto'),
       chk('Nome e resolução ao centro', () => P.info, (v) => { P.info = v; }),
-      chk('Ficha da parede no fundo (painel, pitch, medidas, portas)', () => P.footer, (v) => { P.footer = v; }),
+      chk('Ficha do ledwall no fundo (painel, pitch, medidas, portas)', () => P.footer, (v) => { P.footer = v; }),
     ];
     const A = P.anim;
     const dyn: HTMLElement[] = [
@@ -1595,7 +1596,7 @@ function openLedPatterns(id: string | null): void {
       chk('Rotação de hue (as cores rodam 360°)', () => A.hue, (v) => { A.hue = v; }),
       chk('Relógio HH:MM:SS:FF e contador de frames', () => A.clock, (v) => { A.clock = v; }, true),
       A.clock ? labelled('Posição do relógio', sel([['br', 'Em baixo à direita'], ['bl', 'Em baixo à esquerda'], ['tr', 'Em cima à direita'], ['tl', 'Em cima à esquerda'], ['center', 'Ao centro']], () => A.clockPos, (v) => { A.clockPos = v as LedAnim['clockPos']; })) : null,
-      h('p', { class: 'note' }, 'O tempo é o relógio do sistema: todas as saídas (e computadores acertados) mostram o mesmo ângulo e o mesmo frame. Se uma parede ou porta vai atrás, o varrimento salta na junta.'),
+      h('p', { class: 'note' }, 'O tempo é o relógio do sistema: todas as saídas (e computadores acertados) mostram o mesmo ângulo e o mesmo frame. Se um ledwall ou porta vai atrás, o varrimento salta na junta.'),
     ].filter((x): x is HTMLElement => !!x);
     opts.replaceChildren(
       labelled('Padrão', sel(LED_PATTERN_MODES, () => P.mode, (v) => { P.mode = v as LedPattern['mode']; }, true)),
@@ -1641,14 +1642,14 @@ function openLedPatterns(id: string | null): void {
   back.append(h('div', { class: 'modal wide' },
     h('h2', {}, 'Pixel map / test pattern LED'),
     h('div', { class: 'body lpbody' },
-      h('div', {}, labelled('Parede', wallSel), opts),
+      h('div', {}, labelled('Ledwall', wallSel), opts),
       h('div', { class: 'lpview' }, img, info,
-        h('small', { class: 'note' }, 'O padrão fica guardado com a parede e aparece na vista 3D. A etiqueta «coluna, linha» conta a partir do canto superior esquerdo, como no media server.'))),
+        h('small', { class: 'note' }, 'O padrão fica guardado com o ledwall e aparece na vista 3D. A etiqueta «coluna, linha» conta a partir do canto superior esquerdo, como no media server.'))),
     h('div', { class: 'foot' },
       h('button', { class: 'primary', onclick: () => void saveOne() }, 'Guardar PNG'),
       h('button', { onclick: () => void saveAll() }, `Guardar todas (${list.length}) em ZIP`),
       h('button', { title: 'Volta às opções por omissão', onclick: () => change(() => { P = defaultLedPattern(); }, true) }, 'Repor'),
-      h('button', { title: 'Todas as paredes num só raster, com sinais em todo o canvas e XML para o Resolume', onclick: () => { close(); openLedCanvas(); } }, 'Canvas LED…'),
+      h('button', { title: 'Todos os ledwalls num só raster, com sinais em todo o canvas e XML para o Resolume', onclick: () => { close(); openLedCanvas(); } }, 'Canvas LED…'),
       h('span', { class: 'spacer' }),
       outSel,
       h('button', { title: 'Abre a saída píxel a píxel (canto superior esquerdo) para ligar ao processador LED', onclick: openOut }, 'Saída em ecrã inteiro'),
@@ -1698,7 +1699,7 @@ function displayPicker(): { el: HTMLSelectElement; get: () => DisplayInfo | unde
 // ── Canvas LED ────────────────────────────────────────────────────────────
 function openLedCanvas(): void {
   const walls = project.items.filter((i): i is LedWallItem => i.type === 'ledwall');
-  if (!walls.length) return toast('Não há paredes LED.', true);
+  if (!walls.length) return toast('Não há ledwalls.', true);
   let C: LedCanvasCfg = ledCanvasOf(project);
   let committed = false;
   const back = h('div', { class: 'modal-back' });
@@ -1721,15 +1722,15 @@ function openLedCanvas(): void {
   const draw = () => {
     anim = new CanvasAnimator(project, cat, { maxSide: 1600, cfg: C });
     const r = anim.base;
-    if (!r) { info.textContent = 'Nenhuma parede no canvas.'; view.width = view.height = 1; return; }
+    if (!r) { info.textContent = 'Nenhum ledwall no canvas.'; view.width = view.height = 1; return; }
     anim.draw(view);
     if (anim.animated && !raf) raf = requestAnimationFrame(tick);
     const full = fitScale(r.resX, r.resY);
-    info.textContent = `Canvas ${r.resX} × ${r.resY} px · ${anim.placed.length} parede${anim.placed.length > 1 ? 's' : ''}` +
+    info.textContent = `Canvas ${r.resX} × ${r.resY} px · ${anim.placed.length} ledwall${anim.placed.length > 1 ? 's' : ''}` +
       (full < 1 ? ` · o PNG sai reduzido a ${Math.round(r.resX * full)} × ${Math.round(r.resY * full)} px` : '') +
-      '. Arrasta as paredes na imagem para as mudar de sítio (encostam às arestas).';
+      '. Arrasta os ledwalls na imagem para os mudar de sítio (encostam às arestas).';
     const ov = canvasOverlaps(anim.placed);
-    warn.textContent = ov.length ? `Paredes sobrepostas (recebem a mesma imagem): ${ov.map(([a, b]) => `${a} + ${b}`).join(', ')}.` : '';
+    warn.textContent = ov.length ? `Ledwalls sobrepostos (recebem a mesma imagem): ${ov.map(([a, b]) => `${a} + ${b}`).join(', ')}.` : '';
   };
   const change = (f: () => void, rebuild = false) => {
     if (!committed) { commit(); committed = true; }
@@ -1775,14 +1776,14 @@ function openLedCanvas(): void {
     });
     const A = C.anim;
     opts.replaceChildren(...[
-      h('h3', {}, 'Paredes no canvas'),
-      h('div', { class: 'lcrow head' }, h('span'), h('span', {}, 'Parede'), h('small', {}, 'px'), h('small', {}, 'X'), h('small', {}, 'Y')),
+      h('h3', {}, 'Ledwalls no canvas'),
+      h('div', { class: 'lcrow head' }, h('span'), h('span', {}, 'Ledwall'), h('small', {}, 'px'), h('small', {}, 'X'), h('small', {}, 'Y')),
       ...rows,
       h('div', { class: 'grid2' },
         labelled('Posições', sel([['auto', 'Automáticas (pela sala)'], ['manual', 'Manuais']], () => C.layout, (v) => { if (v === 'manual') toManual(); else C.layout = 'auto'; }, true)),
-        C.layout === 'auto' ? labelled('Espaço entre paredes (px)', num(() => C.gap, (v) => { C.gap = v; }, 0, 4096, true)) : h('span')),
+        C.layout === 'auto' ? labelled('Espaço entre ledwalls (px)', num(() => C.gap, (v) => { C.gap = v; }, 0, 4096, true)) : h('span')),
       C.layout === 'auto'
-        ? h('p', { class: 'note' }, 'Paredes à mesma altura na sala ficam na mesma linha, da esquerda para a direita; as mais altas ficam em cima.')
+        ? h('p', { class: 'note' }, 'Ledwalls à mesma altura na sala ficam na mesma linha, da esquerda para a direita; as mais altas ficam em cima.')
         : h('div', { class: 'actions' }, h('button', { onclick: () => change(() => { C.layout = 'auto'; C.place = {}; }, true) }, 'Voltar ao automático')),
       h('h3', {}, 'Tamanho do canvas'),
       h('div', { class: 'grid2' },
@@ -1791,7 +1792,7 @@ function openLedCanvas(): void {
       h('div', { class: 'lpcolors' },
         ...([[0, 0, 'Ajustar'], [1920, 1080, 'HD'], [3840, 2160, '4K'], [7680, 4320, '8K']] as const).map(([w2, h2, t]) =>
           h('button', { class: 'mini', onclick: () => change(() => { C.width = w2; C.height = h2; }, true) }, t))),
-      h('p', { class: 'note' }, 'Um tamanho fixo menor do que as paredes ocupam é ignorado.'),
+      h('p', { class: 'note' }, 'Um tamanho fixo menor do que os ledwalls ocupam é ignorado.'),
       h('h3', {}, 'Sinal em todo o canvas (sync)'),
       labelled('Varrimento', sel(SWEEP_MODES, () => A.sweep, (v) => { A.sweep = v as LedAnim['sweep']; }, true)),
       A.sweep === 'none' ? null : h('div', { class: 'grid2' },
@@ -1801,11 +1802,11 @@ function openLedCanvas(): void {
       chk('Rotação de hue em todo o canvas', () => A.hue, (v) => { A.hue = v; }),
       chk('Relógio HH:MM:SS:FF e contador de frames', () => A.clock, (v) => { A.clock = v; }, true),
       A.clock ? labelled('Posição do relógio', sel([['br', 'Em baixo à direita'], ['bl', 'Em baixo à esquerda'], ['tr', 'Em cima à direita'], ['tl', 'Em cima à esquerda'], ['center', 'Ao centro']], () => A.clockPos, (v) => { A.clockPos = v as LedAnim['clockPos']; })) : null,
-      h('p', { class: 'note' }, 'O varrimento passa de uma parede para a outra pelas posições do canvas: se o media server ou o processador troca ou atrasa uma parede, vê-se o salto na passagem. Os padrões e sinais de cada parede continuam por baixo.'),
+      h('p', { class: 'note' }, 'O varrimento passa de um ledwall para o outro pelas posições do canvas: se o media server ou o processador troca ou atrasa um ledwall, vê-se o salto na passagem. Os padrões e sinais de cada ledwall continuam por baixo.'),
     ].filter((x): x is HTMLElement => !!x));
   }
 
-  // Arrastar paredes na pré-visualização.
+  // Arrastar ledwalls na pré-visualização.
   let drag: { id: string; dx: number; dy: number; moved: boolean } | null = null, dragRaf = 0;
   const toCanvas = (e: PointerEvent) => {
     const r = view.getBoundingClientRect(), b = anim!.base!;
@@ -1847,7 +1848,7 @@ function openLedCanvas(): void {
   const out = displayPicker();
   const src = canvasSource(() => project, cat);
   const openOut = () => {
-    if (!anim?.base) return toast('Nenhuma parede no canvas.', true);
+    if (!anim?.base) return toast('Nenhum ledwall no canvas.', true);
     const d = out.get();
     const w = openLedOutput(src, d);
     if (!w) toast('O browser bloqueou a janela de saída: autoriza pop-ups para esta página.', true);
@@ -1873,23 +1874,23 @@ function openLedCanvas(): void {
     download(`${fileName()}_canvas_${a.base.resX}x${a.base.resY}.png`, await canvasPng(c) as unknown as BlobPart, 'image/png');
   };
   const saveXml = () => {
-    if (!anim?.base) return toast('Nenhuma parede no canvas.', true);
+    if (!anim?.base) return toast('Nenhum ledwall no canvas.', true);
     const ov = canvasOverlaps(anim.placed);
     download(`${fileName()}_resolume.xml`, resolumeXml(project.meta.name || 'Smart Sim', anim.size, anim.placed), 'application/xml');
-    if (!inFrame) toast(`XML com ${anim.placed.length} slice${anim.placed.length > 1 ? 's' : ''} exportado${ov.length ? ' (atenção: há paredes sobrepostas)' : ''}. No Resolume: Output › Advanced Output › Presets › Import.`);
+    if (!inFrame) toast(`XML com ${anim.placed.length} slice${anim.placed.length > 1 ? 's' : ''} exportado${ov.length ? ' (atenção: há ledwalls sobrepostos)' : ''}. No Resolume: Output › Advanced Output › Presets › Import.`);
   };
 
   back.append(h('div', { class: 'modal wide' },
-    h('h2', {}, 'Canvas LED — todas as paredes num raster'),
+    h('h2', {}, 'Canvas LED — todos os ledwalls num raster'),
     h('div', { class: 'body lpbody' },
       opts,
       h('div', { class: 'lpview' }, view, info, warn,
-        h('small', { class: 'note' }, 'O canvas é a imagem que o media server envia: cada parede ocupa a sua área, píxel a píxel. O XML do Resolume cria uma saída do tamanho do canvas com uma slice por parede (entrada = saída).'))),
+        h('small', { class: 'note' }, 'O canvas é a imagem que o media server envia: cada ledwall ocupa a sua área, píxel a píxel. O XML do Resolume cria uma saída do tamanho do canvas com uma slice por ledwall (entrada = saída).'))),
     h('div', { class: 'foot' },
       h('button', { class: 'primary', onclick: () => void savePng() }, 'Guardar PNG'),
       h('button', { title: 'Preset de Advanced Output (Resolume Arena 7)', onclick: saveXml }, 'Exportar XML Resolume'),
       h('button', { title: 'Volta às opções por omissão', onclick: () => change(() => { C = defaultLedCanvas(); }, true) }, 'Repor'),
-      h('button', { onclick: () => { close(); openLedPatterns(null); } }, 'Padrões das paredes…'),
+      h('button', { onclick: () => { close(); openLedPatterns(null); } }, 'Padrões dos ledwalls…'),
       h('span', { class: 'spacer' }),
       out.el,
       h('button', { title: 'Abre o canvas píxel a píxel (canto superior esquerdo) para ligar à saída de vídeo', onclick: openOut }, 'Saída em ecrã inteiro'),
@@ -2025,9 +2026,9 @@ function renderResults(box: HTMLElement = $('results'), item: Item | undefined =
     box.append(kv([
       ['Decks', `${r.decks} × ${r.deck.line} ${r.deck.w}×${r.deck.d} m`],
       ['Palco', `${n(r.widthM)} × ${n(r.depthM)} m = ${n(r.areaM2, 1)} m² a ${n(r.heightM)} m`],
-      ['Pernas', `${r.legs} × ${r.legStd ? `${Math.round(r.legStd * 100)} cm` : `${n(r.legLen)} m`}`],
+      ['Pés', `${r.legs} × ${r.legStd ? `${Math.round(r.legStd * 100)} cm` : `${n(r.legLen)} m`}`],
       ['Guarda-corpos', r.railM ? `${n(r.railM, 1)} m` : '—'],
-      ['Escada', r.stair ? `${r.steps} degraus · ${n(r.stair.width)} m de largura · ${r.stair.kind === 'module' ? `${r.stair.modules} módulos` : `${r.stair.decks} decks em pernas`} · ${n(r.stair.kg, 0)} kg` : '—'],
+      ['Escada', r.stair ? `${r.steps} degraus · ${n(r.stair.width)} m de largura · ${r.stair.kind === 'module' ? `${r.stair.modules} módulos` : `${r.stair.decks} decks com pés`} · ${n(r.stair.kg, 0)} kg` : '—'],
       ['Peso', `${big(r.weightKg)} kg`],
       ['Carga útil', `${r.deck.load} kg/m² · ${big(r.loadKg)} kg no total`],
     ]));
@@ -2089,7 +2090,23 @@ const fileName = () => (project.meta.name || 'projeto').replace(/[^\p{L}\p{N}_-]
 
 async function exportPdf(): Promise<void> {
   try {
-    const bytes = await buildPdf(project, cat, analysis);
+    // Folha de apresentação: imagem 3D do projeto, tirada da própria cena. Se a placa gráfica falhar, o PDF sai sem ela.
+    let render: Uint8Array | undefined;
+    try {
+      const url = view.renderPresentation(2400, 1408);
+      render = Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (ch) => ch.charCodeAt(0));
+    } catch { render = undefined; }
+    // Vistas em traço (3D, planta, alçado, corte) tiradas da cena 3D, com o mesmo enquadramento das cotas do PDF.
+    const views: PdfOptions['views'] = {};
+    const colors = itemColors(project);
+    for (const kind of ['iso', 'plan', 'front', 'side'] as const) {
+      try {
+        const v = buildView(project, analysis, cat, kind);
+        const url = view.renderTechnical(kind, v.min, v.max, colors);
+        if (url) views[kind] = Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (ch) => ch.charCodeAt(0));
+      } catch { /* sem imagem: a folha sai com o desenho simplificado */ }
+    }
+    const bytes = await buildPdf(project, cat, analysis, { render, views });
     download(`${fileName()}.pdf`, bytes as unknown as BlobPart, 'application/pdf');
     if (!inFrame) toast('PDF técnico exportado.');
   } catch (e) {

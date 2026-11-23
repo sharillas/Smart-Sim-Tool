@@ -1,5 +1,5 @@
-// Canvas LED: o pixel map de cada parede no seu lugar do raster, com um sinal dinâmico por cima de tudo
-// (o varrimento atravessa as paredes de ponta a ponta, só onde há LED).
+// Canvas LED: o pixel map de cada ledwall no seu lugar do raster, com um sinal dinâmico por cima de tudo
+// (o varrimento atravessa os ledwalls de ponta a ponta, só onde há LED).
 import type { Catalog } from '../core/db';
 import type { LedWallItem, Project } from '../core/model';
 import { fitScale, isAnimated, phaseAt } from '../core/ledpattern';
@@ -40,7 +40,7 @@ export class CanvasAnimator implements Animator {
 
   get animated(): boolean { return isAnimated(this.cfg.anim) || this.walls.some((w) => w.a.animated); }
 
-  /** Ciclo completo (canvas e paredes), para o vídeo dar a volta sem salto. */
+  /** Ciclo completo (canvas e ledwalls), para o vídeo dar a volta sem salto. */
   get loop(): number { return loopSeconds(this.cfg.anim, ...this.walls.map((w) => w.a.P.anim)); }
 
   draw(dst: HTMLCanvasElement, now = Date.now()): void {
@@ -62,7 +62,7 @@ export class CanvasAnimator implements Animator {
     g.filter = 'none';
     g.setTransform(s, 0, 0, s, 0, 0);
     if (A.sweep !== 'none') {
-      // Só onde há LED: o varrimento passa pelos espaços entre paredes sem se desenhar.
+      // Só onde há LED: o varrimento passa pelos espaços entre ledwalls sem se desenhar.
       g.save();
       g.beginPath();
       for (const { p } of this.walls) g.rect(p.x, p.y, p.w, p.h);

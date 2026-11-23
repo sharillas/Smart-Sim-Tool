@@ -168,7 +168,7 @@ export function stairLayout(s: StageItem): StairLayout | null {
     }
   }
   const legs = [...legMap].map(([len, qty]) => ({ len, qty })).sort((p, q) => q.len - p.len);
-  for (const l of legs) if (l.len < LEG.min - 1e-6) warnings.push(`Escada: o degrau a ${r2(l.len + (deck?.t ?? 0))} m pede pernas de ${Math.round(l.len * 100)} cm e a mais curta é de ${LEG.min * 100} cm (usa pés ou calços).`);
+  for (const l of legs) if (l.len < LEG.min - 1e-6) warnings.push(`Escada: o degrau a ${r2(l.len + (deck?.t ?? 0))} m pede pés de ${Math.round(l.len * 100)} cm e o mais curto é de ${LEG.min * 100} cm (usa calços ou pés reguláveis).`);
   const modules = boxes.filter((b) => b.kind === 'module').length, decks = boxes.filter((b) => b.kind === 'stairDeck').length;
   const kg = modules * STAIR_MODULE.kg + decks * (deck?.kg ?? 0) + legs.reduce((t, l) => t + l.qty * l.len * LEG.kgPerM, 0);
   const handrails: [Vec3, Vec3][] = steps < 2 || cfg.handrail === false ? [] : [-1, 1].map((sg) => {
@@ -179,7 +179,7 @@ export function stairLayout(s: StageItem): StairLayout | null {
   const bom: StairLayout['bom'] = [];
   if (modules) bom.push({ qty: modules, name: `Módulo de escada ${cm(STAIR_MODULE.w)} × ${cm(rise)} × ${cm(tread)} cm (L × A × P)` });
   if (decks && deck) bom.push({ qty: decks, name: `Prolyte StageDex ${deck.line} ${deck.w}×${deck.d} m${deck.code ? ` (${deck.code})` : ''} — degraus da escada` });
-  for (const l of legs) bom.push({ qty: l.qty, name: `Perna StageDex Ø48 ${cm(l.len)} cm — escada` });
+  for (const l of legs) bom.push({ qty: l.qty, name: `Pé StageDex Ø48 ${cm(l.len)} cm — escada` });
   return { side, kind, width, units, steps, rise, lastRise, tread, run: steps * tread, offset, deck, modules, decks, legs, kg, boxes, handrails, bom, warnings };
 }
 
@@ -211,9 +211,9 @@ export function analyzeStage(s: StageItem): StageResult {
   const legStd = LEG_LENGTHS.find((l) => l >= legLen - 0.005 && l - legLen < 0.1 + 1e-9) ?? 0;
   const warnings: string[] = [];
   if (noLegs && Math.abs(H - deck.t) > 0.005) warnings.push(`Estrado sem pés: o tampo fica a ${Math.round(deck.t * 100)} cm (altura do deck), não a ${r2(H)} m.`);
-  if (!noLegs && legLen < LEG.min - 1e-6) warnings.push(`Altura ${r2(H)} m: a perna mais curta é de ${LEG.min * 100} cm (palco a ${r2(LEG.min + deck.t)} m).`);
-  if (!noLegs && legLen > LEG.max + 1e-6) warnings.push(`Pernas de ${r2(legLen)} m: acima de 1 m usa pernas telescópicas ou estrutura de andaime (confirma com a Prolyte).`);
-  if (!noLegs && legLen > 0.6) warnings.push('Acima de 60 cm de pernas, contraventa as pernas (diagonais) conforme o manual StageDex.');
+  if (!noLegs && legLen < LEG.min - 1e-6) warnings.push(`Altura ${r2(H)} m: o pé mais curto é de ${LEG.min * 100} cm (palco a ${r2(LEG.min + deck.t)} m).`);
+  if (!noLegs && legLen > LEG.max + 1e-6) warnings.push(`Pés de ${r2(legLen)} m: acima de 1 m usa pés telescópicos ou estrutura de andaime (confirma com a Prolyte).`);
+  if (!noLegs && legLen > 0.6) warnings.push('Acima de 60 cm de pés, contraventa os pés (diagonais) conforme o manual StageDex.');
   const rails = s.rails ?? {};
   const railM = (rails.front ? w : 0) + (rails.back ? w : 0) + (rails.left ? d : 0) + (rails.right ? d : 0);
   if (H > 0.5 && railM === 0) warnings.push(`Palco a ${r2(H)} m sem guarda-corpos: acima de ~0,5 m o local costuma exigir EasyRail nos lados livres.`);
@@ -224,7 +224,7 @@ export function analyzeStage(s: StageItem): StageResult {
   const add = (q: number, n: string) => { if (q > 0) bom.push({ qty: q, name: n }); };
   add(decks, `Prolyte StageDex ${deck.line} ${deck.w}×${deck.d} m${deck.code ? ` (${deck.code})` : ''}`);
   if (s.carpet) add(Math.ceil(w * d), `Alcatifa ${carpetName(s.carpet)} (m²)`);
-  if (legs) add(legs, legLen > LEG.max ? `Perna telescópica StageDex (${Math.round(legLen * 100)} cm)` : `Perna StageDex Ø48 ${Math.round((legStd || legLen) * 100)} cm`);
+  if (legs) add(legs, legLen > LEG.max ? `Pé telescópico StageDex (${Math.round(legLen * 100)} cm)` : `Pé StageDex Ø48 ${Math.round((legStd || legLen) * 100)} cm`);
   if (railM) add(Math.ceil(railM), 'Prolyte StageDex EasyRail (m)');
   for (const l of stair?.bom ?? []) add(l.qty, l.name);
   return {

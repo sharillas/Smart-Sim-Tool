@@ -61,7 +61,7 @@ export const OX_NOTE = 'Geometria das ferragens Prolights OXHGB / OXCJB / OXBS /
 
 export const isOx = (panel: DbLed | undefined): boolean => panel?.stack === 'prolights-ox';
 
-/** Ponto de junta entre colunas (0 = borda esquerda, cols = borda direita), no plano da parede (x, z) e a sua orientação. */
+/** Ponto de junta entre colunas (0 = borda esquerda, cols = borda direita), no plano do ledwall (x, z) e a sua orientação. */
 export interface Joint { x: number; z: number; yawDeg: number }
 
 export function columnJoints(w: LedWallItem, panel: DbLed): Joint[] {
@@ -90,7 +90,7 @@ export function supportJoints(cols: number, pw: number, spacingM: number): numbe
   return Array.from({ length: n + 1 }, (_, i) => k0 + Math.round((i * (k1 - k0)) / n));
 }
 
-/** Quadros OXBS empilhados para chegar ao topo da parede (de baixo para cima). */
+/** Quadros OXBS empilhados para chegar ao topo do ledwall (de baixo para cima). */
 export function frameStack(heightM: number): (21 | 41)[] {
   const need = heightM - 0.147;
   const out: (21 | 41)[] = [];
@@ -119,7 +119,7 @@ export interface OxLayout {
 export function oxLayout(w: LedWallItem, panel: DbLed, spacingM: number): OxLayout {
   const cols = Math.max(1, Math.round(w.cols)), rows = Math.max(1, Math.round(w.rows));
   const pw = panel.panel.w / 1000, H = rows * (panel.panel.h / 1000);
-  // Paredes curvas: uma barra por coluna (a OXHGB02 é reta).
+  // Ledwalls curvas: uma barra por coluna (a OXHGB02 é reta).
   const curved = Math.abs(w.curveDeg) > 0.01;
   const bars: OxLayout['bars'] = [];
   for (let c = 0; c < cols;) {

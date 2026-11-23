@@ -1,4 +1,4 @@
-// Canvas LED: as paredes LED do projeto montadas num único raster (como no media server), com sinais
+// Canvas LED: os ledwalls do projeto montadas num único raster (como no media server), com sinais
 // dinâmicos que atravessam o canvas inteiro e exportação das slices para o Advanced Output do Resolume.
 import type { Catalog } from './db';
 import type { LedWallItem, Project } from './model';
@@ -7,16 +7,16 @@ import { LedAnim, defaultLedPattern } from './ledpattern';
 export interface LedCanvasCfg {
   /** 'auto' = pela posição das paredes na sala; 'manual' = posições escritas/arrastadas. */
   layout: 'auto' | 'manual';
-  /** Espaço entre paredes no layout automático (px). */
+  /** Espaço entre ledwalls no layout automático (px). */
   gap: number;
   /** Posições manuais (canto superior esquerdo, px). */
   place: Record<string, { x: number; y: number }>;
-  /** Paredes deixadas de fora do canvas. */
+  /** Ledwalls deixadas de fora do canvas. */
   exclude: string[];
-  /** Tamanho fixo do canvas (0 = ajusta às paredes). */
+  /** Tamanho fixo do canvas (0 = ajusta aos ledwalls). */
   width: number;
   height: number;
-  /** Sinal dinâmico aplicado ao canvas inteiro (por cima dos padrões de cada parede). */
+  /** Sinal dinâmico aplicado ao canvas inteiro (por cima dos padrões de cada ledwall). */
   anim: LedAnim;
 }
 
@@ -53,7 +53,7 @@ export function canvasWalls(p: Project, cat: Catalog, cfg: LedCanvasCfg): Canvas
 
 /**
  * Layout automático: paredes à mesma altura na sala (centros a menos de meia altura) formam uma linha do canvas;
- * as linhas vão de cima para baixo e, em cada uma, as paredes da esquerda para a direita, encostadas (+ gap).
+ * as linhas vão de cima para baixo e, em cada uma, os ledwalls da esquerda para a direita, encostadas (+ gap).
  */
 export function autoLayout(walls: CanvasWall[], gap = 0): Record<string, { x: number; y: number }> {
   const rows: CanvasWall[][] = [];
@@ -81,13 +81,13 @@ export function placeWalls(walls: CanvasWall[], cfg: LedCanvasCfg): Placed[] {
   });
 }
 
-/** Tamanho do canvas: o que as paredes ocupam, ou o tamanho fixo quando é maior. */
+/** Tamanho do canvas: o que os ledwalls ocupam, ou o tamanho fixo quando é maior. */
 export function canvasSize(pl: Placed[], cfg: Pick<LedCanvasCfg, 'width' | 'height'>): [number, number] {
   const W = Math.max(1, ...pl.map((p) => p.x + p.w)), H = Math.max(1, ...pl.map((p) => p.y + p.h));
   return [Math.max(W, Math.round(cfg.width) || 0), Math.max(H, Math.round(cfg.height) || 0)];
 }
 
-/** Pares de paredes que se sobrepõem no canvas (receberiam o mesmo conteúdo). */
+/** Pares de ledwalls que se sobrepõem no canvas (receberiam o mesmo conteúdo). */
 export function overlaps(pl: Placed[]): [string, string][] {
   const out: [string, string][] = [];
   for (let i = 0; i < pl.length; i++)
@@ -98,7 +98,7 @@ export function overlaps(pl: Placed[]): [string, string][] {
   return out;
 }
 
-/** Encosta a posição arrastada às arestas das outras paredes e do canvas (a menos de `tol` px). */
+/** Encosta a posição arrastada às arestas das outros ledwalls e do canvas (a menos de `tol` px). */
 export function snapPlace(p: { x: number; y: number }, w: Placed, others: Placed[], tol: number): { x: number; y: number } {
   const xs = [0, ...others.flatMap((o) => [o.x, o.x + o.w])];
   const ys = [0, ...others.flatMap((o) => [o.y, o.y + o.h])];
@@ -122,7 +122,7 @@ const range = (name: string, min: number, max: number, v = 0) =>
 
 /**
  * Preset de Advanced Output do Resolume (Arena 7): composição e saída virtual do tamanho do canvas e uma slice
- * por parede, com a mesma área à entrada e à saída (o canvas sai píxel a píxel para o processador LED).
+ * por ledwall, com a mesma área à entrada e à saída (o canvas sai píxel a píxel para o processador LED).
  * Importa-se em Output › Advanced Output › Presets, ou copia-se para Documentos\Resolume Arena\Presets\Advanced Output.
  */
 export function resolumeXml(name: string, size: [number, number], pl: Placed[]): string {

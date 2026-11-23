@@ -1,7 +1,7 @@
-// Distribuição de corrente das paredes LED: quadros elétricos, saídas (Schuko, CEE 16 A, Socapex) e fases.
-// Cada circuito da cablagem (monofásico, disjuntor da parede) liga a uma saída de 16 A de um quadro:
+// Distribuição de corrente dos ledwalls: quadros elétricos, saídas (Schuko, CEE 16 A, Socapex) e fases.
+// Cada circuito da cablagem (monofásico, disjuntor do ledwall) liga a uma saída de 16 A de um quadro:
 // Schuko e CEE 16 A dão um circuito; Socapex dá 6 vias. As fases rodam L1 → L2 → L3 pelas saídas do quadro,
-// para a carga ficar equilibrada; os circuitos ligam-se às saídas pela ordem das paredes e dos circuitos,
+// para a carga ficar equilibrada; os circuitos ligam-se às saídas pela ordem dos ledwalls e dos circuitos,
 // salvo os escolhidos à mão.
 import type { Project, LedWallItem } from './model';
 import type { WiringResult } from './wiring';

@@ -2,7 +2,7 @@
 import type { Catalog, DbDevice, PortGroup } from './db';
 import type { Project } from './model';
 
-/** Dispositivos que o projeto usa: nós do diagrama e controladoras das paredes LED. */
+/** Dispositivos que o projeto usa: nós do diagrama e controladoras dos ledwalls. */
 export function usedDeviceIds(p: Project): Set<string> {
   const ids = new Set<string>();
   for (const n of p.diagram.nodes) if (n.kind === 'device' && n.device) ids.add(n.device);

@@ -40,12 +40,12 @@ test('estrados: alcatifa, sem pés e escada sem corrimões', () => {
   st.carpet = '#a3151a';
   const r = analyzeStage(st);
   assert.ok(r.bom.some((b) => b.name === 'Alcatifa vermelha (m²)' && b.qty === Math.ceil(r.areaM2)));
-  assert.ok(r.bom.some((b) => b.name.startsWith('Perna StageDex')));
+  assert.ok(r.bom.some((b) => b.name.startsWith('Pé StageDex')));
   // Sem pés: tampo à altura do deck, zero pernas e sem avisos de pernas.
   st.noLegs = true; st.stairs = 'none'; st.pos[1] = r.deck.t;
   const f = analyzeStage(st);
   assert.equal(f.legs, 0);
-  assert.ok(!f.bom.some((b) => b.name.startsWith('Perna')));
-  assert.ok(!f.warnings.some((w) => /perna/i.test(w)));
+  assert.ok(!f.bom.some((b) => b.name.startsWith('Pé')));
+  assert.ok(!f.warnings.some((w) => /\bpés?/i.test(w)));
   assert.ok(f.weightKg < r.weightKg);
 });

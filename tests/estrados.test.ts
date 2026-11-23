@@ -31,10 +31,10 @@ test('Estrado 4 × 3 decks de 2 × 1 a 0,6 m: pernas, guarda-corpos, escada, pes
   assert.ok(r.stairs === 1 && r.steps >= 1);
   assert.equal(r.loadKg, 24 * 750);
   assert.ok(r.bom.some((l) => /Topline 2×1 m \(SM-D-T-200100\)/.test(l.name) && l.qty === 12));
-  assert.ok(r.bom.some((l) => /Perna StageDex Ø48 50 cm/.test(l.name) && l.qty === 48));
+  assert.ok(r.bom.some((l) => /Pé StageDex Ø48 50 cm/.test(l.name) && l.qty === 48));
   // Muito alto: pede pernas telescópicas; sem guarda-corpos acima de 0,5 m: avisa.
   const hi = analyzeStage({ ...s, pos: [0, 1.5, 0], rails: {} });
-  assert.ok(hi.warnings.some((w) => /telescópicas/.test(w)));
+  assert.ok(hi.warnings.some((w) => /telescópicos/.test(w)));
   assert.ok(hi.warnings.some((w) => /guarda-corpos/.test(w)));
 });
 
@@ -76,7 +76,7 @@ test('escada em estrados: decks em pernas, com desvio no lado', () => {
   const l = stairLayout(st)!;
   assert.deepEqual([l.kind, l.steps, l.decks, l.width, l.tread], ['deck', 4, 8, 2, 0.5]);
   assert.deepEqual(l.legs.map((x) => [x.len, x.qty]), [[0.7, 8], [0.5, 8], [0.3, 8], [0.1, 8]]);
-  assert.ok(l.warnings.some((w) => w.includes('pernas de 10 cm')));
+  assert.ok(l.warnings.some((w) => w.includes('pés de 10 cm')));
   // O desvio fica limitado ao lado do palco (3 m de fundo, escada de 2 m → ± 0,5 m).
   assert.equal(l.offset, 0.5);
   const { w } = stageSize(st);

@@ -19,7 +19,7 @@ export const wallSource = (item: LedWallItem, cat: Catalog, settings: () => Sett
 export interface DisplayInfo { id: number; label: string; bounds: { x: number; y: number; width: number; height: number }; scaleFactor: number; primary: boolean }
 
 /**
- * Abre a saída de uma parede numa janela própria, píxel a píxel a partir do canto superior esquerdo
+ * Abre a saída de um ledwall numa janela própria, píxel a píxel a partir do canto superior esquerdo
  * (é o que o processador LED espera). Na app instalada abre já em ecrã inteiro no monitor escolhido;
  * no browser abre uma janela que se arrasta para o monitor do LED e clica-se para ecrã inteiro.
  * As alterações ao padrão aparecem na saída sem a fechar.
@@ -96,7 +96,7 @@ export function videoMime(): string | null {
 }
 
 /**
- * Grava `seconds` do sinal animado (em tempo real) à resolução da parede, limitada a `maxSide` (encoders H.264
+ * Grava `seconds` do sinal animado (em tempo real) à resolução do ledwall, limitada a `maxSide` (encoders H.264
  * aceitam até ~4K). Devolve o vídeo e a extensão.
  */
 export async function recordLed(source: OutputSource, seconds: number, onProgress: (f: number) => void, maxSide = 3840): Promise<{ data: Blob; ext: string }> {
@@ -150,7 +150,7 @@ export const ndiAvailable = (): boolean => !!host?.ndiStart;
 export const ndiSession = (key: string): NdiSession | undefined => ndiSessions.get(key);
 
 /**
- * Envia o sinal como fonte NDI na rede, à resolução da parede/canvas (até `maxSide`), a `fps` imagens por segundo
+ * Envia o sinal como fonte NDI na rede, à resolução do ledwall/canvas (até `maxSide`), a `fps` imagens por segundo
  * quando animado (2 por segundo quando estático, para os recetores não perderem a fonte). Continua depois de fechar a
  * janela, até se parar. Cada frame só sai depois de o anterior ter sido entregue (sem filas a crescer).
  */
