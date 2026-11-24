@@ -61,5 +61,6 @@
       "category": "public.app-category.graphics-design"
     }
   },
-  "author": "Smart Sim Tool"
+  "author": "Smart Sim Tool",
+  "license": "MIT"
 }

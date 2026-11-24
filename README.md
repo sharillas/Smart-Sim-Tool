@@ -1,6 +1,34 @@
 # Smart Sim Tool
 
-Simulação 3D de projection mapping, paredes LED e projeção imersiva, com desenho técnico em PDF.
+[![versão 1.5.0](https://img.shields.io/badge/vers%C3%A3o-1.5.0-ffb020)](https://github.com/sharillas/Smart-Sim-Tool/releases/latest)
+[![licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-2ea44f)](LICENSE)
+![Windows](https://img.shields.io/badge/Windows-instalador-0078D4)
+
+![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178C6?logo=typescript&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-ES2022-F7DF1E?logo=javascript&logoColor=black)
+![HTML5](https://img.shields.io/badge/HTML5-E34F26?logo=html5&logoColor=white)
+![CSS3](https://img.shields.io/badge/CSS3-1572B6?logo=css3&logoColor=white)
+![Three.js](https://img.shields.io/badge/Three.js-0.170-000000?logo=threedotjs&logoColor=white)
+![Electron](https://img.shields.io/badge/Electron-33-47848F?logo=electron&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-22-5FA04E?logo=nodedotjs&logoColor=white)
+
+Simulação 3D de projection mapping, ledwalls e projeção imersiva, com desenho técnico em PDF.
+
+## Capturas de ecrã
+
+| Cena 3D — ledwalls, box truss e estrados | Projeção — modo Luz, com blend de dois projetores |
+|---|---|
+| ![Cena 3D com ledwalls, box truss e estrados](docs/screenshots/cena-3d.png) | ![Modo Luz com dois projetores em blend](docs/screenshots/projecao-luz.png) |
+| **Cablagem LED — portas de sinal por controladora** | **Diagrama de sinal gerado a partir da cena** |
+| ![Cablagem LED](docs/screenshots/cablagem-led.png) | ![Diagrama de sinal](docs/screenshots/diagrama.png) |
+
+PDF técnico (A3), exportado pela aplicação:
+
+| Folha 1 — apresentação | Folha 2 — vista 3D em traço |
+|---|---|
+| ![PDF: apresentação](docs/screenshots/pdf-apresentacao.png) | ![PDF: vista 3D em traço](docs/screenshots/pdf-vista-3d.png) |
+| **Estrados — alçado, planta e lista de material** | **Cablagem LED — sinal, corrente e controladoras** |
+| ![PDF: estrados](docs/screenshots/pdf-estrados.png) | ![PDF: cablagem LED](docs/screenshots/pdf-cablagem-led.png) |
 
 ## Experimentar já
 
@@ -15,9 +43,9 @@ Abre **`dist/SmartSim.html`** com duplo clique (Chrome ou Edge). Não precisa de
 - **⚙ Definições** (Ctrl+,): placa gráfica e backend, qualidade, sombras, limite de FPS, unidades, intensidade dos feixes, monitor do sistema, predefinições e diagnóstico. No canto inferior esquerdo, o monitor mostra GPU, CPU, RAM, versão e as barras de utilização (GPU/CPU/RAM/FPS; na app instalada).
 - **Projetor** — além de lente, zoom e shift: **Repor shift / zoom / tudo**, **Warp / Keystone** (keystone H/V ou 4 cantos, **Keystone automático** que endireita a imagem na superfície, com a resolução útil que sobra) e **Test pattern…**, que pré-visualiza e exporta o PNG à resolução nativa de cada projetor (ou todos num ZIP), com as zonas de overlap a laranja e a rampa de blend opcional.
 - **Modelo 3D (OBJ)…** importa um modelo como superfície de projeção (também por arrastar o ficheiro). As unidades são detetadas pelo tamanho e corrigem-se com a escala; o modelo recebe luz pelas duas faces e faz sombra.
-- **Pixel map LED** — na parede LED, **Pixel map / test pattern…** gera a imagem à resolução real da parede: xadrez por painel (2 a 4 cores), barras de cor, degraus de cinzento, rampa ou cor sólida para píxeis mortos; painéis numerados («coluna, linha» ou «porta·n.º»), pintados pela porta de dados ou pelo circuito, com o percurso do cabo; guias (grelha, contorno, centro, diagonais, círculos) e nome/resolução ao centro. Fica guardado com a parede, aparece na vista 3D e exporta em PNG (ou todas as paredes num ZIP).
-  **Sinais dinâmicos** para testar sync e quebras de sinal: varrimento horizontal, vertical, radar (roda a partir do centro) ou círculo (abre do centro), rotação de hue e relógio HH:MM:SS:FF com contador de frames — pelo relógio do sistema, por isso várias saídas ficam em fase. **Saída em ecrã inteiro** abre a parede píxel a píxel no monitor ligado ao processador LED (A alterna 1:1 / ajustar) e **Gravar vídeo** grava um ciclo em MP4.
-  **Canvas LED / Resolume…** (no formulário do projeto) monta todas as paredes num só raster — automático pela posição na sala ou arrastando na pré-visualização — com varrimento, hue e relógio no canvas inteiro, PNG, saída em ecrã inteiro, vídeo e **XML de Advanced Output para o Resolume** (uma slice por parede).
+- **Pixel map LED** — no ledwall, **Pixel map / test pattern…** gera a imagem à resolução real do ledwall: xadrez por painel (2 a 4 cores), barras de cor, degraus de cinzento, rampa ou cor sólida para píxeis mortos; painéis numerados («coluna, linha» ou «porta·n.º»), pintados pela porta de dados ou pelo circuito, com o percurso do cabo; guias (grelha, contorno, centro, diagonais, círculos) e nome/resolução ao centro. Fica guardado com o ledwall, aparece na vista 3D e exporta em PNG (ou todos os ledwalls num ZIP).
+  **Sinais dinâmicos** para testar sync e quebras de sinal: varrimento horizontal, vertical, radar (roda a partir do centro) ou círculo (abre do centro), rotação de hue e relógio HH:MM:SS:FF com contador de frames — pelo relógio do sistema, por isso várias saídas ficam em fase. **Saída em ecrã inteiro** abre o ledwall píxel a píxel no monitor ligado ao processador LED (A alterna 1:1 / ajustar) e **Gravar vídeo** grava um ciclo em MP4.
+  **Canvas LED / Resolume…** (no formulário do projeto) monta todos os ledwalls num só raster — automático pela posição na sala ou arrastando na pré-visualização — com varrimento, hue e relógio no canvas inteiro, PNG, saída em ecrã inteiro, vídeo e **XML de Advanced Output para o Resolume** (uma slice por ledwall).
 - **Cablagem LED** — escolhe a controladora, o frame rate e os bits; vê as portas de sinal e os circuitos de corrente tile a tile. Para desenhar à mão (como no NovaStar SmartLCT), escolhe a porta ou o circuito na lista da direita e arrasta o rato a partir do primeiro tile. Voltar atrás com o rato desfaz o último passo e o botão direito retira um tile.
 - **Diagrama** — esquema de sinal. Clica num equipamento para o acrescentar e arrasta-o para o mover. Para ligar, arrasta de uma saída para uma entrada; arrastar a ponta de um cabo já ligado muda-o de porta. **Gerar a partir da cena** cria o esquema base.
 - **Editar equipamento** — o ✎ na lista, ou **Editar equipamento…** no nó selecionado, muda as portas e os dados de qualquer equipamento, incluindo a capacidade das controladoras LED. **+ Novo equipamento** cria um de raiz. As alterações ficam na biblioteca deste computador e vão também dentro dos projetos que as usam. **Repor original** volta à base de dados.
@@ -25,10 +53,10 @@ Abre **`dist/SmartSim.html`** com duplo clique (Chrome ou Edge). Não precisa de
 - **Guardar / Abrir** usa ficheiros `.ssim.json` (também podes arrastar um ficheiro para a janela).
 - **Bloco A:**
   - **Lens shift trancado** à gama real da lente: valores fora são corrigidos, com aviso, ao escrever, ao trocar de lente/projetor e ao abrir projetos antigos. Há aviso quando V e H combinados passam o losango da lente.
-  - **Parede LED por metros:** escreve a largura e a altura pretendidas e vê painéis, tamanho real, píxeis e peso antes de aplicar.
-  - **Distâncias entre paredes LED** (base ao chão, à parede da direita e por cima), nos resultados e no PDF.
+  - **Ledwall por metros:** escreve a largura e a altura pretendidas e vê painéis, tamanho real, píxeis e peso antes de aplicar.
+  - **Distâncias entre ledwalls** (base ao chão, ao ledwall da direita e por cima), nos resultados e no PDF.
   - **Ligação para o software da controladora** (Cablagem LED): CSV por painel e pela ordem do cabo, com X/Y em píxeis, nos termos do NovaLCT, Tessera, LEDVISION ou genérico.
-  - **Exportar para media servers** (formulário do projeto): cena 3D em OBJ com UV (superfícies e paredes LED) e lista de projetores em CSV.
+  - **Exportar para media servers** (formulário do projeto): cena 3D em OBJ com UV (superfícies e ledwalls) e lista de projetores em CSV.
   - **Gravação automática:** o projeto volta a abrir como ficou (Definições → Predefinições).
   - **Setas movem o objeto selecionado**, relativas à vista: ← → lados, ↑ ↓ altura, Page Up/Down fundo e frente; Shift × 10, Alt fino.
   - **Botão direito na lista:** ver informação (com Copiar texto), duplicar, mudar o nome, focar, ligar/desligar, ocultar, trancar, test pattern / pixel map e apagar.
@@ -38,10 +66,10 @@ Abre **`dist/SmartSim.html`** com duplo clique (Chrome ou Edge). Não precisa de
   - **Backup do sinal:** anel pelas portas livres da mesma controladora, ou controladora espelho. O cabo de backup liga ao último painel de cada cadeia e aparece no desenho («B»), no CSV, no PDF e na lista de material.
   - **Quadros elétricos** (Cablagem LED → Corrente):
     - de 16 A a 400 A, com saídas Socapex (6 vias), CEE 16 A e Schuko;
-    - os circuitos de todas as paredes ligam-se sozinhos à fase mais leve, ou à saída escolhida para cada circuito;
+    - os circuitos de todos os ledwalls ligam-se sozinhos à fase mais leve, ou à saída escolhida para cada circuito;
     - carga por fase, com aviso acima de 80 %;
     - os quadros e os cabos entram na lista de material.
-  - **PDF:** folhas de montagem grandes por parede:
+  - **PDF:** folhas de montagem grandes por ledwall:
     - sinal: porta · ordem, setas, IN e B;
     - corrente: circuito · ordem, cor da fase, quadro e saída na entrada, amperes;
     - e uma folha dos quadros, com barras de carga por fase.
@@ -84,7 +112,7 @@ Abre **`dist/SmartSim.html`** com duplo clique (Chrome ou Edge). Não precisa de
     - MP4 H.264 (ou WebM se o sistema não tiver H.264), de HD a 4K, 25/30/60 fps, com qualidade escolhida;
     - câmara atual ou órbita automática, e legenda;
     - grava em tempo real, por isso a janela tem de estar visível.
-- **Bloco E — estrutura das paredes LED** (formulário da parede → Estrutura):
+- **Bloco E — estrutura dos ledwalls** (formulário do ledwall → Estrutura):
   - **Suspensa:**
     - fly bars de 0,5 ou 1 m (um ponto cada) e fixação com clamp, adaptador do fabricante ou olhal + manilha + estropo;
     - pontos livres ou pendurada numa truss, que passa a contar com a carga do LED;
@@ -95,7 +123,7 @@ Abre **`dist/SmartSim.html`** com duplo clique (Chrome ou Edge). Não precisa de
     - verifica o derrube com a carga horizontal × 1,5 (10 kg/m² no interior por omissão) e o lastro ≥ peso do LED;
     - sugere o lastro mínimo e dá a carga por pé e por m² no chão.
   - **Veredicto:** «Estável (cálculo indicativo)», «NÃO SEGURO» ou «Por confirmar» (quando faltam os máximos do fabricante, que se escrevem à mão).
-  - **Desenho e documentação:** fly bars, estropos, motores, base plates, escoras e lastro na vista 3D; folha «Estrutura» por parede no PDF; ferragens na lista de material.
+  - **Desenho e documentação:** fly bars, estropos, motores, base plates, escoras e lastro na vista 3D; folha «Estrutura» por ledwall no PDF; ferragens na lista de material.
   - **Aviso:** ferragens genéricas, com pesos e WLL típicos. É uma verificação indicativa, que não substitui o manual do fabricante, um rigger certificado / engenheiro nem as regras do local.
 - **Extras (1.0):**
   - **Projeção:**
@@ -111,9 +139,9 @@ Abre **`dist/SmartSim.html`** com duplo clique (Chrome ou Edge). Não precisa de
     - painéis laterais que se alargam a arrastar (duplo clique repõe);
     - reordenar a lista da cena a arrastar;
     - destaque e etiqueta ao passar o rato na vista 3D.
-- **1.0.1:** o diagrama de sinal gerado mostra o backup. A parede ganha as entradas «Backup» (último painel de cada cadeia), ligadas às controladoras espelho («(backup)») ou às portas de backup da mesma controladora.
+- **1.0.1:** o diagrama de sinal gerado mostra o backup. O ledwall ganha as entradas «Backup» (último painel de cada cadeia), ligadas às controladoras espelho («(backup)») ou às portas de backup da mesma controladora.
 - **1.0.2:**
-  - **Traulux Spider:** o ground stack das paredes Traulux T-Rent MiniLED (reto e Flex) usa o sistema do fabricante, medido nos desenhos CAD:
+  - **Traulux Spider:** o ground stack dos ledwalls Traulux T-Rent MiniLED (reto e Flex) usa o sistema do fabricante, medido nos desenhos CAD:
     - base de chão de 120 mm por baixo da 1.ª linha;
     - por coluna, um pé traseiro de 850 mm (2 tubos Ø50, pé nivelador a 740 mm) e uma torre em escada Ø50 (240 mm entre tubos, módulos de 1040 mm);
     - um braço por linha e tubos de travamento entre torres;
@@ -126,17 +154,17 @@ Abre **`dist/SmartSim.html`** com duplo clique (Chrome ou Edge). Não precisa de
     - OXHGB01 / OXHGB02 como ground bar (1.ª linha a 163 mm) e como fly bar (um olhal por coluna);
     - apoios traseiros OXCJB de 1 m com os quadros OXBS21 / OXBS41 empilhados e um ligador OXBSC por linha;
     - apoios a 1,5 m por defeito (editável: 1 a 3 m).
-  - **Lastro em discos:** discos de ferro de 10 kg (Ø300) no suporte feito na casa, em cima de cada pé traseiro — Prolights, Traulux Spider e genérico. Regra: 1 m de parede = 2 discos, 2 m = 3, 3 m = 4…; editável ou em kg.
+  - **Lastro em discos:** discos de ferro de 10 kg (Ø300) no suporte feito na casa, em cima de cada pé traseiro — Prolights, Traulux Spider e genérico. Regra: 1 m de ledwall = 2 discos, 2 m = 3, 3 m = 4…; editável ou em kg.
 - **1.0.4:**
   - **Stacks de 2 em 2 m:** pé + estrutura + pesos no máximo a cada 2 m (Traulux Spider e Prolights OX), editável de 1 a 3 m.
   - **Controladoras em stock:** MX40 Pro, MCTRL4K e MCTRL R5 com os dados dos manuais NovaStar; novo conversor de fibra CVT4K-S.
   - **Backup e redundância:** controladora de backup de outro modelo e controladoras de reserva, no material, no diagrama e nos PDFs.
-  - **Diagrama:** portas da parede LED editáveis; ligações retas com troços arrastáveis e dobras (duplo clique), também no PDF.
+  - **Diagrama:** portas do ledwall editáveis; ligações retas com troços arrastáveis e dobras (duplo clique), também no PDF.
   - **Sala / pavilhão:** largura, comprimento, pé-direito, paredes e teto no 3D e nos desenhos.
   - **Estrados Prolyte StageDex:** Topline, Basicline, GM5 e GMF, com pernas, EasyRail, escada, peso, carga e material.
 - **1.0.5:**
   - **Fibra:** controladora (MCTRL4K, MCTRL R5, MX40 Pro) → fibras LC duplex (SFP) → NovaStar CVT4K-S (single mode) ou CVT4K-M (multimode) → Ethernet aos painéis, com fibras de backup; no material, no diagrama e no PDF.
-  - **Canto Traulux:** arco real de 90° (96 × 192 px), encaixa entre duas paredes retas.
+  - **Canto Traulux:** arco real de 90° (96 × 192 px), encaixa entre dois ledwalls retos.
   - **Traulux suspensa:** as barras Spider do chão em cima de cada coluna, com conector para manilha, estropo, cabo de aço ou clamp.
 - **1.1.0:**
   - **Vista 3D sem etiquetas:** os nomes por cima dos objetos saíram; ficam na tooltip ao passar o rato (com o cadeado dos trancados), na lista da cena e no PDF.
@@ -149,7 +177,7 @@ Abre **`dist/SmartSim.html`** com duplo clique (Chrome ou Edge). Não precisa de
   - **Peças soltas:** cantos C003, C012, C016, C017 e C020, box corner com attachments e base de chão, nas séries 30V e 40V. Encaixam pelas pontas ao arrastar (Alt = livre) e cada ponta livre tem «Acrescentar aqui» para criar um troço, canto ou base já encaixado.
   - **Converter em peças soltas:** a estrutura passa a troços, cantos e bases independentes, para alterar ou acrescentar.
   - **Material e pesos:** cantos, bases, attachments e ligações (CCS6-600, CCS6-603, CCS6-605) na lista de material; peso próprio, carga pendurada e estimativa de carga no chão por perna.
-  - **Truss:** X30V nova; visto «Vertical» para pernas; as paredes LED e o ajuste automático de projetores aceitam as vigas das estruturas.
+  - **Truss:** X30V nova; visto «Vertical» para pernas; os ledwalls e o ajuste automático de projetores aceitam as vigas das estruturas.
   - **Sala / pavilhão:** chão, paredes e teto recebem projeção.
 - **1.5.0 — PDF técnico reorganizado:**
   - **Folha 1, apresentação:** imagem 3D do projeto tirada da cena (vista de três quartos, com sombras, sem grelha nem ajudas de edição) e um resumo do projeto. Só sai quando o PDF é exportado pela aplicação.
@@ -160,15 +188,15 @@ Abre **`dist/SmartSim.html`** com duplo clique (Chrome ou Edge). Não precisa de
   - **Folha de estrados** (só se houver): alçado em cima, a toda a largura, e planta por baixo, cada um à sua escala; cotas dos palcos e das escadas (largura e quanto saem do palco); a lista ao lado tem só descrição, referência e quantidade, e as pernas dos estrados passam a chamar-se «pés». **Folha de truss** (só se houver) logo a seguir. Depois vêm a cablagem LED, os quadros, o diagrama e os mapas.
   - **Desenho em traço:** cada peça leva um contorno escuro e as diagonais do truss entram no desenho, para os tubos, cantos, pés e corrimões não ficarem esbatidos.
   - **Lista de material por categorias:** Projeção, Truss, Estrados e escadas, Ledwall, Power (com os circuitos de cada ledwall) e Sinal e outros, cada uma na sua tabela.
-  - **Nomenclatura:** «Ledwall» em vez de «Parede LED», na aplicação e no PDF.
+  - **Nomenclatura:** «ledwall» (masculino) em vez de «parede LED», na aplicação e no PDF.
 - **1.4.0:**
   - **Seleção múltipla e grupos:** Ctrl ou Shift + clique (na vista 3D ou na lista) junta objetos à seleção; movem-se e rodam juntos com o gizmo e com as setas, e apagam-se de uma vez. «Agrupar» guarda o conjunto: escolher um objeto do grupo escolhe o grupo todo.
   - **Truss e estruturas — peças calculadas:** ao escolher o tipo de truss e o comprimento (ou a largura, profundidade e altura de um box truss), o formulário mostra logo os troços de catálogo, cantos e bases necessários, com a cor e o peso de cada um.
   - **Estrados:** tampo em madeira ou forrado a alcatifa de uma cor (entra em m² na lista de material); estrados sem pés, assentes no chão; escada com ou sem corrimões.
 - **1.3.0:**
-  - **Várias controladoras por parede LED:** em «Cablagem LED» escolhe-se o n.º de controladoras e o sinal de entrada (conector da ficha — HDMI 2.0, DP, DVI, SDI — ou o limite da fonte: 4K standard ou Full HD por saída). A parede divide-se em fatias de colunas, uma por controladora, e cada uma mostra o recorte de imagem que tem de receber. Se a parede não couber na entrada de uma controladora (píxeis, largura ou altura, a contar com o frame rate), a divisão é automática.
-  - **PDF — cablagem LED numa folha:** sinal e corrente de todas as paredes na mesma folha (mais folhas só acima de quatro paredes). As folhas de montagem, uma parede por folha, passam a ser opcionais (Projeto → «PDF: juntar folhas de montagem»).
-  - **PDF — sinal das fontes às controladoras:** uma linha por controladora, com a saída da fonte, a resolução e o recorte, a ocupação da entrada, as portas e a zona da parede.
+  - **Várias controladoras por ledwall:** em «Cablagem LED» escolhe-se o n.º de controladoras e o sinal de entrada (conector da ficha — HDMI 2.0, DP, DVI, SDI — ou o limite da fonte: 4K standard ou Full HD por saída). O ledwall divide-se em fatias de colunas, uma por controladora, e cada uma mostra o recorte de imagem que tem de receber. Se o ledwall não couber na entrada de uma controladora (píxeis, largura ou altura, a contar com o frame rate), a divisão é automática.
+  - **PDF — cablagem LED numa folha:** sinal e corrente de todos os ledwalls na mesma folha (mais folhas só acima de quatro ledwalls). As folhas de montagem, um ledwall por folha, passam a ser opcionais (Projeto → «PDF: juntar folhas de montagem»).
+  - **PDF — sinal das fontes às controladoras:** uma linha por controladora, com a saída da fonte, a resolução e o recorte, a ocupação da entrada, as portas e a zona do ledwall.
   - **Truss por cores:** cada medida de troço e cada tipo de canto ou base tem a sua cor, igual no 3D e no PDF.
   - **Escadas dos estrados:** largura, desvio no lado e dois tipos — módulos de escada de 1 m × 20 cm empilhados até à altura do palco (profundidade do degrau de 20 a 40 cm), ou degraus feitos com estrados em pernas. Contam para o peso e para a lista de material.
   - **PDF — estrados:** folha com os palcos em planta e alçado, cada tamanho de deck na sua cor, escadas, guarda-corpos, lista de peças (decks, módulos, pernas por medida, EasyRail) e a tabela dos palcos.
@@ -209,3 +237,7 @@ npm run db -- caminho/para/db.json
 ## Documentação
 
 `docs/ESPECIFICACAO.md` — arquitetura, modelo de dados, fórmulas, layout do PDF e roadmap.
+
+## Licença
+
+[MIT](LICENSE). Os dados dos equipamentos (projetores, lentes, painéis LED, truss, estrados) vêm das fichas dos fabricantes e são indicativos: confirma sempre na ficha do fabricante.
