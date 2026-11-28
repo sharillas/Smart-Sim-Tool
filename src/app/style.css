@@ -188,6 +188,11 @@ svg.graph .ghost { filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.6)); }
 /* Luz projetada, warp e test patterns */
 #lightPanel { position: absolute; right: 12px; bottom: 12px; z-index: 2; display: grid; gap: 6px; padding: 8px 10px; background: rgba(20, 23, 28, 0.88); border: 1px solid var(--line); border-radius: 4px; font-size: 11.5px; }
 #lightPanel[hidden] { display: none; }
+#coverPanel { position: absolute; right: 12px; bottom: 12px; z-index: 2; padding: 6px 10px; background: rgba(20, 23, 28, 0.88); border: 1px solid var(--line); border-radius: 4px; font-size: 11.5px; }
+#coverPanel[hidden] { display: none; }
+#coverPanel label { display: flex; align-items: center; gap: 8px; }
+#showPanel ~ #coverPanel { bottom: calc(12px + var(--show-h, 0px)); }
+#showPanel:not([hidden]) ~ #coverPanel { display: none; }
 #lightPanel label { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 #lightPanel .check { justify-content: flex-start; }
 #lightPanel input[type=range] { width: 120px; }

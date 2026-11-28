@@ -9,6 +9,7 @@ import { H3, UNIT, WarpStats, applyH, homography, inscribedRect, warpMaps, warpS
 import { MeshData, samples } from './mesh';
 import { Turn, contentRes, contentTurn, isPortrait } from './orient';
 import { venueSurfaces } from './presets';
+import { Occluders, blocked, occludersOf } from './occlusion';
 
 export interface ProjectorResult {
   id: string;
@@ -292,9 +293,12 @@ function litProjectors(project: Project, cat: Catalog): Lit[] {
     .filter((x): x is Lit => x !== null);
 }
 
-/** Mapa de luz de uma superfície somando todos os projetores ligados (sem oclusão entre superfícies). */
-export function surfaceLuxMap(surface: SurfaceItem, project: Project, cat: Catalog, nu = 96, nv = 54): LuxMap {
-  if (surface.shape === 'mesh') return meshLuxMap(surface, project, cat);
+/**
+ * Mapa de luz de uma superfície somando todos os projetores ligados. A luz pára no primeiro obstáculo: o que estiver
+ * atrás de uma tela, de um ledwall ou de um estrado fica à sombra (`occ` = obstáculos já calculados, para não os repetir).
+ */
+export function surfaceLuxMap(surface: SurfaceItem, project: Project, cat: Catalog, nu = 96, nv = 54, occ: Occluders = occludersOf(project, cat)): LuxMap {
+  if (surface.shape === 'mesh') return meshLuxMap(surface, project, cat, occ);
   const lux = new Float32Array(nu * nv);
   const count = new Uint8Array(nu * nv);
   const mask = new Uint32Array(nu * nv);
@@ -316,6 +320,7 @@ export function surfaceLuxMap(surface: SurfaceItem, project: Project, cat: Catal
         if (cosInc <= 0) continue;
         const e0 = illuminance(o, r.depth, cosInc, r.depth / dist(item.pos, p));
         if (e0 <= 0) continue;
+        if (blocked(occ, item.pos, p)) continue;
         lux[k] += e0 * falloff(o, r.u, r.v, vig);
         count[k]++;
         mask[k] |= 1 << (index % 32);
@@ -349,13 +354,12 @@ const sampleCache = new WeakMap<MeshData, { scale: number; s: ReturnType<typeof 
 /** Mapa de luz de um modelo importado: um valor por amostra (triângulos subdivididos; nu = n.º de amostras, nv = 1). */
 const meshMapCache = new WeakMap<MeshData, { key: string; map: LuxMap }>();
 
-function meshLuxMap(surface: SurfaceItem, project: Project, cat: Catalog): LuxMap {
+function meshLuxMap(surface: SurfaceItem, project: Project, cat: Catalog, occ: Occluders): LuxMap {
   const mesh = surface.mesh;
   // O cálculo com oclusão é pesado: só se repete quando os projetores ou as superfícies mudam.
-  const key = JSON.stringify([project.items.map((i) => (i.type === 'projector' || i.type === 'surface' ? { ...i, mesh: i.type === 'surface' ? i.mesh?.v.length : 0 } : null)), project.venue ?? null, surface.id]);
+  const key = JSON.stringify([project.items.map((i) => (i.type === 'surface' ? { ...i, mesh: i.mesh?.v.length } : i.type === 'projector' || i.type === 'ledwall' || i.type === 'stage' ? i : null)), project.venue ?? null, surface.id]);
   const cached = mesh && meshMapCache.get(mesh);
   if (cached && cached.key === key) return cached.map;
-  const surfaces = surfacesOf(project);
   const k = surface.scale ?? 1;
   let sc = mesh ? sampleCache.get(mesh) : undefined;
   if (mesh && (!sc || sc.scale !== k)) { sc = { scale: k, s: samples(mesh, k) }; sampleCache.set(mesh, sc); }
@@ -372,9 +376,7 @@ function meshLuxMap(surface: SurfaceItem, project: Project, cat: Catalog): LuxMa
     for (const { item, index, o, toImage } of projectors) {
       const r = pointToRaster(item, o, p);
       if (!r || !toImage(r.u, r.v)) continue;
-      const toP = sub(p, item.pos), d = dist(item.pos, p);
-      const first = castRay({ o: item.pos, d: norm(toP) }, surfaces);
-      if (first && first.t < d - Math.max(0.01, d * 1e-3)) continue;
+      if (blocked(occ, item.pos, p)) continue;
       const cosInc = Math.abs(dot(nw, norm(sub(item.pos, p))));
       const e = illuminance(o, r.depth, cosInc, r.depth / dist(item.pos, p)) * falloff(o, r.u, r.v, vig);
       if (e <= 0) continue;

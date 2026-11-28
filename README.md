@@ -1,6 +1,6 @@
 # Smart Sim Tool
 
-[![versão 1.5.0](https://img.shields.io/badge/vers%C3%A3o-1.5.0-ffb020)](https://github.com/sharillas/Smart-Sim-Tool/releases/latest)
+[![versão 1.5.1](https://img.shields.io/badge/vers%C3%A3o-1.5.1-ffb020)](https://github.com/sharillas/Smart-Sim-Tool/releases/latest)
 [![licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-2ea44f)](LICENSE)
 ![Windows](https://img.shields.io/badge/Windows-instalador-0078D4)
 
@@ -179,6 +179,9 @@ Abre **`dist/SmartSim.html`** com duplo clique (Chrome ou Edge). Não precisa de
   - **Material e pesos:** cantos, bases, attachments e ligações (CCS6-600, CCS6-603, CCS6-605) na lista de material; peso próprio, carga pendurada e estimativa de carga no chão por perna.
   - **Truss:** X30V nova; visto «Vertical» para pernas; os ledwalls e o ajuste automático de projetores aceitam as vigas das estruturas.
   - **Sala / pavilhão:** chão, paredes e teto recebem projeção.
+- **1.5.1 — sombras na cobertura e grelha de alinhamento:**
+  - **A luz pára no primeiro obstáculo:** em Cobertura, Lux e Foco, o que está atrás de uma tela, de um ledwall ou de um estrado fica à sombra (antes a cor do projetor aparecia também na parede por trás da tela). Só a luz que passa ao lado da tela chega ao que está atrás. Os resultados de cada superfície (área coberta, lux) passam a contar com essa sombra. Os objetos ocultos na vista não fazem sombra.
+  - **Cobertura em cor ou em grelha:** no modo Cobertura, a caixa do canto escolhe entre «Cor do projetor» e «Grelha de alinhamento» — a grelha de cada projetor na cor dele, com a zona de overlap a laranja, o centro e a moldura da imagem, para alinhar as imagens sem passar ao modo Luz.
 - **1.5.0 — PDF técnico reorganizado:**
   - **Folha 1, apresentação:** imagem 3D do projeto tirada da cena (vista de três quartos, com sombras, sem grelha nem ajudas de edição) e um resumo do projeto. Só sai quando o PDF é exportado pela aplicação.
   - **Folha 2, vista 3D em traço:** axonometria de cima, inclinada, desenhada a partir da cena 3D (truss, pernas, escadas, suportes e projetores com a forma real), sem linhas escondidas.

@@ -181,7 +181,7 @@ const LIGHT_FRAG = /* glsl */ `
     return t < 0.25 ? mix(c0, c1, t / 0.25) : t < 0.5 ? mix(c1, c2, (t - 0.25) / 0.25) : t < 0.75 ? mix(c2, c3, (t - 0.5) / 0.25) : mix(c3, c4, (t - 0.75) / 0.25); }
   void main(){
     vec3 N = normalize(vN);
-    vec3 acc = vec3(0.0); float wsum = 0.0; vec3 sum = vec3(0.0); float n = 0.0; float luxT = 0.0; vec3 csum = vec3(0.0);
+    vec3 acc = vec3(0.0); float wsum = 0.0; vec3 sum = vec3(0.0); float n = 0.0; float luxT = 0.0; vec3 csum = vec3(0.0); vec3 gsum = vec3(0.0);
     for (int i = 0; i < ${MAXP}; i++) {
       if (i >= uCount) break;
       if (uPrm[i].w < 0.5) continue;
@@ -208,6 +208,16 @@ const LIGHT_FRAG = /* glsl */ `
       vec3 e = c * lux;
       vec2 m = min(cu, 1.0 - cu) * 2.0; float w = pow(max(min(m.x, m.y), 1e-4), 1.5);
       acc += e * w; wsum += w; sum += e; n += 1.0; luxT += lux; csum += pow(uCol[i], vec3(1.0));
+      if (uMode == 3) gsum = max(gsum, texture(uPat, vec3(cu, float(i))).rgb);
+    }
+    if (uMode == 3) {
+      // Cobertura em grelha: as linhas de alinhamento de cada projetor, na cor dele, sobre um fundo escuro com um véu da cor.
+      vec3 shade3 = vec3(0.55 + 0.45 * abs(dot(N, normalize(vec3(0.35, 0.8, 0.45)))));
+      vec3 o3 = srgb(44., 49., 58.) * shade3;
+      if (n > 0.5) o3 = srgb(20., 23., 29.) + (csum / n) * 0.10 + gsum;
+      gl_FragColor = vec4(min(o3, vec3(1.0)), 1.0);
+      #include <colorspace_fragment>
+      return;
     }
     if (uMode == 1 || uMode == 2) {
       // Cobertura e Lux calculados por píxel (modelos importados), com as mesmas cores da análise.
@@ -305,6 +315,7 @@ export class Viewport {
   private showFrustum = true;
   private showBeam = true;
   private lightMat: THREE.ShaderMaterial;
+  private coverGrid = false;
   private depthRT: THREE.WebGLRenderTarget | null = null;
   private atlas: [number, number] = [1, 1];
   private patTex: THREE.DataArrayTexture | null = null;
@@ -408,7 +419,7 @@ export class Viewport {
       while (this.frames.length && this.frames[0] < t - 1000) this.frames.shift();
       this.orbit.update();
       this.animateLed(t);
-      if (this.lightDirty && (this.mapMode === 'luz' || this.hasMesh())) this.updateLight();
+      if (this.lightDirty && (this.mapMode === 'luz' || this.hasMesh() || this.gridCover)) this.updateLight();
       this.tickMedia(t);
       this.hoverBox?.update();
       this.renderer.render(this.scene, this.camera);
@@ -612,6 +623,16 @@ export class Viewport {
     this.showBeam = beam;
     if (this.last) this.rebuildOverlay(this.last.project, this.last.analysis);
   }
+
+  /** Cobertura: mostra a grelha de alinhamento de cada projetor (true) ou a cor cheia (false). */
+  setCoverGrid(on: boolean): void {
+    if (this.coverGrid === on) return;
+    this.coverGrid = on;
+    this.lightDirty = true;
+    // Obriga cada superfície a trocar de material na próxima sincronização.
+    for (const h of this.handles.values()) if (h.userData.surf) h.userData.mode = undefined;
+  }
+  private get gridCover(): boolean { return this.coverGrid && this.mapMode === 'cor'; }
 
   setLight(opt: Partial<LightOptions>): void {
     this.light = { ...this.light, ...opt };
@@ -1078,7 +1099,7 @@ export class Viewport {
         if (h.userData.isMesh) {
           const u = ((h.userData.surf as THREE.Mesh).material as THREE.ShaderMaterial).uniforms;
           if (u?.uMax) { u.uMax.value = luxScale; u.uGain.value = item.gain; }
-        } else if (map && mapMode !== 'luz') this.paint(h, map, mapMode, colors, luxScale);
+        } else if (map && mapMode !== 'luz' && !(this.coverGrid && mapMode === 'cor')) this.paint(h, map, mapMode, colors, luxScale);
       }
       h.visible = !item.hidden;
     }
@@ -1221,12 +1242,12 @@ export class Viewport {
   private applySurfaceMode(h: THREE.Group, s: SurfaceItem): void {
     const mesh = h.userData.surf as THREE.Mesh | undefined;
     if (!mesh) return;
-    if (this.mapMode === 'luz' || h.userData.isMesh) {
+    if (this.mapMode === 'luz' || h.userData.isMesh || this.gridCover) {
       // Cada superfície tem o seu material (lados e ganho) mas todos partilham as matrizes dos projetores.
       const m = this.lightMat.clone();
       m.uniforms = {
         ...this.lightMat.uniforms, uTwoSided: { value: s.twoSided || s.shape === 'mesh' ? 1 : 0 }, uGain: { value: s.gain },
-        uMode: { value: { luz: 0, cor: 1, lux: 2, foco: 1 }[this.mapMode] }, uMax: { value: 300 },
+        uMode: { value: this.gridCover ? 3 : { luz: 0, cor: 1, lux: 2, foco: 1 }[this.mapMode] }, uMax: { value: 300 },
         uMedia: { value: this.mediaTex.get(s.id) ?? null }, uHasMedia: { value: this.mediaTex.has(s.id) ? 1 : 0 },
       };
       if (mesh.material !== h.userData.basic) (mesh.material as THREE.Material).dispose();
@@ -1905,7 +1926,8 @@ export class Viewport {
 
   private updatePatterns(project: Project, projs: ProjectorItem[]): void {
     const n = Math.max(1, projs.length);
-    const content = this.light.content;
+    // Na cobertura em grelha, a textura de cada projetor é a grelha de alinhamento, seja qual for o conteúdo do modo Luz.
+    const content = this.gridCover ? 'grid' : this.light.content;
     if (this.patTex && this.patTex.image.depth === n && (content === 'white' || content === 'color' || content === 'media')) return;
     // A zona de overlap desenhada no conteúdo depende de toda a cena: muda quando qualquer projetor ou superfície muda.
     const scene = JSON.stringify(project.items.map((i) => i.type === 'projector'

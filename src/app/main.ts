@@ -1783,7 +1783,7 @@ function openLedCanvas(): void {
         labelled('Posições', sel([['auto', 'Automáticas (pela sala)'], ['manual', 'Manuais']], () => C.layout, (v) => { if (v === 'manual') toManual(); else C.layout = 'auto'; }, true)),
         C.layout === 'auto' ? labelled('Espaço entre ledwalls (px)', num(() => C.gap, (v) => { C.gap = v; }, 0, 4096, true)) : h('span')),
       C.layout === 'auto'
-        ? h('p', { class: 'note' }, 'Ledwalls à mesma altura na sala ficam na mesma linha, da esquerda para a direita; as mais altas ficam em cima.')
+        ? h('p', { class: 'note' }, 'Ledwalls à mesma altura na sala ficam na mesma linha, da esquerda para a direita; os mais altos ficam em cima.')
         : h('div', { class: 'actions' }, h('button', { onclick: () => change(() => { C.layout = 'auto'; C.place = {}; }, true) }, 'Voltar ao automático')),
       h('h3', {}, 'Tamanho do canvas'),
       h('div', { class: 'grid2' },
@@ -2170,7 +2170,7 @@ $('frame').onclick = () => view.frame();
 segmented('tabs', (v) => { tab = v as typeof tab; $('app').dataset.tab = tab; update(false); });
 segmented('views', (v) => view.setView(v as ViewMode));
 segmented('gizmo', (v) => view.setGizmoMode(v as 'translate' | 'rotate'));
-segmented('maps', (v) => { mapMode = v as MapMode; $('lightPanel').hidden = mapMode !== 'luz'; update(false); });
+segmented('maps', (v) => { mapMode = v as MapMode; $('lightPanel').hidden = mapMode !== 'luz'; $('coverPanel').hidden = mapMode !== 'cor'; update(false); });
 const cone = { frustum: true, beam: true };
 $('cone').addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest('button');
@@ -2198,6 +2198,7 @@ $('view3d').onclick = async () => {
   if (!w) toast('O browser bloqueou a janela: autoriza pop-ups para esta página.', true);
   else if (!d) toast('Arrasta a janela para o outro ecrã e clica nela para ecrã inteiro (L mostra/esconde a legenda).');
 };
+$<HTMLSelectElement>('coverContent').onchange = (e) => { view.setCoverGrid((e.target as HTMLSelectElement).value === 'grid'); update(false); };
 $<HTMLSelectElement>('lightContent').onchange = (e) => view.setLight({ content: (e.target as HTMLSelectElement).value as LightContent });
 $<HTMLInputElement>('lightExposure').oninput = (e) => view.setLight({ exposure: 2 ** +(e.target as HTMLInputElement).value });
 $<HTMLInputElement>('lightBlend').onchange = (e) => view.setLight({ blend: (e.target as HTMLInputElement).checked });

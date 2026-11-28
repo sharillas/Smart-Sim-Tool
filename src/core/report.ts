@@ -3,6 +3,7 @@ import { frameOf, projectorKg } from './db';
 import type { Catalog } from './db';
 import type { LedWallItem, Project, StructureItem, SurfaceItem, TrussItem } from './model';
 import { LuxMap, ProjectorResult, analyzeProjector, projectorsOf, surfaceLuxMap, surfacesOf } from './coverage';
+import { occludersOf } from './occlusion';
 import { LedSpacing, LedWallResult, analyzeLedWall, ledSpacing } from './led';
 import { surfaceArea, surfaceSize } from './surface';
 import { WiringResult, analyzeWiring } from './wiring';
@@ -110,9 +111,11 @@ export function analyzeProject(project: Project, cat: Catalog, mapRes: [number, 
     .filter((i): i is LedWallItem => i.type === 'ledwall')
     .map((l) => analyzeWiring(l, cat, project.settings))
     .filter((w): w is WiringResult => w !== null);
+  // A luz pára no primeiro obstáculo (tela, ledwall, estrado): os obstáculos calculam-se uma vez para todas as superfícies.
+  const occ = occludersOf(project, cat);
   const surfaces = surfacesOf(project).map((s: SurfaceItem) => ({
     id: s.id, name: s.name, shape: s.shape, ...surfaceSize(s), area: surfaceArea(s),
-    map: surfaceLuxMap(s, project, cat, mapRes[0], mapRes[1]),
+    map: surfaceLuxMap(s, project, cat, mapRes[0], mapRes[1], occ),
   }));
 
   // Peças de truss: as soltas e as geradas pelas estruturas. Os troços analisam-se todos da mesma maneira.

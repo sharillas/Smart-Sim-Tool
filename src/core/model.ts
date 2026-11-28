@@ -282,7 +282,7 @@ export interface Venue {
   h: number;
   x: number;
   z: number;
-  /** Ledwalls a mostrar (frente = +Z, fundo = −Z). */
+  /** Paredes a mostrar (frente = +Z, fundo = −Z). */
   walls: { front: boolean; back: boolean; left: boolean; right: boolean };
   ceiling: boolean;
   /** O chão, as paredes e o teto recebem projeção (entram no cálculo de luz como superfícies). */
