@@ -32,7 +32,8 @@ test('base de dados: integridade', () => {
     assert.ok(p.res[0] > 0 && p.lumens > 0 && p.body.w > 0);
   }
   for (const l of db.led) {
-    near(l.panel.w / l.res[0], l.pitch, 0.06, `${l.model}: pitch horizontal`);
+    // O passo é o nominal do fabricante: P2.9 de 500 mm com 168 px dá 2,976 mm, por isso a tolerância é de 0,08 mm.
+    near(l.panel.w / l.res[0], l.pitch, 0.08, `${l.model}: pitch horizontal`);
     assert.ok(l.power.max >= l.power.avg && l.kg > 0);
     for (const s of l.src ?? []) assert.ok(db.sources[s], `fonte em falta: ${s}`);
   }
