@@ -411,9 +411,9 @@ svg.graph .seghandle { fill: #fff; stroke: #14171c; stroke-width: 1.5; }
 #ledproject .lp-grid { stroke: #232a34; stroke-width: 1; vector-effect: non-scaling-stroke; }
 #ledproject .lp-axis { stroke: #3a4452; stroke-width: 1; vector-effect: non-scaling-stroke; }
 #ledproject .lp-piece { cursor: grab; }
-#ledproject .lp-piece:hover rect { fill-opacity: 0.45; }
-#ledproject .lp-piece.sel rect { stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; }
-#ledproject .lp-piece.over rect { stroke: #ff8a3d; stroke-dasharray: 6 4; }
+#ledproject .lp-piece:hover polygon { fill-opacity: 0.45; }
+#ledproject .lp-piece.sel polygon { stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; }
+#ledproject .lp-piece.over polygon { stroke: #ff8a3d; stroke-dasharray: 6 4; }
 #ledproject .lp-label { fill: #e8edf5; pointer-events: none; font-family: var(--mono); }
 #ledproject .lp-dim { stroke: #ffd23d; stroke-width: 1; vector-effect: non-scaling-stroke; }
 #ledproject .lp-dimt { fill: #ffe9a6; font-family: var(--mono); pointer-events: none; }
@@ -423,3 +423,4 @@ svg.graph .seghandle { fill: #fff; stroke: #14171c; stroke-width: 1.5; }
 #ledproject .lp-warn { color: #ffb020; }
 #ledproject .lp-msgs { color: #ffb020; min-height: 1em; }
 #ledproject .lp-gen { display: grid; gap: 6px; }
+#ledproject .pad .inline button.on { background: #343c49; border-color: #56606f; color: #fff; }

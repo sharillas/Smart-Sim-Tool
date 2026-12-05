@@ -38,3 +38,10 @@ test('Peças LED: entradas inválidas são descartadas sem lançar', () => {
   assert.deepEqual(piecesOf({ pieces: [{ id: 'x' }] } as never), []);
   assert.deepEqual(piecesOf({} as never), []);
 });
+
+test('Peças LED: a tira MG11 (125 × 500 mm) é uma estimativa com 32 × 128 px', () => {
+  const c = by('yestech-mg11-39');
+  assert.equal(c.kind, 'strip');
+  assert.deepEqual(c.res, [32, 128]);
+  assert.equal(c.estimate, true);
+});

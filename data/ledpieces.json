@@ -65,6 +65,29 @@
       "note": "Caixa envolvente 250 × 500 mm. Resolução deduzida (250 ÷ 2,604 e 500 ÷ 2,604 px). Consumo = 420/140 W/m² (distribuidor) × 0,0625 m²."
     },
     {
+      "id": "yestech-mg11-39",
+      "brand": "YES TECH",
+      "model": "MG11 3.9 (ângulo recto)",
+      "kind": "strip",
+      "category": "wall",
+      "w": 125,
+      "h": 500,
+      "d": 60,
+      "res": [
+        32,
+        128
+      ],
+      "pitch": 3.9,
+      "kg": 2.0,
+      "power": {
+        "max": 26.25,
+        "avg": 8.75
+      },
+      "source": "yesCreative",
+      "estimate": true,
+      "note": "Ângulo recto do MG Creative-Extended; guarda-se a caixa plana 125 × 500 mm. Resolução deduzida (125 ÷ 3,906 e 500 ÷ 3,906 px); consumo = 420/140 W/m² do MG Creative × 0,0625 m² (inferência)."
+    },
+    {
       "id": "yestech-mg13-39",
       "brand": "YES TECH",
       "model": "MG13 3.9 (quarto de círculo)",

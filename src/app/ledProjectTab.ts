@@ -4,12 +4,14 @@ import {
   CabinetDef, LedProject, LedScreen, Piece, cabinetList, findCabinet, ledProjectOf, newPiece, newScreen, pieceBox, screenTotals, snapMm,
 } from '../core/ledproject';
 import { layoutCanvas } from '../core/ledprojectcanvas';
+import { piecePolygon } from '../core/ledshape';
 import { cabinetsFromJson, cabinetsToJson, deriveRes, newCustomCabinet, validateCabinet } from '../core/ledcabinet';
 import { AppCtx, Tab, big, h, labelled, n, pick, s, toggle } from './dom';
 
 const SNAP = 50;       // mm
 const MAGNET = 100;    // mm: distância a que uma peça encosta às vizinhas
 const SCREEN_COLORS = ['#3db8ff', '#7ddc5a', '#ffb020', '#e85ad6', '#5af0d0', '#ff8a3d', '#a78bfa', '#ffd23d'];
+const KIND_LABEL: Record<CabinetDef['kind'], string> = { rect: 'retângulo', triangle: 'triângulo', quarter: 'quarto de círculo', strip: 'tira' };
 const mfmt = (mm: number): string => (mm >= 1000 ? `${n(mm / 1000, 2)} m` : `${Math.round(mm)} mm`);
 
 export interface LedProjectOpts {
@@ -22,6 +24,8 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
   let cabId = '';
   let sel = '';
   let view: 'mm' | 'px' = 'mm';
+  let nextRot: Piece['rot'] = 0;   // orientação das peças novas
+  let nextMirror = false;
   let editing = '';   // id do cabinet genérico em edição
 
   const lpOf = (): LedProject => ledProjectOf(ctx.project());
@@ -55,10 +59,8 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
       cabId = all.find((c) => c.brand === b && c.kind === 'rect' && c.category === 'wall')?.id ?? all.find((c) => c.brand === b)?.id ?? cabId;
       render();
     });
-    const modelSel = h('select', {}, ...inBrand.map((c) => {
-      const placeable = c.kind === 'rect';
-      return h('option', { value: c.id, disabled: !placeable }, `${c.model}${c.category === 'floor' ? ' · chão' : ''}${placeable ? '' : ' · fase 2'}`);
-    }));
+    const modelSel = h('select', {}, ...inBrand.map((c) =>
+      h('option', { value: c.id }, `${c.model}${c.kind !== 'rect' ? ` · ${KIND_LABEL[c.kind]}` : ''}${c.category === 'floor' ? ' · chão' : ''}`)));
     modelSel.value = cabId;
     modelSel.addEventListener('change', () => { cabId = modelSel.value; render(); });
 
@@ -86,6 +88,9 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
         labelled('Marca', brandSel), labelled('Modelo', modelSel),
         cab && h('p', { class: 'note' }, `${cab.w} × ${cab.h} × ${cab.d} mm · ${cab.res[0]} × ${cab.res[1]} px · ${n(cab.kg, 1)} kg · ${n(cab.power.max, 0)} W máx.`
           + (cab.estimate ? ' · valores deduzidos' : '')),
+        h('div', { class: 'inline' },
+          h('button', { onclick: () => { nextRot = ((nextRot + 90) % 360) as Piece['rot']; render(); } }, `Rodar · ${nextRot}°`),
+          h('button', { class: nextMirror ? 'on' : '', onclick: () => { nextMirror = !nextMirror; render(); } }, nextMirror ? 'Espelhado' : 'Espelhar')),
         cab?.floor && h('p', { class: 'note' }, `Chão: ${cab.floor.loadKg ? `${big(cab.floor.loadKg)} kg de carga (dado do fabricante). ` : ''}${cab.floor.note ?? ''}`)),
       h('h2', {}, 'Cabinets genéricos'),
       h('div', { class: 'pad' }, genericPanel(lp, all, cab)),
@@ -139,6 +144,7 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
     return h('div', { class: 'lp-form' },
       labelled('Marca', h('input', { type: 'text', value: draft.brand, onchange: (e: Event) => { draft.brand = (e.target as HTMLInputElement).value; refresh(); } })),
       labelled('Modelo', h('input', { type: 'text', value: draft.model, onchange: (e: Event) => { draft.model = (e.target as HTMLInputElement).value; refresh(); } })),
+      labelled('Forma', pick((Object.keys(KIND_LABEL) as CabinetDef['kind'][]).map((k): [string, string] => [k, KIND_LABEL[k]]), draft.kind, (v) => { draft.kind = v as CabinetDef['kind']; }), 'Triângulo e quarto de círculo: as medidas e a resolução são as da caixa que os envolve.'),
       h('div', { class: 'inline' }, num('Largura (mm)', () => draft.w, (v) => { draft.w = v; }), num('Altura (mm)', () => draft.h, (v) => { draft.h = v; })),
       h('div', { class: 'inline' }, num('Profund. (mm)', () => draft.d, (v) => { draft.d = v; }), num('Passo real (mm)', () => draft.pitch, (v) => { draft.pitch = v; }, 0.001)),
       h('div', { class: 'inline' }, resIn(0), resIn(1)),
@@ -214,9 +220,14 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
     boxes.forEach(({ p, c, b }, i) => {
       const bad = !c;
       const g = s('g', { class: `lp-piece${p.id === sel ? ' sel' : ''}${overl.has(p.id) ? ' over' : ''}${bad ? ' miss' : ''}` });
+      const pts = c ? piecePolygon(p, c).map(([x, y]) => `${x},${-y}`).join(' ') : `${b.x},${-b.y} ${b.x + b.w},${-b.y} ${b.x + b.w},${-(b.y + b.h)} ${b.x},${-(b.y + b.h)}`;
+      // Etiqueta no centro do polígono (média dos vértices), para cair dentro de um triângulo ou de um quarto de círculo.
+      const poly = c ? piecePolygon(p, c) : [];
+      const lx = poly.length && c && c.kind !== 'rect' && c.kind !== 'strip' ? poly.reduce((a, q) => a + q[0], 0) / poly.length : b.x + b.w / 2;
+      const ly = poly.length && c && c.kind !== 'rect' && c.kind !== 'strip' ? poly.reduce((a, q) => a + q[1], 0) / poly.length : b.y + b.h / 2;
       g.append(
-        s('rect', { x: b.x, y: -(b.y + b.h), width: b.w, height: b.h, fill: bad ? '#ff6b5e' : sc, 'fill-opacity': bad ? 0.35 : 0.28, stroke: bad ? '#ff6b5e' : sc, 'stroke-width': fs / 6 }),
-        s('text', { x: b.x + b.w / 2, y: -(b.y + b.h / 2) + fs / 3, 'font-size': fs, 'text-anchor': 'middle', class: 'lp-label' }, bad ? '?' : String(i + 1)));
+        s('polygon', { points: pts, fill: bad ? '#ff6b5e' : sc, 'fill-opacity': bad ? 0.35 : 0.28, stroke: bad ? '#ff6b5e' : sc, 'stroke-width': fs / 6, 'stroke-linejoin': 'round' }),
+        s('text', { x: lx, y: -ly + fs / 3, 'font-size': fs, 'text-anchor': 'middle', class: 'lp-label' }, bad ? '?' : String(i + 1)));
       g.addEventListener('pointerdown', (e: PointerEvent) => startDrag(e, svg, g, scr.id, p, b, boxes.filter((o) => o.p.id !== p.id).map((o) => o.b)));
       svg.append(g);
     });
@@ -233,10 +244,11 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
       if ((e.target as Element).closest('.lp-piece')) return;
       sel = '';
       const cab = findCabinet(all, cabId);
-      if (!cab || cab.kind !== 'rect') { render(); ctx.toast('Escolhe um cabinet retangular para colocar.', true); return; }
+      if (!cab) { render(); ctx.toast('Escolhe um cabinet para colocar.', true); return; }
+      const proto: Piece = { ...newPiece(cab.id, 0, 0), rot: nextRot, mirror: nextMirror }, fb = pieceBox(proto, cab);
       const [mx, my] = toMm(svg, e);
-      const [px, py] = snapped(mx - cab.w / 2, my - cab.h / 2, cab.w, cab.h, boxes.map((o) => o.b));
-      const np = newPiece(cab.id, px, py);
+      const [px, py] = snapped(mx - fb.w / 2, my - fb.h / 2, fb.w, fb.h, boxes.map((o) => o.b));
+      const np: Piece = { ...proto, x: px, y: py };
       edit((l) => { l.screens.find((x) => x.id === scr.id)?.pieces.push(np); });
       sel = np.id; render();
     });
@@ -284,7 +296,7 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
     L.screens.forEach((sc, i) => {
       if (!sc.w) return;
       const col = SCREEN_COLORS[i % SCREEN_COLORS.length];
-      for (const p of sc.pieces) svg.append(s('rect', { x: sc.x + p.rect.x, y: sc.y + p.rect.y, width: p.rect.w, height: p.rect.h, fill: col, 'fill-opacity': 0.3, stroke: col, 'stroke-width': fs / 10 }));
+      for (const p of sc.pieces) svg.append(s('polygon', { points: p.poly.map(([x, y]) => `${sc.x + x},${sc.y + y}`).join(' '), fill: col, 'fill-opacity': 0.3, stroke: col, 'stroke-width': fs / 10, 'stroke-linejoin': 'round' }));
       svg.append(s('text', { x: sc.x + sc.w / 2, y: sc.y + sc.h / 2, 'font-size': fs * 1.4, 'text-anchor': 'middle', class: 'lp-label' }, `${lp.screens[i].name} · ${sc.w} × ${sc.h}`));
     });
     svg.append(

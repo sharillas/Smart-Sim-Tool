@@ -1,5 +1,6 @@
 // Canvas ao vivo do LED Project: posição de cada peça em píxeis, cresce com cada peça ou ecrã novo.
 import { CabinetDef, LedScreen, Piece, pieceBox, pieceRes, screenTotals } from './ledproject';
+import { Pt, piecePolygon } from './ledshape';
 
 export interface PxRect { x: number; y: number; w: number; h: number }
 
@@ -9,9 +10,15 @@ export function pieceBoxPx(pc: Piece, cab: CabinetDef, screenResY: number): PxRe
   return { x: Math.round(box.x * (rw / box.w)), y: screenResY - Math.round(box.y * (rh / box.h)) - rh, w: rw, h: rh };
 }
 
+/** Forma da peça em píxeis do ecrã (mesmos fatores da caixa; origem em cima à esquerda). */
+export function polyPx(pc: Piece, cab: CabinetDef, screenResY: number): Pt[] {
+  const box = pieceBox(pc, cab), [rw, rh] = pieceRes(pc, cab);
+  return piecePolygon(pc, cab).map(([x, y]): Pt => [(x * rw) / box.w, screenResY - (y * rh) / box.h]);
+}
+
 export interface CanvasLayout {
   w: number; h: number;
-  screens: { id: string; x: number; y: number; w: number; h: number; pieces: { id: string; rect: PxRect }[] }[];
+  screens: { id: string; x: number; y: number; w: number; h: number; pieces: { id: string; rect: PxRect; poly: Pt[] }[] }[];
 }
 
 /** Ecrãs da esquerda para a direita, alinhados ao topo, separados por `gap` px. Ecrãs vazios ocupam 0 × 0 e não contam no intervalo. */
@@ -25,7 +32,10 @@ export function layoutCanvas(screens: LedScreen[], cabs: CabinetDef[], gap: numb
     if (used++) x += gap;
     const found = s.pieces.filter((p) => byId.has(p.cabinet));
     const minX = Math.min(...found.map((p) => p.x)), minY = Math.min(...found.map((p) => p.y));
-    const pieces = found.map((p) => ({ id: p.id, rect: pieceBoxPx({ ...p, x: p.x - minX, y: p.y - minY }, byId.get(p.cabinet)!, t.resY) }));
+    const pieces = found.map((p) => {
+      const cab = byId.get(p.cabinet)!, at = { ...p, x: p.x - minX, y: p.y - minY };
+      return { id: p.id, rect: pieceBoxPx(at, cab, t.resY), poly: polyPx(at, cab, t.resY) };
+    });
     out.push({ id: s.id, x, y: 0, w: t.resX, h: t.resY, pieces });
     x += t.resX; h = Math.max(h, t.resY);
   }

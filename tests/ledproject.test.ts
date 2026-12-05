@@ -3,13 +3,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Catalog, EquipmentDb } from '../src/core/db';
 import { emptyProject, parseProject } from '../src/core/model';
+import { piecesOf } from '../src/core/ledpieces';
 import {
   CabinetDef, LedScreen, boxesOverlap, cabinetList, ledProjectOf, newPiece, newScreen, pieceBox, screenTotals, snapMm,
 } from '../src/core/ledproject';
 
 const db = JSON.parse(readFileSync(new URL('../data/equipment.json', import.meta.url), 'utf8')) as EquipmentDb;
 const cat = new Catalog(db);
-const cabs = cabinetList(emptyProject(), cat);
+const special = piecesOf(JSON.parse(readFileSync(new URL('../data/ledpieces.json', import.meta.url), 'utf8')));
+const cabs = cabinetList(emptyProject(), cat, special);
 const MG = 'yestech-mg10-19';
 const grid = (id: string, cols: number, rows: number, w = 500, h = 500): LedScreen => {
   const s = newScreen('t');
@@ -109,4 +111,24 @@ test('LED Project: ledProjectOf descarta lixo sem lançar', () => {
   assert.equal(lp.screens.length, 1);
   assert.equal(lp.screens[0].pieces.length, 1);
   assert.equal(lp.canvas.gap, 0);
+});
+
+test('LED Project: dois triângulos complementares formam um quadrado sem aviso de sobreposição', () => {
+  const s = newScreen('t');
+  s.pieces.push(newPiece('yestech-mg12-26', 0, 0), { ...newPiece('yestech-mg12-26', 0, 0), rot: 180 });
+  const t = screenTotals(s, cabs);
+  assert.deepEqual(t.overlaps, []);
+  assert.deepEqual([t.pieces, t.areaM2, t.widthMm, t.heightMm, t.resX, t.resY, t.kg, t.powerMaxW, t.powerAvgW], [2, 0.25, 500, 500, 192, 192, 8.4, 130, 45]);
+  assert.deepEqual(t.warnings.filter((w) => w.includes('sobrepost')), []);
+});
+
+test('LED Project: um cabinet retangular por cima de um triângulo sobrepõe; o quarto de círculo cabe na caixa', () => {
+  const s = newScreen('t');
+  s.pieces.push(newPiece('yestech-mg12-26', 0, 0), newPiece('yestech-mg10-26', 0, 0));
+  assert.equal(screenTotals(s, cabs).overlaps.length, 1);
+  const q = newScreen('q');
+  q.pieces.push(newPiece('yestech-mg13-39', 0, 0));
+  const tq = screenTotals(q, cabs);
+  assert.deepEqual([tq.widthMm, tq.heightMm, tq.resX, tq.resY], [500, 500, 128, 128]);
+  assert.equal(tq.areaM2, 0.1963);
 });

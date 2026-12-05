@@ -3,6 +3,7 @@
 import type { Catalog, DbLed } from './db';
 import { newId } from './model';
 import { piecesOf } from './ledpieces';
+import { piecePolygon, polygonsOverlap } from './ledshape';
 
 export type PieceKind = 'rect' | 'triangle' | 'quarter' | 'strip';
 
@@ -105,6 +106,11 @@ export const pieceRes = (pc: Piece, cab: CabinetDef): [number, number] =>
 const AREA_FACTOR: Record<PieceKind, number> = { rect: 1, strip: 1, triangle: 0.5, quarter: Math.PI / 4 };
 const r1 = (n: number): number => Math.round(n * 10) / 10;
 
+const isBoxLike = (c: CabinetDef): boolean => c.kind === 'rect' || c.kind === 'strip';
+/** As caixas já se sobrepõem; para formas não retangulares confirma-se pelo polígono real. */
+const shapesOverlap = (a: { pc: Piece; cab: CabinetDef }, b: { pc: Piece; cab: CabinetDef }): boolean =>
+  (isBoxLike(a.cab) && isBoxLike(b.cab)) || polygonsOverlap(piecePolygon(a.pc, a.cab), piecePolygon(b.pc, b.cab));
+
 export function screenTotals(s: LedScreen, cabs: CabinetDef[]): ScreenTotals {
   const byId = new Map(cabs.map((c) => [c.id, c]));
   const found: { pc: Piece; cab: CabinetDef; box: Box }[] = [];
@@ -129,7 +135,7 @@ export function screenTotals(s: LedScreen, cabs: CabinetDef[]): ScreenTotals {
   const overlaps: [string, string][] = [];
   for (let i = 0; i < found.length; i++)
     for (let j = i + 1; j < found.length; j++)
-      if (boxesOverlap(found[i].box, found[j].box)) overlaps.push([found[i].pc.id, found[j].pc.id]);
+      if (boxesOverlap(found[i].box, found[j].box) && shapesOverlap(found[i], found[j])) overlaps.push([found[i].pc.id, found[j].pc.id]);
   const warnings: string[] = [];
   if (missing) warnings.push(`${missing} peça(s) com cabinet em falta: ficam de fora dos totais.`);
   if (overlaps.length) warnings.push(`${overlaps.length} par(es) de peças sobrepostas.`);

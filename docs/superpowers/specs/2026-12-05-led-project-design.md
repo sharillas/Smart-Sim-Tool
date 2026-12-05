@@ -1,6 +1,6 @@
 # LED Project — especificação de desenho
 
-Estado: especificação aprovada (2026-12-05). **Fase 1 implementada**, a aguardar a aprovação do utilizador (separador LED Project com modelo, cabinets genéricos, canvas 2D ao vivo e totais, só peças retangulares). As fases 2 a 8 ainda não.
+Estado: especificação aprovada (2026-12-05). **Fases 1 e 2 implementadas** (a fase 1 já está em commit local; a fase 2 aguarda a aprovação do utilizador): separador LED Project com modelo, cabinets genéricos, canvas 2D ao vivo e totais, mais triângulos, quartos de círculo e tiras com rotação de 90° e espelho. A rotação de 45° ficou fora da fase 2. As fases 3 a 8 ainda não.
 
 ## 1. Intenção
 
@@ -87,7 +87,7 @@ Opção "Enviar para o 3D" no LED Project:
 
 ## 9. Pontos em aberto
 
-- Fabricante de referência: **YES TECH rental**. Dados já na BD de LED: MG9, MG10, MU, Mega, MAir, MT II, Xtra, Rubik, MG6S e MG6S Cube (P1.953 do MG6S fica de fora: sem peso nem consumo publicados). As peças especiais e o chão vivem em `data/ledpieces.json`, lido só pelo LED Project (para não aparecerem como painéis de parede no 3D): MG12, MG14 e MG13 com resolução deduzida pela regra da secção 4 (o raio do MG13 é estimado: 500 mm) e o MG Dance Floor P2.9 e P3.9 (500 × 500 × 71 mm, 4,6 t de carga do fabricante, consumo estimado). MG11, MG15 e MG17 ficam por entrar; falta confirmar o raio do setor e a forma dos triângulos no manual.
+- Fabricante de referência: **YES TECH rental**. Dados já na BD de LED: MG9, MG10, MU, Mega, MAir, MT II, Xtra, Rubik, MG6S e MG6S Cube (P1.953 do MG6S fica de fora: sem peso nem consumo publicados). As peças especiais e o chão vivem em `data/ledpieces.json`, lido só pelo LED Project (para não aparecerem como painéis de parede no 3D): MG12, MG14 e MG13 com resolução deduzida pela regra da secção 4 (o raio do MG13 é estimado: 500 mm) e o MG Dance Floor P2.9 e P3.9 (500 × 500 × 71 mm, 4,6 t de carga do fabricante, consumo estimado). O MG11 (ângulo recto, guardado como tira 125 × 500 mm com valores deduzidos) já entrou; MG15 e MG17 ficam por entrar; falta confirmar o raio do setor e a forma dos triângulos no manual.
 - O `.nprj` do VMP 1.5.0 já foi recebido e analisado (zip de JSONs por controladora, com posição, porta e ordem de cada cabinet). Falta decidir se se tenta uma exportação experimental com o ficheiro do utilizador como molde.
 - Regra de carga por porta da NovaStar a confirmar no manual do VMP.
 - Fase 2 do 3D (forma LED) a decidir mais tarde.
