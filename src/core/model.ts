@@ -6,6 +6,7 @@ import type { Warp } from './warp';
 import type { Orient } from './orient';
 import type { LedPattern } from './ledpattern';
 import type { LedCanvasCfg } from './ledcanvas';
+import type { LedProject } from './ledproject';
 import type { PowerCfg } from './power';
 import type { ShowCfg } from './show';
 import type { LedRig } from './rigging';
@@ -266,6 +267,8 @@ export interface Project {
   measures?: Measure[];
   /** Canvas LED: ledwalls montadas num raster, sinais em todo o canvas e saída para o media server. */
   ledCanvas?: Partial<LedCanvasCfg>;
+  /** LED Project: ecrãs LED desenhados em 2D e cabinets genéricos (independente de `items`). */
+  ledProject?: Partial<LedProject>;
   /** Quadros elétricos e ligação dos circuitos LED às saídas. */
   power?: Partial<PowerCfg>;
   /** Show para o cliente: timeline de conteúdo nas superfícies e ambiente. */

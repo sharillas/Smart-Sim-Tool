@@ -149,7 +149,7 @@ export function createDiagramTab(host: HTMLElement, ctx: AppCtx): Tab {
         i.addEventListener('change', () => mutate(() => { const v = i.value.trim(); set(v === '' ? undefined : Math.max(0, Math.min(128, Math.round(+v)))); }));
         return h('label', { class: 'portrow' }, h('span', {}, label), i);
       };
-      box.append(h('p', { class: 'note' }, 'Portas deste ledwall: vazio = as da Cablagem LED. Podes mudar o número e acrescentar outras (fibra, loop…).'),
+      box.append(h('p', { class: 'note' }, 'Portas deste ledwall: vazio = as da cablagem dos ledwalls (LED Project). Podes mudar o número e acrescentar outras (fibra, loop…).'),
         num('Portas de dados', () => node.ledPorts, autoData, (v) => { if (v && v > 0) node.ledPorts = v; else delete node.ledPorts; }),
         num('Portas de backup', () => node.ledBackup, autoBk, (v) => { if (v === undefined) delete node.ledBackup; else node.ledBackup = v; }));
     }

@@ -49,7 +49,8 @@ src/
   app/
     main.ts        Estado, painéis, ficheiros, anular/refazer
     viewport.ts    Cena Three.js, seleção, gizmo, mapas de cobertura/lux
-    wiringTab.ts   Aba "Cablagem LED"
+    wiringTab.ts   Cablagem dos ledwalls do 3D (dentro do separador LED Project)
+    ledProjectTab.ts  Separador "LED Project": ecrãs 2D, cabinets e totais ao vivo
     diagramTab.ts  Aba "Diagrama"
 electron/main.cjs  Janela nativa
 data/
@@ -451,3 +452,5 @@ Núcleo de cálculo testado · base de dados · protótipo 3D · PDF A3 · shell
 2. **Convenção de lens shift** por fabricante — validar com as calculadoras oficiais.
 3. **Fabulux e Traulux** — pedir fichas técnicas oficiais; os dados atuais não são do fabricante.
 4. **Licenciamento** — a app vai ser comercial como o MapSim, ou de uso interno?
+
+**LED Project (separador).** Ambiente 2D independente da cena 3D: `project.ledProject` guarda ecrãs (`screens`), cabinets genéricos (`customCabinets`) e o intervalo entre ecrãs no canvas. Unidades em milímetros, origem em baixo à esquerda e Y para cima; o canvas em píxeis tem origem em cima à esquerda. Cada peça tem cabinet, posição, rotação e espelho. Fase 1: só cabinets retangulares (BD de LED, genéricos criados, copiados ou importados por JSON); o desenho encosta as peças às vizinhas a 100 mm e à grelha de 50 mm; os totais (tamanho, resolução, cabinets, área, peso, potência máxima e média) e o canvas total recalculam-se a cada alteração. Peças sobrepostas (encostar é permitido), cabinets em falta, passos diferentes e chão misturado com parede geram avisos. A resolução de peças especiais deduz-se por medida ÷ passo real, arredondada (`data/ledpieces.json`, valores marcados como deduzidos). A cablagem dos ledwalls da cena 3D continua acessível dentro do separador.

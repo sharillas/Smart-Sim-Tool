@@ -44,6 +44,9 @@ import { generateDiagram, pruneDiagram } from '../core/diagram';
 import { embedLibrary } from '../core/library';
 import { AppCtx, big, h, labelled, n } from './dom';
 import { createWiringTab } from './wiringTab';
+import { createLedProjectTab } from './ledProjectTab';
+import { piecesOf } from '../core/ledpieces';
+import ledPieces from '../../data/ledpieces.json';
 import { createDiagramTab } from './diagramTab';
 import { createShowPanel } from './showPanel';
 import { openFacade, openLedFront, openProcessors, openRoom } from './extras';
@@ -150,7 +153,8 @@ function restore(from: string[], to: string[]): void {
 }
 
 const ctx: AppCtx = { cat, project: () => project, analysis: () => analysis, commit, changed: () => update(false), toast, saveLibrary, download: (a, b, c) => download(a, b, c) };
-const wiringTab = createWiringTab($('wiring'), ctx);
+const wiringTab = createWiringTab($('wiring'), ctx, () => setTab('ledproject'));
+const ledProjectTab = createLedProjectTab($('ledproject'), ctx, piecesOf(ledPieces), { openLegacy: () => setTab('wiring') });
 const diagramTab = createDiagramTab($('diagram'), ctx);
 const showPanel = createShowPanel($('showPanel'), {
   ...ctx, view, fileName: () => fileName(),
@@ -164,7 +168,15 @@ const showPanel = createShowPanel($('showPanel'), {
     $('showBtn').classList.toggle('on', on);
   },
 });
-let tab: 'scene' | 'wiring' | 'diagram' = 'scene';
+type TabName = 'scene' | 'ledproject' | 'wiring' | 'diagram';
+let tab: TabName = 'scene';
+/** Muda de aba por código; a cablagem dos ledwalls do 3D fica sob o botão «LED Project». */
+function setTab(t: TabName): void {
+  tab = t;
+  $('app').dataset.tab = tab;
+  $('tabs').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === tab || (tab === 'wiring' && b.dataset.v === 'ledproject')));
+  update(false);
+}
 
 // ── Medidas: régua, medir ponto e overlaps ────────────────────────────────
 let measureMode: MeasureMode = 'off';
@@ -244,6 +256,7 @@ function update(rebuildForm: boolean): void {
   else refreshers.forEach((f) => f());
   renderResults();
   renderStatus();
+  if (tab === 'ledproject') ledProjectTab.render();
   if (tab === 'wiring') wiringTab.render();
   if (tab === 'diagram') diagramTab.render();
   scheduleAutosave();
@@ -2167,7 +2180,7 @@ $('pdf').onclick = () => void exportPdf();
 $('undo').onclick = () => restore(history, future);
 $('redo').onclick = () => restore(future, history);
 $('frame').onclick = () => view.frame();
-segmented('tabs', (v) => { tab = v as typeof tab; $('app').dataset.tab = tab; update(false); });
+segmented('tabs', (v) => setTab(v as TabName));
 segmented('views', (v) => view.setView(v as ViewMode));
 segmented('gizmo', (v) => view.setGizmoMode(v as 'translate' | 'rotate'));
 segmented('maps', (v) => { mapMode = v as MapMode; $('lightPanel').hidden = mapMode !== 'luz'; $('coverPanel').hidden = mapMode !== 'cor'; update(false); });
@@ -2247,6 +2260,7 @@ window.addEventListener('keydown', (e) => {
   else if ((e.ctrlKey || e.metaKey) && k === 's') { e.preventDefault(); $('save').click(); }
   else if ((e.ctrlKey || e.metaKey) && k === ',') { e.preventDefault(); void sys.open(); }
   else if ((k === 'delete' || k === 'backspace') && tab === 'diagram') diagramTab.deleteSelected?.();
+  else if ((k === 'delete' || k === 'backspace') && tab === 'ledproject') ledProjectTab.deleteSelected?.();
   else if (tab !== 'scene') return;
   else if (k === ' ' && showPanel.isOpen) { e.preventDefault(); showPanel.toggle(); }
   else if ((k === 'delete' || k === 'backspace') && selected) removeItems(selIds());

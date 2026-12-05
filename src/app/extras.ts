@@ -171,7 +171,7 @@ export function openProcessors(project: Project, analysis: Analysis): void {
   }
   const missing = analysis.wiring.filter((r) => !r.processor).map((r) => r.name);
   const body = h('div', { class: 'body' },
-    cards.length ? h('div', { class: 'pgrid' }, ...cards) : h('p', { class: 'note' }, 'Nenhum ledwall tem controladora escolhida (Cablagem LED → controladora).'),
+    cards.length ? h('div', { class: 'pgrid' }, ...cards) : h('p', { class: 'note' }, 'Nenhum ledwall tem controladora escolhida (LED Project → Cablagem dos ledwalls do 3D → controladora).'),
     missing.length ? h('p', { class: 'warning' }, `Sem controladora: ${missing.join(', ')}.`) : null,
     h('p', { class: 'note' }, 'Cada caixa é uma controladora; as portas estão pintadas com a cor da cadeia (a mesma dos desenhos de cablagem). Passa o rato por cima de uma porta para ver o ledwall, os painéis e a carga. B = backup.'));
   void project;

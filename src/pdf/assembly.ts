@@ -98,7 +98,7 @@ export function drawAssemblySheet(s: Sheet, project: Project, cat: Catalog, r: W
   ] : [
     `Vista de frente · ${r.cols} × ${r.rows} painéis · circuitos de ${r.wiring.circuitA} A (80 % = ${Math.round(r.circuitW)} W).`,
     'Em cada painel: circuito · ordem. A cor do painel é a fase; o disco é a entrada da corrente, com o quadro, a saída e a corrente.',
-    plan.boards.length ? 'Fases: L1 vermelho · L2 amarelo · L3 azul.' : 'Sem quadros no projeto: escolhe-os na Cablagem LED → Corrente.',
+    plan.boards.length ? 'Fases: L1 vermelho · L2 amarelo · L3 azul.' : 'Sem quadros no projeto: escolhe-os em LED Project → Cablagem dos ledwalls do 3D → Corrente.',
   ];
   L.forEach((tx, i) => s.text(s.fit(tx, 6.5, lwid - 8), lx + 4, ly + TB.h - 13 - i * 5, 6.5, { color: i ? GREY : BLACK }));
   if (layer === 'power' && plan.boards.length)

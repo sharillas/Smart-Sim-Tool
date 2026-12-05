@@ -64,7 +64,7 @@ export function openDeviceEditor(ctx: AppCtx, source: DbDevice, onDone: (r: Edit
     const ledBox = h('div', { class: 'ledcap' },
       h('label', { class: 'check' },
         h('input', { type: 'checkbox', ...(led ? { checked: true } : {}), onchange: () => { d.led = d.led ? undefined : blankLed(); build(); } }),
-        'É uma controladora LED (aparece na aba Cablagem LED)'),
+        'É uma controladora LED (aparece em LED Project → Cablagem dos ledwalls do 3D)'),
       led && h('div', { class: 'grid3' },
         labelled('Portas Ethernet', num(led.ethPorts, (v) => { led.ethPorts = v ?? 0; }, { min: 1 })),
         labelled('Portas óticas', num(led.optPorts, (v) => { led.optPorts = v ?? 0; }, { min: 0 })),

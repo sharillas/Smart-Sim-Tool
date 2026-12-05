@@ -16,7 +16,7 @@ import { AppCtx, Tab, big, h, labelled, n, pick, s, toggle } from './dom';
 
 type Layer = 'data' | 'power';
 
-export function createWiringTab(host: HTMLElement, ctx: AppCtx): Tab {
+export function createWiringTab(host: HTMLElement, ctx: AppCtx, back?: () => void): Tab {
   let wallId = '';
   let layer: Layer = 'data';
   let active = 0;
@@ -81,6 +81,7 @@ export function createWiringTab(host: HTMLElement, ctx: AppCtx): Tab {
     return h('aside', { class: 'side' },
       h('h2', {}, 'Ledwall'),
       h('div', { class: 'pad' },
+        back && h('button', { onclick: back }, '← LED Project'),
         labelled('Ledwall', pick(walls().map((x): [string, string] => [x.id, x.name]), wall.id, (v) => { wallId = v; active = 0; render(); })),
         labelled('Controladora', pick(procs, w.processor, (v) => edit(wall, (x) => { x.processor = v; })), res.processor?.note),
         labelled('N.º de controladoras', pick([['0', `Automático (${res.processorsNeeded || 1})`], ...[2, 3, 4, 5, 6, 8].map((q): [string, string] => [String(q), `${q} — dividir o sinal`])], String(w.controllers ?? 0),
