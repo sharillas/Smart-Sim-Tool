@@ -531,6 +531,14 @@
   "yesRubik": {
    "t": "YES TECH — Rubik Series (página do fabricante)",
    "u": "https://www.yes-led.com/product/rental-staging/rubik-series.html"
+  },
+  "yesMG6S": {
+   "t": "YES TECH — MG6S Series (página do fabricante; valores das variantes P2.84 a P5.2 lidos na versão es.yes-led.com)",
+   "u": "https://www.yes-led.com/product/rental-staging/mg6s-series.html"
+  },
+  "yesMG6SCube": {
+   "t": "YES TECH — MG6S Cube Series (página do fabricante; cabinet de canto a 45°)",
+   "u": "https://www.yes-led.com/product/rental-staging/mg6s-cube-series.html"
   }
  },
  "conventions": {
@@ -8197,6 +8205,378 @@
    "note": "Junta horizontal e a 90° (cubo de 6 faces); sem curvatura por junta indicada. Primeira variante listada na página do fabricante (existem outras de brilho e consumo). Consumo: a página dá dois valores em W/m² sem os rotular; assumiu-se o primeiro como máximo e o segundo como médio (inferência) e multiplicou-se pela área do cabinet.",
    "src": [
     "yesRubik"
+   ]
+  },
+  {
+   "id": "yestech-mg6s-19",
+   "brand": "YES TECH",
+   "model": "MG6S 1.9",
+   "series": "MG6S",
+   "env": "indoor",
+   "pitch": 1.9,
+   "panel": {
+    "w": 500,
+    "h": 500,
+    "d": 73
+   },
+   "res": [
+    256,
+    256
+   ],
+   "kg": 6.7,
+   "nits": 1000,
+   "power": {
+    "max": 100,
+    "avg": 26.25
+   },
+   "refresh": 7840,
+   "ip": "IP50",
+   "curve": null,
+   "verified": "parcial",
+   "note": "Primeira variante listada por passo (existem outras de brilho e consumo). Consumo: a página dá dois valores em W/m² sem os rotular; assumiu-se o primeiro como máximo e o segundo como médio (inferência) e multiplicou-se pela área do cabinet (0,25 m²). P1.9: dados do revendedor Audio Effetti (400/105 W/m², 6,7 kg, 7840 Hz); restantes passos: página do fabricante. Curvatura não indicada.",
+   "src": [
+    "yesMG6S"
+   ]
+  },
+  {
+   "id": "yestech-mg6s-cube-19",
+   "brand": "YES TECH",
+   "model": "MG6S Cube 1.9",
+   "series": "MG6S Cube",
+   "env": "indoor",
+   "pitch": 1.9,
+   "panel": {
+    "w": 500,
+    "h": 500,
+    "d": 73
+   },
+   "res": [
+    256,
+    256
+   ],
+   "kg": 6.4,
+   "nits": 1000,
+   "power": {
+    "max": 100,
+    "avg": 26.25
+   },
+   "refresh": 7840,
+   "ip": "IP50",
+   "curve": null,
+   "verified": "parcial",
+   "note": "Primeira variante listada por passo (existem outras de brilho e consumo). Consumo: a página dá dois valores em W/m² sem os rotular; assumiu-se o primeiro como máximo e o segundo como médio (inferência) e multiplicou-se pela área do cabinet (0,25 m²). O Cube é o cabinet de canto com aresta cortada a 45° (dois juntos fazem um canto de 90°); peso lido na página do Cube, consumo igual ao da série MG6S do mesmo passo (inferência; um revendedor indica 600/200 W/m² para o P1.9 Cube de brilho até 1500 nit).",
+   "src": [
+    "yesMG6SCube"
+   ]
+  },
+  {
+   "id": "yestech-mg6s-26",
+   "brand": "YES TECH",
+   "model": "MG6S 2.6",
+   "series": "MG6S",
+   "env": "indoor",
+   "pitch": 2.6,
+   "panel": {
+    "w": 500,
+    "h": 500,
+    "d": 73
+   },
+   "res": [
+    192,
+    192
+   ],
+   "kg": 6,
+   "nits": 800,
+   "power": {
+    "max": 112.5,
+    "avg": 37.5
+   },
+   "refresh": 3840,
+   "ip": "IP50",
+   "curve": null,
+   "verified": "parcial",
+   "note": "Primeira variante listada por passo (existem outras de brilho e consumo). Consumo: a página dá dois valores em W/m² sem os rotular; assumiu-se o primeiro como máximo e o segundo como médio (inferência) e multiplicou-se pela área do cabinet (0,25 m²). P1.9: dados do revendedor Audio Effetti (400/105 W/m², 6,7 kg, 7840 Hz); restantes passos: página do fabricante. Curvatura não indicada.",
+   "src": [
+    "yesMG6S"
+   ]
+  },
+  {
+   "id": "yestech-mg6s-cube-26",
+   "brand": "YES TECH",
+   "model": "MG6S Cube 2.6",
+   "series": "MG6S Cube",
+   "env": "indoor",
+   "pitch": 2.6,
+   "panel": {
+    "w": 500,
+    "h": 500,
+    "d": 73
+   },
+   "res": [
+    192,
+    192
+   ],
+   "kg": 6.2,
+   "nits": 800,
+   "power": {
+    "max": 112.5,
+    "avg": 37.5
+   },
+   "refresh": 3840,
+   "ip": "IP50",
+   "curve": null,
+   "verified": "parcial",
+   "note": "Primeira variante listada por passo (existem outras de brilho e consumo). Consumo: a página dá dois valores em W/m² sem os rotular; assumiu-se o primeiro como máximo e o segundo como médio (inferência) e multiplicou-se pela área do cabinet (0,25 m²). O Cube é o cabinet de canto com aresta cortada a 45° (dois juntos fazem um canto de 90°); peso lido na página do Cube, consumo igual ao da série MG6S do mesmo passo (inferência; um revendedor indica 600/200 W/m² para o P1.9 Cube de brilho até 1500 nit).",
+   "src": [
+    "yesMG6SCube"
+   ]
+  },
+  {
+   "id": "yestech-mg6s-284",
+   "brand": "YES TECH",
+   "model": "MG6S 2.84",
+   "series": "MG6S",
+   "env": "indoor",
+   "pitch": 2.84,
+   "panel": {
+    "w": 500,
+    "h": 500,
+    "d": 73
+   },
+   "res": [
+    176,
+    176
+   ],
+   "kg": 6.2,
+   "nits": 800,
+   "power": {
+    "max": 105,
+    "avg": 35
+   },
+   "refresh": 3840,
+   "ip": "IP50",
+   "curve": null,
+   "verified": "parcial",
+   "note": "Primeira variante listada por passo (existem outras de brilho e consumo). Consumo: a página dá dois valores em W/m² sem os rotular; assumiu-se o primeiro como máximo e o segundo como médio (inferência) e multiplicou-se pela área do cabinet (0,25 m²). P1.9: dados do revendedor Audio Effetti (400/105 W/m², 6,7 kg, 7840 Hz); restantes passos: página do fabricante. Curvatura não indicada.",
+   "src": [
+    "yesMG6S"
+   ]
+  },
+  {
+   "id": "yestech-mg6s-cube-284",
+   "brand": "YES TECH",
+   "model": "MG6S Cube 2.84",
+   "series": "MG6S Cube",
+   "env": "indoor",
+   "pitch": 2.84,
+   "panel": {
+    "w": 500,
+    "h": 500,
+    "d": 73
+   },
+   "res": [
+    176,
+    176
+   ],
+   "kg": 6.2,
+   "nits": 800,
+   "power": {
+    "max": 105,
+    "avg": 35
+   },
+   "refresh": 3840,
+   "ip": "IP50",
+   "curve": null,
+   "verified": "parcial",
+   "note": "Primeira variante listada por passo (existem outras de brilho e consumo). Consumo: a página dá dois valores em W/m² sem os rotular; assumiu-se o primeiro como máximo e o segundo como médio (inferência) e multiplicou-se pela área do cabinet (0,25 m²). O Cube é o cabinet de canto com aresta cortada a 45° (dois juntos fazem um canto de 90°); peso lido na página do Cube, consumo igual ao da série MG6S do mesmo passo (inferência; um revendedor indica 600/200 W/m² para o P1.9 Cube de brilho até 1500 nit).",
+   "src": [
+    "yesMG6SCube"
+   ]
+  },
+  {
+   "id": "yestech-mg6s-39",
+   "brand": "YES TECH",
+   "model": "MG6S 3.9",
+   "series": "MG6S",
+   "env": "indoor",
+   "pitch": 3.9,
+   "panel": {
+    "w": 500,
+    "h": 500,
+    "d": 73
+   },
+   "res": [
+    128,
+    128
+   ],
+   "kg": 5.8,
+   "nits": 800,
+   "power": {
+    "max": 105,
+    "avg": 35
+   },
+   "refresh": 3840,
+   "ip": "IP50",
+   "curve": null,
+   "verified": "parcial",
+   "note": "Primeira variante listada por passo (existem outras de brilho e consumo). Consumo: a página dá dois valores em W/m² sem os rotular; assumiu-se o primeiro como máximo e o segundo como médio (inferência) e multiplicou-se pela área do cabinet (0,25 m²). P1.9: dados do revendedor Audio Effetti (400/105 W/m², 6,7 kg, 7840 Hz); restantes passos: página do fabricante. Curvatura não indicada.",
+   "src": [
+    "yesMG6S"
+   ]
+  },
+  {
+   "id": "yestech-mg6s-cube-39",
+   "brand": "YES TECH",
+   "model": "MG6S Cube 3.9",
+   "series": "MG6S Cube",
+   "env": "indoor",
+   "pitch": 3.9,
+   "panel": {
+    "w": 500,
+    "h": 500,
+    "d": 73
+   },
+   "res": [
+    128,
+    128
+   ],
+   "kg": 5.8,
+   "nits": 800,
+   "power": {
+    "max": 105,
+    "avg": 35
+   },
+   "refresh": 3840,
+   "ip": "IP50",
+   "curve": null,
+   "verified": "parcial",
+   "note": "Primeira variante listada por passo (existem outras de brilho e consumo). Consumo: a página dá dois valores em W/m² sem os rotular; assumiu-se o primeiro como máximo e o segundo como médio (inferência) e multiplicou-se pela área do cabinet (0,25 m²). O Cube é o cabinet de canto com aresta cortada a 45° (dois juntos fazem um canto de 90°); peso lido na página do Cube, consumo igual ao da série MG6S do mesmo passo (inferência; um revendedor indica 600/200 W/m² para o P1.9 Cube de brilho até 1500 nit).",
+   "src": [
+    "yesMG6SCube"
+   ]
+  },
+  {
+   "id": "yestech-mg6s-48",
+   "brand": "YES TECH",
+   "model": "MG6S 4.8",
+   "series": "MG6S",
+   "env": "indoor",
+   "pitch": 4.8,
+   "panel": {
+    "w": 500,
+    "h": 500,
+    "d": 73
+   },
+   "res": [
+    104,
+    104
+   ],
+   "kg": 5.6,
+   "nits": 800,
+   "power": {
+    "max": 105,
+    "avg": 35
+   },
+   "refresh": 3840,
+   "ip": "IP50",
+   "curve": null,
+   "verified": "parcial",
+   "note": "Primeira variante listada por passo (existem outras de brilho e consumo). Consumo: a página dá dois valores em W/m² sem os rotular; assumiu-se o primeiro como máximo e o segundo como médio (inferência) e multiplicou-se pela área do cabinet (0,25 m²). P1.9: dados do revendedor Audio Effetti (400/105 W/m², 6,7 kg, 7840 Hz); restantes passos: página do fabricante. Curvatura não indicada.",
+   "src": [
+    "yesMG6S"
+   ]
+  },
+  {
+   "id": "yestech-mg6s-cube-48",
+   "brand": "YES TECH",
+   "model": "MG6S Cube 4.8",
+   "series": "MG6S Cube",
+   "env": "indoor",
+   "pitch": 4.8,
+   "panel": {
+    "w": 500,
+    "h": 500,
+    "d": 73
+   },
+   "res": [
+    104,
+    104
+   ],
+   "kg": 5.6,
+   "nits": 800,
+   "power": {
+    "max": 105,
+    "avg": 35
+   },
+   "refresh": 3840,
+   "ip": "IP50",
+   "curve": null,
+   "verified": "parcial",
+   "note": "Primeira variante listada por passo (existem outras de brilho e consumo). Consumo: a página dá dois valores em W/m² sem os rotular; assumiu-se o primeiro como máximo e o segundo como médio (inferência) e multiplicou-se pela área do cabinet (0,25 m²). O Cube é o cabinet de canto com aresta cortada a 45° (dois juntos fazem um canto de 90°); peso lido na página do Cube, consumo igual ao da série MG6S do mesmo passo (inferência; um revendedor indica 600/200 W/m² para o P1.9 Cube de brilho até 1500 nit).",
+   "src": [
+    "yesMG6SCube"
+   ]
+  },
+  {
+   "id": "yestech-mg6s-52",
+   "brand": "YES TECH",
+   "model": "MG6S 5.2",
+   "series": "MG6S",
+   "env": "indoor",
+   "pitch": 5.2,
+   "panel": {
+    "w": 500,
+    "h": 500,
+    "d": 73
+   },
+   "res": [
+    96,
+    96
+   ],
+   "kg": 5.5,
+   "nits": 800,
+   "power": {
+    "max": 100,
+    "avg": 35
+   },
+   "refresh": 3840,
+   "ip": "IP50",
+   "curve": null,
+   "verified": "parcial",
+   "note": "Primeira variante listada por passo (existem outras de brilho e consumo). Consumo: a página dá dois valores em W/m² sem os rotular; assumiu-se o primeiro como máximo e o segundo como médio (inferência) e multiplicou-se pela área do cabinet (0,25 m²). P1.9: dados do revendedor Audio Effetti (400/105 W/m², 6,7 kg, 7840 Hz); restantes passos: página do fabricante. Curvatura não indicada.",
+   "src": [
+    "yesMG6S"
+   ]
+  },
+  {
+   "id": "yestech-mg6s-cube-52",
+   "brand": "YES TECH",
+   "model": "MG6S Cube 5.2",
+   "series": "MG6S Cube",
+   "env": "indoor",
+   "pitch": 5.2,
+   "panel": {
+    "w": 500,
+    "h": 500,
+    "d": 73
+   },
+   "res": [
+    96,
+    96
+   ],
+   "kg": 5.5,
+   "nits": 800,
+   "power": {
+    "max": 100,
+    "avg": 35
+   },
+   "refresh": 3840,
+   "ip": "IP50",
+   "curve": null,
+   "verified": "parcial",
+   "note": "Primeira variante listada por passo (existem outras de brilho e consumo). Consumo: a página dá dois valores em W/m² sem os rotular; assumiu-se o primeiro como máximo e o segundo como médio (inferência) e multiplicou-se pela área do cabinet (0,25 m²). O Cube é o cabinet de canto com aresta cortada a 45° (dois juntos fazem um canto de 90°); peso lido na página do Cube, consumo igual ao da série MG6S do mesmo passo (inferência; um revendedor indica 600/200 W/m² para o P1.9 Cube de brilho até 1500 nit).",
+   "src": [
+    "yesMG6SCube"
    ]
   }
  ],

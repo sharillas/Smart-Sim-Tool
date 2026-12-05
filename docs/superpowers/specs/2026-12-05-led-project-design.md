@@ -1,6 +1,6 @@
 # LED Project — especificação de desenho
 
-Estado: **proposta para aprovação** (2026-12-05). Nada deste documento está implementado.
+Estado: especificação aprovada (2026-12-05). **Fase 1 implementada**, a aguardar a aprovação do utilizador (separador LED Project com modelo, cabinets genéricos, canvas 2D ao vivo e totais, só peças retangulares). As fases 2 a 8 ainda não.
 
 ## 1. Intenção
 
@@ -16,7 +16,7 @@ Objetivos
 - Ambiente 2D independente, com modelo de dados próprio, sem alterar o código da vista 3D.
 - Peças: quadrado/retângulo, triângulo (meio quadrado), quarto de círculo, tira; rotação (45°/90°) e espelho. Cabinets de chão (LEDFLOOR) como categoria.
 - Ao vivo: cada peça ou ecrã novo atualiza canvas (px), cotas (cm/m), peso, potência, portas, circuitos e carga por porta.
-- Todos os cálculos usam os cabinets da BD do projeto (hoje 12 painéis de parede) mais cabinets genéricos criados pelo utilizador.
+- Todos os cálculos usam os cabinets da BD do projeto (hoje 43 painéis de parede, 31 deles da YES TECH rental) mais cabinets genéricos criados pelo utilizador.
 - Detect só por cabinet escolhido: arrastar uma área e preenchê-la com esse modelo.
 - Saídas: folha de ligação para o VMP (COEX), CSV de ligação existente, XML do Resolume, pixel map PNG, páginas de PDF técnico.
 - Importar ledwalls do 3D como cópia para o LED Project.
@@ -48,6 +48,8 @@ Novo campo no projeto, `ledProject`, independente de `items`:
 - `CabinetDef { id, brand, model, kind: 'square'|'rect'|'triangle'|'quarter'|'strip', category: 'wall'|'floor', size mm, res px, weight, power { max, avg }, source, estimate, floor?: { loadKgM2 } }`.
 
 Os cabinets da BD atual são lidos como `CabinetDef` de `kind` retangular. Os genéricos vivem em `ledProject.customCabinets` e podem exportar-se e importar-se em JSON.
+
+**Resolução das peças especiais (regra do utilizador, com um ajuste).** Quando o fabricante não dá os píxeis de um triângulo, setor ou outra peça, calcula-se a partir da medida e do passo, arredondando para inteiros: píxeis = medida ÷ passo. O ajuste é usar o **passo real** da série, e não o nominal: o P1.9 de 500 mm tem 256 px (passo real 1,953 mm), e não 263 como dá 500 ÷ 1,9; o P2.9 tem 168 px (2,976 mm), e não 172. Na prática, escala-se a resolução do cabinet quadrado da mesma série e passo pela razão das medidas (ex.: 250 × 500 mm no P2.6 de 192 px por 500 mm → 96 × 192 px). Estes valores ficam marcados como **deduzidos**, a substituir pelos da ficha quando existirem. Nas peças não retangulares (triângulo, quarto de círculo) a resolução guardada é a da caixa que as envolve, que é o que a controladora conta.
 
 Projetos antigos abrem sem `ledProject` (ecrã vazio). Os ledwalls do 3D continuam a gerar as folhas atuais de PDF até serem importados.
 
@@ -85,8 +87,8 @@ Opção "Enviar para o 3D" no LED Project:
 
 ## 9. Pontos em aberto
 
-- Modelos de LEDFLOOR e de peças especiais (triângulo, quarto de círculo) que usas: marca, modelo ou fichas técnicas. Até lá, só genéricos editáveis.
-- Um `.nprj` exportado do VMP 1.5.0 com um layout pequeno e conhecido, para ver se o formato se consegue ler e escrever com segurança.
+- Fabricante de referência: **YES TECH rental**. Dados já na BD de LED: MG9, MG10, MU, Mega, MAir, MT II, Xtra, Rubik, MG6S e MG6S Cube (P1.953 do MG6S fica de fora: sem peso nem consumo publicados). As peças especiais e o chão vivem em `data/ledpieces.json`, lido só pelo LED Project (para não aparecerem como painéis de parede no 3D): MG12, MG14 e MG13 com resolução deduzida pela regra da secção 4 (o raio do MG13 é estimado: 500 mm) e o MG Dance Floor P2.9 e P3.9 (500 × 500 × 71 mm, 4,6 t de carga do fabricante, consumo estimado). MG11, MG15 e MG17 ficam por entrar; falta confirmar o raio do setor e a forma dos triângulos no manual.
+- O `.nprj` do VMP 1.5.0 já foi recebido e analisado (zip de JSONs por controladora, com posição, porta e ordem de cada cabinet). Falta decidir se se tenta uma exportação experimental com o ficheiro do utilizador como molde.
 - Regra de carga por porta da NovaStar a confirmar no manual do VMP.
 - Fase 2 do 3D (forma LED) a decidir mais tarde.
 

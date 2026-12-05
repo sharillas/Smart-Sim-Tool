@@ -1,0 +1,145 @@
+{
+  "sources": {
+    "yesCreative": {
+      "t": "YES TECH — rental: MG Creative-Extended (listagem de produto do fabricante; medidas e passo)",
+      "u": "https://www.yes-led.com/product/rental-staging/"
+    },
+    "yesDance": {
+      "t": "YES TECH — rental: MG Dance Floor (listagem de produto do fabricante)",
+      "u": "https://www.yes-led.com/product/rental-staging/"
+    },
+    "ribalto": {
+      "t": "Ribalto — fichas YES TECH MG12 e MG14 (distribuidor; peso, dimensões e consumo)",
+      "u": "https://ribalto.com/en/"
+    },
+    "audioeffetti": {
+      "t": "Audio Effetti — ficha YES TECH MG13 (distribuidor; peso, dimensões e consumo)",
+      "u": "https://audioeffetti.com/en/"
+    }
+  },
+  "pieces": [
+    {
+      "id": "yestech-mg12-26",
+      "brand": "YES TECH",
+      "model": "MG12 2.6 (triângulo)",
+      "kind": "triangle",
+      "category": "wall",
+      "w": 500,
+      "h": 500,
+      "d": 73,
+      "res": [
+        192,
+        192
+      ],
+      "pitch": 2.6,
+      "kg": 4.2,
+      "power": {
+        "max": 65,
+        "avg": 22.5
+      },
+      "source": "ribalto",
+      "estimate": true,
+      "note": "Triângulo rectângulo de meio quadrado: guarda-se a caixa envolvente 500 × 500 mm. Resolução deduzida (500 ÷ 2,604 px). Consumo = 520/180 W/m² (distribuidor) × 0,125 m² (meia área)."
+    },
+    {
+      "id": "yestech-mg14-26",
+      "brand": "YES TECH",
+      "model": "MG14 2.6 (triângulo rectângulo)",
+      "kind": "triangle",
+      "category": "wall",
+      "w": 250,
+      "h": 500,
+      "d": 73,
+      "res": [
+        96,
+        192
+      ],
+      "pitch": 2.6,
+      "kg": 2.5,
+      "power": {
+        "max": 26.25,
+        "avg": 8.75
+      },
+      "source": "ribalto",
+      "estimate": true,
+      "note": "Caixa envolvente 250 × 500 mm. Resolução deduzida (250 ÷ 2,604 e 500 ÷ 2,604 px). Consumo = 420/140 W/m² (distribuidor) × 0,0625 m²."
+    },
+    {
+      "id": "yestech-mg13-39",
+      "brand": "YES TECH",
+      "model": "MG13 3.9 (quarto de círculo)",
+      "kind": "quarter",
+      "category": "wall",
+      "w": 500,
+      "h": 500,
+      "d": 79,
+      "res": [
+        128,
+        128
+      ],
+      "pitch": 3.9,
+      "kg": 4.9,
+      "power": {
+        "max": 94.2,
+        "avg": 31.4
+      },
+      "source": "audioeffetti",
+      "estimate": true,
+      "note": "Quarto de círculo; o raio não vem indicado, estimou-se 500 mm (caixa 500 × 500 mm). Resolução deduzida (500 ÷ 3,906 px). Consumo = 480/160 W/m² (distribuidor) × 0,1963 m² (área do sector, estimada)."
+    },
+    {
+      "id": "yestech-dancefloor-29",
+      "brand": "YES TECH",
+      "model": "MG Dance Floor 2.9",
+      "kind": "rect",
+      "category": "floor",
+      "w": 500,
+      "h": 500,
+      "d": 71,
+      "res": [
+        168,
+        168
+      ],
+      "pitch": 2.9,
+      "kg": 6.3,
+      "power": {
+        "max": 175,
+        "avg": 58.8
+      },
+      "source": "yesDance",
+      "estimate": true,
+      "note": "Cabinet de chão 500 × 500 × 71 mm; medidas, resolução e peso da listagem do fabricante. O consumo não vem indicado: usa-se o do Xtra P2.9 (175 / 58,8 W, inferência), por isso fica marcado como estimativa.",
+      "floor": {
+        "loadKg": 4600,
+        "note": "Dado do fabricante, com a máscara de chão; a página não indica a base da carga."
+      }
+    },
+    {
+      "id": "yestech-dancefloor-39",
+      "brand": "YES TECH",
+      "model": "MG Dance Floor 3.9",
+      "kind": "rect",
+      "category": "floor",
+      "w": 500,
+      "h": 500,
+      "d": 71,
+      "res": [
+        128,
+        128
+      ],
+      "pitch": 3.9,
+      "kg": 6.0,
+      "power": {
+        "max": 175,
+        "avg": 58.8
+      },
+      "source": "yesDance",
+      "estimate": true,
+      "note": "Cabinet de chão 500 × 500 × 71 mm; medidas, resolução e peso da listagem do fabricante. O consumo não vem indicado: usa-se o do Xtra P2.9 (175 / 58,8 W, inferência), por isso fica marcado como estimativa.",
+      "floor": {
+        "loadKg": 4600,
+        "note": "Dado do fabricante, com a máscara de chão; a página não indica a base da carga."
+      }
+    }
+  ]
+}
