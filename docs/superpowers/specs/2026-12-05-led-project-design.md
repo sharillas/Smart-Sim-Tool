@@ -1,6 +1,6 @@
 # LED Project — especificação de desenho
 
-Estado: especificação aprovada (2026-12-05). **Fases 1 e 2 implementadas** (a fase 1 já está em commit local; a fase 2 aguarda a aprovação do utilizador): separador LED Project com modelo, cabinets genéricos, canvas 2D ao vivo e totais, mais triângulos, quartos de círculo e tiras com rotação de 90° e espelho. A rotação de 45° ficou fora da fase 2. As fases 3 a 8 ainda não.
+Estado: especificação aprovada (2026-12-05). **Fases 1 a 4 implementadas** (as fases 1 e 2 já estão em commit local; as fases 3 e 4 aguardam a aprovação do utilizador): separador LED Project com modelo, cabinets genéricos, canvas 2D ao vivo e totais, mais triângulos, quartos de círculo e tiras com rotação de 90° e espelho (a rotação de 45° ficou fora da fase 2), sinal e power ao vivo (fase 3), e nós de ecrã no Diagrama com test pattern por ecrã (fase 4). As fases 5 a 8 ainda não.
 
 ## 1. Intenção
 
@@ -78,11 +78,11 @@ Opção "Enviar para o 3D" no LED Project:
 
 1. Modelo, cabinet genérico (criar, editar, importar e exportar JSON) e canvas 2D ao vivo com totais, para peças retangulares.
 2. Triângulo, quarto de círculo, tira; rotação e espelho; snap.
-3. Sinal, backup, Power e controladoras, com avisos.
-4. Pixel map, exportações (folha VMP, CSV, Resolume, PNG) e páginas de PDF.
-5. Detect por cabinet e importar ledwalls do 3D.
-6. Enviar para o 3D, fase 1.
-7. LEDFLOOR com dados de fabricante (depende de modelos e fichas técnicas) e fase 2 do 3D, se aprovada.
+3. Sinal, backup, Power e controladoras, com avisos, ao vivo (`2026-12-05-led-project-fase3-design.md`).
+4. Diagrama (nós de ecrã do LED Project, com cabinets e portas) e test pattern editável no LED Project, ligável e desligável (no 3D é só ligar/desligar).
+5. Enviar para o 3D, fase 1: só grelhas retangulares, cablagem mapeada, relatório do que não foi enviado.
+6. Pixel map, exportações (folha VMP, CSV, Resolume, PNG) e páginas de PDF; Detect por cabinet e importar ledwalls do 3D.
+7. LEDFLOOR com dados de fabricante (depende de modelos e fichas técnicas) e fase 2 do 3D ("forma LED"), se aprovada.
 8. Mais tarde, a repensar: o **Show Live** atual, para uma construção renderizada com vídeo embutido, como maquete de apresentação ao cliente final. Terá o seu próprio brainstorm e especificação.
 
 ## 9. Pontos em aberto

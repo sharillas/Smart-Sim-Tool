@@ -46,18 +46,6 @@ test('Fibra: MCTRL R5 usa só a OPT1 (8 portas); MX40 Pro com 10 portas por fibr
   assert.ok(mx.warnings.some((x) => /só tem 8 saídas por fibra/.test(x)));
 });
 
-test('Fibra no material e no diagrama (controladora → conversor → parede)', () => {
-  const p = { ...emptyProject(), items: [wall({ fiber: { on: true, converter: 'novastar-cvt4k-s', lengthM: 300, backup: true } })] };
-  const a = analyzeProject(p, cat);
-  assert.ok(a.bom.some((l) => l.model === 'CVT4K-S' && l.qty === 1));
-  assert.ok(a.bom.some((l) => /Fibra LC duplex single mode OS2 300 m/.test(l.model) && l.qty === 4));
-  const d = generateDiagram(p, cat);
-  const cvt = d.nodes.find((n) => n.device === 'novastar-cvt4k-s')!;
-  assert.ok(cvt);
-  assert.equal(d.links.filter((l) => l.to.node === cvt.id).length, 4, '4 fibras ao conversor');
-  assert.ok(d.links.filter((l) => l.from.node === cvt.id).length > 8, 'Ethernet do conversor à parede');
-});
-
 test('Cabinet de canto Traulux: arco real de 90° com 96 × 192 px', () => {
   const p = cat.led('traulux-trent-26-canto')!;
   assert.deepEqual(p.res, [96, 192]);

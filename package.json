@@ -1,7 +1,7 @@
 {
   "name": "smart-sim-tool",
   "productName": "Smart Sim Tool",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "description": "Simulação 3D de projeção mapping, paredes LED e projeção imersiva, com desenho técnico em PDF.",
   "private": true,
   "type": "module",
@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "koffi": "3.3.6",
+    "mp4-muxer": "5.2.2",
     "pdf-lib": "^1.17.1",
     "three": "0.170.0"
   },

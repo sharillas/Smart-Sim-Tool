@@ -34,31 +34,6 @@ test('Backup com outro modelo de controladora e controladoras de reserva', () =>
   assert.match(ctrlText(r), /MX40 Pro .*MCTRL4K de backup.*MX40 Pro de reserva/);
   // As portas de backup usam as portas do modelo de backup (16 na MCTRL4K).
   assert.equal(portLabel(r, 17, true), 'P2 · backup #2');
-  // O material conta cada modelo.
-  const p = { ...emptyProject(), items: [wall({ backup: 'processor', backupProcessor: 'novastar-mctrl4k', spares: 2, spareProcessor: 'novastar-mctrl-r5' })] };
-  const a = analyzeProject(p, cat);
-  const devs = JSON.stringify(a);
-  assert.ok(devs.includes('novastar-mctrl4k') && devs.includes('novastar-mctrl-r5'));
-  // Diagrama: unidade de backup do outro modelo e reservas sem cabos.
-  const d = generateDiagram(p, cat);
-  assert.ok(d.nodes.some((n) => n.device === 'novastar-mctrl4k' && /backup/.test(n.label)));
-  const spares = d.nodes.filter((n) => /reserva/.test(n.label));
-  assert.equal(spares.length, 2);
-  assert.ok(spares.every((n) => !d.links.some((l) => l.from.node === n.id || l.to.node === n.id)));
-});
-
-test('Diagrama: portas da parede LED editáveis', () => {
-  const w = wall({ backup: 'ports' });
-  const p = { ...emptyProject(), items: [w] };
-  const node: DiagNode = { id: 'n', kind: 'ledwall', ref: 'L', label: 'LED', x: 0, y: 0 };
-  const auto = nodePorts(node, p, cat);
-  assert.ok(auto.find((g) => g.id === 'in-led')!.count > 1);
-  node.ledPorts = 3; node.ledBackup = 0;
-  node.ports = [{ id: 'x', label: 'Fibra', dir: 'in', type: 'fiber', count: 2 }];
-  const ed = nodePorts(node, p, cat);
-  assert.equal(ed.find((g) => g.id === 'in-led')!.count, 3);
-  assert.equal(ed.find((g) => g.id === 'in-led-b'), undefined);
-  assert.equal(ed.find((g) => g.id === 'x')!.count, 2);
 });
 
 test('Ligações retas: só troços horizontais e verticais, editáveis', () => {

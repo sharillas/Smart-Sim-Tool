@@ -6,6 +6,7 @@ import { Catalog, EquipmentDb } from '../src/core/db';
 import { defaultWiring, demoProject, newLedWall, newStage, newStructure, Project } from '../src/core/model';
 import { analyzeProject } from '../src/core/report';
 import { buildPdf } from '../src/pdf/sheet';
+import { newPiece, newScreen } from '../src/core/ledproject';
 import { partColor, segmentColor, trussRuns, trussType } from '../src/core/truss';
 
 const db = JSON.parse(readFileSync(new URL('../data/equipment.json', import.meta.url), 'utf8')) as EquipmentDb;
@@ -17,27 +18,19 @@ const wall = (n: number, cols: number, rows: number) => {
   return { ...w, cols, rows, wiring: { ...defaultWiring(), processor: 'novastar-mctrl4k' } };
 };
 
-test('PDF: sinal e corrente de todas as paredes numa folha, mais a folha do caminho do sinal', async () => {
-  const none = base();
+test('PDF: os ledwalls do 3D já não têm folhas de cablagem; cada ecrã do LED Project traz uma de sinal e outra de corrente', async () => {
+  const none = base(), n0 = await pages(none);
   const one = base(); one.items.push(wall(1, 8, 4));
   const three = base(); three.items.push(wall(1, 8, 4), wall(2, 32, 6), wall(3, 6, 6));
-  const n0 = await pages(none);
-  // Uma parede ou três: sempre duas folhas a mais (cablagem + caminho do sinal).
-  // (a lista de material por categorias pode acrescentar uma folha de mapas quando passa a haver ledwalls.)
-  const p1 = await pages(one);
-  assert.ok(p1 >= n0 + 2 && p1 <= n0 + 3, 'cablagem e caminho do sinal');
-  const p3 = await pages(three);
-  assert.ok(Math.abs(p3 - p1) <= 1);
-  // Muitas paredes: a cablagem passa a duas folhas (4 por folha).
-  // (os mapas também podem ganhar uma folha de continuação com mais paredes, por isso «pelo menos».)
-  const four = base(); for (let i = 1; i <= 4; i++) four.items.push(wall(i, 8, 4));
-  const six = base(); for (let i = 1; i <= 6; i++) six.items.push(wall(i, 8, 4));
-  // Quatro paredes: a cablagem continua numa folha; só os mapas (tabelas) podem ganhar uma de continuação.
-  assert.ok((await pages(four)) - (await pages(one)) <= 1);
-  assert.ok((await pages(six)) >= (await pages(four)) + 1);
-  // Folhas de montagem só a pedido: duas por parede.
-  three.settings.pdfAssembly = true;
-  assert.equal(await pages(three), p3 + 6);
+  // Os mapas (tabelas) podem ganhar uma folha de continuação, mas não há cablagem por ledwall.
+  assert.ok((await pages(one)) <= n0 + 1);
+  assert.ok((await pages(three)) <= n0 + 2);
+  const lp = base();
+  const sc = newScreen('Ecrã 1');
+  for (let i = 0; i < 4; i++) sc.pieces.push(newPiece('yestech-mg10-19', i * 500, 0));
+  sc.wiring = { processor: 'novastar-mctrl4k' };
+  lp.ledProject = { screens: [sc] };
+  assert.ok((await pages(lp)) >= n0 + 2, 'sinal e corrente do ecrã');
 });
 
 test('PDF: folha de estruturas quando há truss; cores estáveis por peça', async () => {

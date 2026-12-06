@@ -89,6 +89,7 @@ input[type=color] { width: 100%; height: 26px; padding: 0; border: 1px solid var
 #app[data-tab=wiring] #wiring, #app[data-tab=diagram] #diagram { display: grid; grid-template-columns: 250px minmax(0, 1fr); }
 #app[data-tab=wiring] #wiring, #app[data-tab=ledproject] #ledproject { grid-template-columns: 250px minmax(0, 1fr) 316px; }
 #app[data-tab=ledproject] #ledproject { display: grid; }
+#app[data-tab=projection] #projection { display: grid; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: minmax(0, 1fr) auto; }
 #app:not([data-tab=scene]) :is(#left, #right, #viewport, .only3d) { display: none; }
 .side { border-right: 1px solid var(--line); }
 .side.right { border-right: 0; border-left: 1px solid var(--line); }
@@ -126,7 +127,7 @@ svg.graph .node { cursor: move; }
 svg.graph .node text { pointer-events: none; }
 svg.graph .body { fill: #1d222a; stroke: #3b4452; }
 svg.graph .head { fill: #2b323d; }
-svg.graph .k-ledwall .head { fill: #4a3410; } svg.graph .k-projector .head { fill: #173a4f; } svg.graph .k-custom .head { fill: #3a2f4f; }
+svg.graph .k-ledwall .head, svg.graph .k-ledscreen .head { fill: #4a3410; } svg.graph .k-projector .head { fill: #173a4f; } svg.graph .k-custom .head { fill: #3a2f4f; }
 svg.graph .node.sel .body { stroke: var(--accent); stroke-width: 2; }
 svg.graph .title { font: 600 11.5px "Segoe UI", system-ui, sans-serif; fill: #fff; }
 svg.graph .sub { font: 9.5px "Segoe UI", system-ui, sans-serif; fill: #9aa4b4; }
@@ -144,7 +145,7 @@ svg.graph .linklabel { font: 9.5px var(--mono); fill: #c8cfda; text-anchor: midd
 
 @media (max-width: 900px) {
   #app:not([data-tab=scene]) { grid-template: auto auto auto / minmax(0, 1fr); grid-template-areas: "bar" "tab" "status"; }
-  #app[data-tab=wiring] #wiring, #app[data-tab=ledproject] #ledproject, #app[data-tab=diagram] #diagram { grid-template-columns: minmax(0, 1fr); grid-area: tab; }
+  #app[data-tab=wiring] #wiring, #app[data-tab=ledproject] #ledproject, #app[data-tab=diagram] #diagram, #app[data-tab=projection] #projection { grid-template-columns: minmax(0, 1fr); grid-area: tab; }
   .tabview .stage { height: 60vh; order: -1; }
   .side, .side.right { border: 0; border-top: 1px solid var(--line); }
   body { overflow: auto; }
@@ -409,6 +410,7 @@ svg.graph .seghandle { fill: #fff; stroke: #14171c; stroke-width: 1.5; }
 #ledproject .lp-wrap { min-height: 0; min-width: 0; padding: 8px; display: grid; }
 #ledproject .lp-svg { width: 100%; height: 100%; touch-action: none; user-select: none; }
 #ledproject .lp-grid { stroke: #232a34; stroke-width: 1; vector-effect: non-scaling-stroke; }
+#ledproject .lp-snapline { stroke: #ffd23d; stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
 #ledproject .lp-axis { stroke: #3a4452; stroke-width: 1; vector-effect: non-scaling-stroke; }
 #ledproject .lp-piece { cursor: grab; }
 #ledproject .lp-piece:hover polygon { fill-opacity: 0.45; }
@@ -421,6 +423,64 @@ svg.graph .seghandle { fill: #fff; stroke: #14171c; stroke-width: 1.5; }
 #ledproject .lp-row span { color: var(--dim); }
 #ledproject .lp-row b { font-family: var(--mono); font-weight: 600; text-align: right; }
 #ledproject .lp-warn { color: #ffb020; }
+#ledproject .lp-piece.fixed { cursor: default; }
+#ledproject .lp-piece.fixed:hover polygon { fill-opacity: 0.28; }
+#ledproject .lp-path { pointer-events: none; stroke-linecap: round; }
+#ledproject .lp-chainlbl { fill: #10141a; font-family: var(--mono); font-weight: 700; pointer-events: none; }
+#ledproject .lp-chain { display: grid; grid-template-columns: 10px 1fr auto; column-gap: 8px; align-items: center; padding: 3px 0; font-size: 12px; }
+#ledproject .lp-chain i { width: 10px; height: 10px; border-radius: 2px; }
+#ledproject .lp-chain b { font-family: var(--mono); font-weight: 600; }
+#ledproject .lp-bar { grid-column: 2 / 4; height: 4px; background: #232a34; border-radius: 2px; overflow: hidden; }
+#ledproject .lp-bar i { display: block; height: 100%; width: 0; border-radius: 0; background: #3db8ff; }
+#ledproject .lp-bar i.over { background: #ff6b5e; }
 #ledproject .lp-msgs { color: #ffb020; min-height: 1em; }
 #ledproject .lp-gen { display: grid; gap: 6px; }
 #ledproject .pad .inline button.on { background: #343c49; border-color: #56606f; color: #fff; }
+#ledproject .lp-patwrap { place-items: center; align-content: center; gap: 6px; overflow: auto; }
+#ledproject .lp-pat { max-width: 100%; max-height: calc(100% - 22px); object-fit: contain; background: #000; image-rendering: pixelated; }
+#ledproject .lp-pattern .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; margin: 6px 0; }
+#ledproject .lp-pattern .check { margin: 0 0 4px; padding-bottom: 0; }
+svg.graph .arttag { fill: #fff; font-size: 8px; font-weight: 700; }
+svg.graph .pnode .body { fill: #1d222a; stroke: #3b4452; }
+svg.graph .pnode .head { fill: #2b323d; }
+svg.graph .pn-mains .head { fill: #3a3f47; } svg.graph .pn-board .head { fill: #1f3f66; } svg.graph .pn-circuit .head { fill: #4a3410; } svg.graph .pn-screen .head { fill: #4a3410; } svg.graph .pn-equip .head { fill: #173a4f; }
+svg.graph .pnode.warn .body { stroke: #e03131; stroke-width: 2; }
+svg.graph .pnode text { pointer-events: none; }
+.warnline { font-size: 11.5px; color: #ffa8a8; }
+svg.graph .pn-soca .head { fill: #3d2f5c; } svg.graph .pnode .chan { font-weight: 700; } svg.graph .pnode .free { fill: #7b8494; }
+.board { border: 1px solid #3b4452; border-radius: 6px; padding: 6px 8px; margin-bottom: 8px; background: #1d222a; }
+.board .bhead { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
+.board .bhead .bname { flex: none; width: 54px; }
+.board .bhead select { flex: 1; min-width: 0; }
+.board .phases { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+.board .ph { border-left: 4px solid; padding: 1px 6px; font: 11px var(--mono); background: #14171c; border-radius: 3px; }
+.board .ph.bad { color: #ffa8a8; background: #3a1a1a; }
+select.outlet { max-width: 100%; margin: 0 0 4px; }
+#ledproject .lp-legend { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 12px 10px; }
+#ledproject .lp-chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; font: 11px var(--mono); border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+#ledproject .lp-chip i { width: 10px; height: 4px; border-radius: 2px; }
+#ledproject .lp-chip.dashed i { background-image: repeating-linear-gradient(90deg, #e64980 0 3px, transparent 3px 5px) !important; }
+#ledproject .lp-kind { fill: #9aa4b2; font-family: var(--mono); pointer-events: none; }
+#ledproject .lp-scene { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
+
+/* Separador Projeção */
+#projection .proj-stage { grid-area: 1 / 1; position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--bg); display: grid; grid-template-rows: auto minmax(0, 1fr); }
+#projection .proj-head { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+#projection .proj-head select { max-width: 220px; }
+#projection .proj-view { position: relative; min-height: 0; }
+#projection .proj-view svg, #projection .proj-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+#projection .proj-view .blank { position: absolute; inset: 0; }
+#projection .proj-side { grid-area: 1 / 2 / 3 / 3; overflow: auto; padding: 8px 12px 20px; border-left: 1px solid var(--line); background: var(--panel); }
+#projection .proj-side h3 { margin: 12px 0 6px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
+#projection .proj-side details { margin: 8px 0; border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; }
+#projection .proj-side summary { cursor: pointer; font-weight: 600; }
+#projection .proj-table { grid-area: 2 / 1; overflow: auto; max-height: 38vh; border-top: 1px solid var(--line); background: var(--panel); }
+#projection .proj-table table { border-collapse: collapse; font-size: 11.5px; white-space: nowrap; }
+#projection .proj-table th { position: sticky; top: 0; background: var(--panel); text-align: left; padding: 4px 6px; color: var(--dim); font-weight: 500; border-bottom: 1px solid var(--line); }
+#projection .proj-table td { padding: 2px 4px; border-bottom: 1px solid var(--line); }
+#projection .proj-table tr.sel td { background: #232b38; }
+#projection .proj-table input[type=number] { width: 64px; }
+#projection .proj-table input[type=text] { width: 96px; }
+#projection .proj-table select { max-width: 150px; }
+#projection .proj-table td.ro { color: var(--dim); font-family: var(--mono); }
+#projection .proj-table .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; }

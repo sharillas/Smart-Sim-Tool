@@ -17,7 +17,8 @@ import { DISC, LedRig, RIG_NOTE, VERDICT_LABEL, defaultRig, discRule, rigOf, use
 import { OX_BASE_H, isOx } from '../core/prolightsox';
 import { CARPETS, stairLayout, DECKS, STAGE_NOTE, stageSize } from '../core/stagedex';
 import { SPIDER, isSpider } from '../core/traulux';
-import { ArrayOpts, applyFit, fitTruss, planArray } from '../core/arrays';
+import { applyFit, fitTruss } from '../core/arrays';
+import { arrayPanel } from './arrayPanel';
 import { mpcdiFile } from '../core/mpcdi';
 import { PIXERA_PORT, PixeraConv, defaultConv, matchByName, projectorCalls } from '../core/pixera';
 import { Overlap, fmtLen, overlaps, pointInfo } from '../core/measure';
@@ -43,13 +44,14 @@ import { SystemPanel, host } from './system';
 import { generateDiagram, pruneDiagram } from '../core/diagram';
 import { embedLibrary } from '../core/library';
 import { AppCtx, big, h, labelled, n } from './dom';
-import { createWiringTab } from './wiringTab';
 import { createLedProjectTab } from './ledProjectTab';
 import { piecesOf } from '../core/ledpieces';
+import { setSpecialPieces } from '../core/ledproject';
 import ledPieces from '../../data/ledpieces.json';
 import { createDiagramTab } from './diagramTab';
+import { createProjectionTab } from './projectionTab';
 import { createShowPanel } from './showPanel';
-import { openFacade, openLedFront, openProcessors, openRoom } from './extras';
+import { openFacade, openLedFront, openRoom } from './extras';
 import { resolumeProjection, resolumeProjectionXml } from '../core/resolumeproj';
 import { ambientLux, showOf } from '../core/show';
 
@@ -152,10 +154,11 @@ function restore(from: string[], to: string[]): void {
   update(true);
 }
 
-const ctx: AppCtx = { cat, project: () => project, analysis: () => analysis, commit, changed: () => update(false), toast, saveLibrary, download: (a, b, c) => download(a, b, c) };
-const wiringTab = createWiringTab($('wiring'), ctx, () => setTab('ledproject'));
-const ledProjectTab = createLedProjectTab($('ledproject'), ctx, piecesOf(ledPieces), { openLegacy: () => setTab('wiring') });
+const ctx: AppCtx = { cat, project: () => project, analysis: () => analysis, commit, changed: () => update(false), toast, saveLibrary, download: (a, b, c) => download(a, b, c), selected: () => selected, select: (id) => select(id) };
+setSpecialPieces(piecesOf(ledPieces));
+const ledProjectTab = createLedProjectTab($('ledproject'), ctx, piecesOf(ledPieces));
 const diagramTab = createDiagramTab($('diagram'), ctx);
+const projectionTab = createProjectionTab($('projection'), ctx);
 const showPanel = createShowPanel($('showPanel'), {
   ...ctx, view, fileName: () => fileName(),
   showMode(on: boolean) {
@@ -168,13 +171,13 @@ const showPanel = createShowPanel($('showPanel'), {
     $('showBtn').classList.toggle('on', on);
   },
 });
-type TabName = 'scene' | 'ledproject' | 'wiring' | 'diagram';
+type TabName = 'scene' | 'projection' | 'ledproject' | 'diagram';
 let tab: TabName = 'scene';
-/** Muda de aba por código; a cablagem dos ledwalls do 3D fica sob o botão «LED Project». */
+/** Muda de aba por código. */
 function setTab(t: TabName): void {
   tab = t;
   $('app').dataset.tab = tab;
-  $('tabs').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === tab || (tab === 'wiring' && b.dataset.v === 'ledproject')));
+  $('tabs').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === tab));
   update(false);
 }
 
@@ -256,8 +259,8 @@ function update(rebuildForm: boolean): void {
   else refreshers.forEach((f) => f());
   renderResults();
   renderStatus();
+  if (tab === 'projection') projectionTab.render();
   if (tab === 'ledproject') ledProjectTab.render();
-  if (tab === 'wiring') wiringTab.render();
   if (tab === 'diagram') diagramTab.render();
   scheduleAutosave();
 }
@@ -474,9 +477,6 @@ function openInfo(item: Item): void {
     const pnl = cat.led(item.panel);
     head.push(['Painel', pnl ? `${pnl.brand} ${pnl.model} — P${pnl.pitch}, ${pnl.panel.w}×${pnl.panel.h} mm, ${pnl.res[0]}×${pnl.res[1]} px` : item.panel],
       ['Curva', `${item.curveDeg}° por junta`], ['Brilho', `${item.brightnessPct} %`]);
-    const w = analysis.wiring.find((x) => x.id === item.id);
-    if (w) head.push(['Controladora', w.processor ? `${w.processor.brand} ${w.processor.model} × ${w.processorsNeeded}` : 'por escolher'],
-      ['Portas de dados usadas', String(w.data.filter((c) => c.tiles.length).length)], ['Circuitos de corrente', String(w.power.filter((c) => c.tiles.length).length)]);
   } else if (item.type === 'truss') {
     const tt = trussType(item.model);
     head.push(['Modelo', `${tt.brand} ${tt.model} (${tt.profile === 'square' ? 'quadrada' : 'triangular'} ${Math.round(tt.size * 1000)} mm)`],
@@ -889,8 +889,7 @@ function ledForm(box: HTMLElement, w: LedWallItem): void {
   if (panel?.note) box.append(h('p', { class: 'note' }, panel.note));
   box.append(h('div', { class: 'actions wrap' },
     h('button', { class: 'primary', onclick: () => openLedPatterns(w.id) }, 'Pixel map / test pattern…'),
-    h('button', { title: 'Cotas em metros e píxeis, altura ao chão, numeração e o painel por baixo do rato', onclick: () => openLedFront(w, cat, analysis) }, 'Vista de frente 2D…'),
-    h('button', { onclick: () => ($('tabs').querySelector('[data-v=wiring]') as HTMLElement).click() }, 'Cablagem e controladora…')));
+    h('button', { title: 'Cotas em metros e píxeis, altura ao chão, numeração e o painel por baixo do rato', onclick: () => openLedFront(w, cat, analysis) }, 'Vista de frente 2D…'),));
 }
 
 /** Estrutura da parede: suspensa (fly bars, fixação, motores) ou no chão (base plates, stacks, lastro). */
@@ -1014,15 +1013,13 @@ function renderProjectForm(box: HTMLElement): void {
     h('div', { class: 'inline' },
       field('Tensão (V)', numInput(() => project.settings.mainsVoltage, (v) => { project.settings.mainsVoltage = Math.max(1, v); }, 1)),
       field('Luz ambiente (lux)', numInput(() => project.settings.ambientLux, (v) => { project.settings.ambientLux = Math.max(0, v); }, 1))),
-    checkbox('Queda de luz nas bordas da lente (vinheta)', () => project.settings.vignette !== false, (v) => { project.settings.vignette = v ? undefined : false; }),
-    checkbox('PDF: juntar folhas de montagem por ledwall (sinal e corrente, um ledwall por folha)', () => !!project.settings.pdfAssembly, (v) => { project.settings.pdfAssembly = v || undefined; }));
+    checkbox('Queda de luz nas bordas da lente (vinheta)', () => project.settings.vignette !== false, (v) => { project.settings.vignette = v ? undefined : false; }));
   venueSection(box);
   if (project.items.some((i) => i.type === 'projector'))
     box.append(h('div', { class: 'actions' }, h('button', { onclick: () => openPatterns(null) }, 'Test patterns de todos os projetores…')));
   if (project.items.some((i) => i.type === 'ledwall'))
     box.append(h('div', { class: 'actions' }, h('button', { onclick: () => openLedPatterns(null) }, 'Pixel maps dos ledwalls…'),
-      h('button', { onclick: () => openLedCanvas() }, 'Canvas LED / Resolume…'),
-      h('button', { title: 'Todas as controladoras LED, com as portas usadas por cada ledwall', onclick: () => openProcessors(project, analysis) }, 'Controladoras…')));
+      h('button', { onclick: () => openLedCanvas() }, 'Canvas LED / Resolume…')));
   if (project.items.length)
     box.append(h('h3', { class: 'sub' }, 'Exportar para media servers'), h('div', { class: 'actions wrap' },
       h('button', { title: 'Superfícies e ledwalls em OBJ (metros, Y para cima), com UV — disguise, PIXERA, WATCHOUT…', onclick: () => download(`${fileName()}_cena.obj`, sceneObj(project, cat), 'model/obj') }, 'Cena 3D (OBJ)'),
@@ -1248,82 +1245,20 @@ function modal(title: string, body: HTMLElement, foot: (close: () => void) => (H
   return close;
 }
 
-let arrayOpts: ArrayOpts | null = null;
 function openArray(): void {
-  const surfaces = project.items.filter((i): i is SurfaceItem => i.type === 'surface');
-  if (!surfaces.length) return toast('Primeiro adiciona a superfície onde o array vai projetar.', true);
+  if (!project.items.some((i) => i.type === 'surface')) return toast('Primeiro adiciona a superfície onde o array vai projetar.', true);
   const sel = project.items.find((i) => i.id === selected);
-  const def = cat.projector(sys.settings.defProjector) ?? cat.projector('pt-rq25k') ?? cat.db.projectors[0];
-  const o: ArrayOpts = arrayOpts ? { ...arrayOpts } : {
-    surface: '', model: def.id, lens: '', cols: 0, rows: 1, overlap: 0.15, distance: 0, maxDist: 0,
-    mount: 'height', height: 5, stack: 1, truss: '', prefix: 'P',
-  };
-  if (!surfaces.some((x) => x.id === o.surface)) o.surface = sel?.type === 'surface' ? sel.id : surfaces[0].id;
-  if (sel?.type === 'surface') o.surface = sel.id;
-  const out = h('div', { class: 'note' });
-  const num = (get: () => number, set: (v: number) => void, step: number, min = 0) => {
-    const el = h('input', { type: 'number', step, min, value: get() });
-    el.addEventListener('input', () => { const v = parseFloat(el.value); if (Number.isFinite(v)) { set(v); preview(); } });
-    return el;
-  };
-  const sel2 = (opts: [string, string][], get: () => string, set: (v: string) => void) => {
-    const el = h('select', {}, ...opts.map(([v, t]) => h('option', { value: v }, t)));
-    el.value = get();
-    el.addEventListener('change', () => { set(el.value); if (el === modelSel) refillLens(); preview(); });
-    return el;
-  };
-  const modelSel: HTMLSelectElement = sel2(cat.db.projectors.map((x) => [x.id, `${x.brand} ${x.model} — ${big(x.lumens)} lm`]), () => o.model, (v) => { o.model = v; o.lens = ''; });
-  const lensSel = h('select');
-  const refillLens = () => {
-    const m = cat.projector(o.model);
-    lensSel.replaceChildren(h('option', { value: '' }, 'Automática'), ...(m ? cat.lensesFor(m) : []).map((l) => { const [a, b] = l.tr[m!.trCol]; return h('option', { value: l.id }, `${l.model} — ${a === b ? a : `${a}–${b}`}:1`); }));
-    lensSel.value = o.lens;
-  };
-  lensSel.addEventListener('change', () => { o.lens = lensSel.value; preview(); });
-  refillLens();
-  const heightBox = labelled('Altura dos projetores (m)', num(() => o.height, (v) => { o.height = v; }, 0.1, -50));
-  const trussBox = labelled('Truss por cima', sel2([['', 'Sem truss'], ...TRUSS_TYPES.map((x) => [x.id, `${x.brand} ${x.model}`] as [string, string])], () => o.truss, (v) => { o.truss = v; }));
-  const showMount = () => { heightBox.hidden = o.mount !== 'height'; trussBox.hidden = o.mount !== 'height'; };
-  const body = h('div', { class: 'body arraybody' },
-    h('div', { class: 'grid2' },
-      labelled('Superfície', sel2(surfaces.map((x) => [x.id, x.name]), () => o.surface, (v) => { o.surface = v; })),
-      labelled('Prefixo dos nomes', (() => { const el = h('input', { type: 'text', value: o.prefix }); el.addEventListener('input', () => { o.prefix = el.value; preview(); }); return el; })()),
-      labelled('Projetor', modelSel),
-      labelled('Lente', lensSel),
-      labelled('Colunas (0 = automático)', num(() => o.cols, (v) => { o.cols = Math.max(0, Math.round(v)); }, 1)),
-      labelled('Linhas', num(() => o.rows, (v) => { o.rows = Math.max(1, Math.round(v)); }, 1, 1)),
-      labelled('Overlap (%)', num(() => o.overlap * 100, (v) => { o.overlap = Math.min(50, Math.max(0, v)) / 100; }, 1)),
-      labelled('Stacking (por posição)', num(() => o.stack, (v) => { o.stack = Math.min(4, Math.max(1, Math.round(v))); }, 1, 1)),
-      labelled('Distância à superfície (m, 0 = automática)', num(() => o.distance, (v) => { o.distance = Math.max(0, v); }, 0.5)),
-      labelled('Distância máxima (m, espaço disponível)', num(() => o.maxDist, (v) => { o.maxDist = Math.max(0, v); }, 0.5), 'Com distância automática escolhe a lente mais longa que cabe.'),
-      labelled('Montagem', sel2([['height', 'Todos à mesma altura (shift)'], ['axis', 'Cada um à altura da sua imagem']], () => o.mount, (v) => { o.mount = v as ArrayOpts['mount']; showMount(); })),
-      heightBox, trussBox),
-    out);
-  showMount();
-  function preview(): void {
-    const r = planArray(project, cat, o);
-    if (typeof r === 'string') { out.className = 'warning'; out.textContent = r; return; }
-    out.className = 'note';
-    out.replaceChildren(
-      h('b', {}, `${r.cols} × ${r.rows}${o.stack > 1 ? ` × ${o.stack} (stack)` : ''} = ${r.projectors.length} projetores`),
-      ` · imagem ${n(r.imgW)} × ${n(r.imgH)} m · distância ${n(r.distance)} m · lente ${cat.lens(r.projectors[0]?.lens ?? '')?.model ?? '—'}`,
-      r.truss ? ` · truss ${trussType(r.truss.model).model} ${n(r.truss.length)} m${r.truss.radius ? ` (R ${n(r.truss.radius)} m)` : ''}` : '',
-      ...r.warnings.map((w) => h('p', { class: 'warning' }, w)));
-  }
-  preview();
-  modal('Gerar array de projetores', body, (close) => [
+  const panel = arrayPanel(ctx, sys.settings.defProjector, sel?.type === 'surface' ? sel.id : null);
+  if (!panel) return;
+  modal('Gerar array de projetores', panel.body, (close) => [
     h('button', { class: 'primary', onclick: () => {
-      const r = planArray(project, cat, o);
+      const r = panel.create();
       if (typeof r === 'string') return toast(r, true);
-      commit();
-      project.items.push(...r.projectors);
-      if (r.truss) project.items.push(r.truss);
-      arrayOpts = o;
-      selected = r.truss?.id ?? r.projectors[0]?.id ?? null;
+      selected = r.first;
       update(true);
       view.frame();
       close();
-      toast(`${r.projectors.length} projetores criados${r.truss ? ' e uma truss' : ''}.`);
+      toast(`${r.count} projetores criados${r.truss ? ' e uma truss' : ''}.`);
     } }, 'Criar'),
     h('span', { class: 'spacer' }), h('button', { onclick: close }, 'Cancelar')], 'wide');
 }

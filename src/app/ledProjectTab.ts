@@ -1,29 +1,42 @@
 // Aba "LED Project": ecrãs LED desenhados em 2D com cabinets, canvas e totais ao vivo.
 // Independente da cena 3D: lê e escreve só `project.ledProject`.
 import {
-  CabinetDef, LedProject, LedScreen, Piece, cabinetList, findCabinet, ledProjectOf, newPiece, newScreen, pieceBox, screenTotals, snapMm,
+  CabinetDef, LedProject, LedScreen, Piece, cabinetList, duplicateScreen, findCabinet, ledProjectOf, newPiece, newScreen, pieceBox, screenTotals,
 } from '../core/ledproject';
 import { layoutCanvas } from '../core/ledprojectcanvas';
+import { gridOf, sendScreen } from '../core/ledsend';
+import { ledResolume, ledResolumeXml } from '../core/ledresolume';
+import { ledPixera, pixeraScript, type PixeraMode } from '../core/ledpixera';
+import { ledScr } from '../core/ledscr';
+import { ledVmp } from '../core/ledvmp';
+import { ledSrcx } from '../core/ledsrcx';
+import { SYNC_FPS } from '../core/ledsyncgen';
+import { zip } from '../core/zip';
+import { encodeSyncVideo, syncPngZip } from './ledSyncVideo';
 import { piecePolygon } from '../core/ledshape';
+import { analyzeScreenIn } from '../core/ledgroup';
+import { Touch, snapBox } from '../core/ledsnap';
+import { creativeScene, kindTag, pixelScene, powerScene, signalScene } from '../core/ledview';
+import { sceneLegend, sceneSvg } from './sceneSvg';
+import { ScreenWiring, screenWiringOf } from '../core/ledwiring';
+import { LED_PATTERN_MODES, LedPattern, SOLID_PRESETS, ledPatternOf } from '../core/ledpattern';
+import { renderScreenPattern } from './ledScreenPattern';
+import { boardsPanel, outletPick } from './boardsPanel';
+import { CHAIN_COLORS, inputChoices } from '../core/wiring';
 import { cabinetsFromJson, cabinetsToJson, deriveRes, newCustomCabinet, validateCabinet } from '../core/ledcabinet';
 import { AppCtx, Tab, big, h, labelled, n, pick, s, toggle } from './dom';
 
 const SNAP = 50;       // mm
-const MAGNET = 100;    // mm: distância a que uma peça encosta às vizinhas
 const SCREEN_COLORS = ['#3db8ff', '#7ddc5a', '#ffb020', '#e85ad6', '#5af0d0', '#ff8a3d', '#a78bfa', '#ffd23d'];
 const KIND_LABEL: Record<CabinetDef['kind'], string> = { rect: 'retângulo', triangle: 'triângulo', quarter: 'quarto de círculo', strip: 'tira' };
 const mfmt = (mm: number): string => (mm >= 1000 ? `${n(mm / 1000, 2)} m` : `${Math.round(mm)} mm`);
 
-export interface LedProjectOpts {
-  /** Abre a cablagem dos ledwalls da cena 3D (a aba antiga). */
-  openLegacy(): void;
-}
-
-export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: CabinetDef[], opts: LedProjectOpts): Tab {
+export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: CabinetDef[]): Tab {
   let screenId = '';
   let cabId = '';
   let sel = '';
-  let view: 'mm' | 'px' = 'mm';
+  let view: 'mm' | 'canvas' | 'gfx' | 'px' | 'signal' | 'power' = 'mm';
+  let gfxMode: 'offsets' | 'final' = 'offsets';
   let nextRot: Piece['rot'] = 0;   // orientação das peças novas
   let nextMirror = false;
   let editing = '';   // id do cabinet genérico em edição
@@ -38,6 +51,104 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
     ctx.project().ledProject = lp;
     ctx.changed();
   };
+  /** Envia o ecrã para o 3D (só geometria); o que não for uma grelha completa fica por enviar, com o motivo. */
+  const sendToScene = (scr: LedScreen): void => {
+    const g = gridOf(scr, cabs(), ctx.cat);
+    if (!g.ok) { ctx.toast(`Não enviado — ${scr.name}: ${g.reason}.`, true); return; }
+    ctx.commit();
+    const r = sendScreen(ctx.project(), ctx.cat, scr.id, pieces);
+    ctx.changed();
+    ctx.toast(r.ok ? `${r.created ? 'Enviado para o 3D' : 'Atualizado no 3D'}: ${scr.name} (${g.cols} × ${g.rows}).` : `Não enviado — ${r.reason}.`, !r.ok);
+  };
+  let syncFps = 25, syncSecs = 10, pxMode: PixeraMode = 'screen';
+  const safe = (t: string): string => t.replace(/[^\p{L}\p{N} ._-]+/gu, '').trim() || 'LED';
+  /** Ecrãs do canvas (px) para o vídeo de sync, com o nome que cada um tem no projeto. */
+  const syncScreens = (lp: LedProject, all: CabinetDef[]) => {
+    const lay = layoutCanvas(lp.screens, all, lp.canvas.gap);
+    return { w: lay.w, h: lay.h, screens: lay.screens.map((x, i) => ({ name: lp.screens[i].name, x: x.x, y: x.y, w: x.w, h: x.h })).filter((x) => x.w > 0) };
+  };
+  function exportPanel(lp: LedProject, all: CabinetDef[]): HTMLElement {
+    const any = lp.screens.some((x) => x.pieces.length), name = safe(ctx.project().meta.name || 'Smart Sim');
+    const busy = (b: HTMLButtonElement, text: string): ((f: number) => void) => (f) => { b.textContent = `${text} ${Math.round(f * 100)} %`; };
+    const run = (b: HTMLButtonElement, label: string, job: (progress: (f: number) => void) => Promise<void>): void => {
+      b.disabled = true;
+      job(busy(b, label)).catch((e: unknown) => ctx.toast(e instanceof Error ? e.message : String(e), true)).finally(() => { b.disabled = false; b.textContent = label; });
+    };
+    const base = syncScreens(lp, all), video = (): Parameters<typeof encodeSyncVideo>[0] => ({ w: base.w, h: base.h, fps: syncFps, seconds: syncSecs, screens: base.screens, title: name });
+    const bResolume = h('button', { disabled: !any, title: 'Advanced Output do Resolume: canvas dos ecrãs e uma slice por controladora. Importa em Output › Advanced Output › Presets.', onclick: () => {
+      const r = ledResolume(ctx.project(), ctx.cat, pieces);
+      if (!r) return ctx.toast('Não há ecrãs com peças para exportar.', true);
+      ctx.download(`${name}_led_resolume.xml`, ledResolumeXml(name, r), 'application/xml');
+      ctx.toast(`Resolume: canvas ${r.size[0]} × ${r.size[1]} px, ${r.slices.length} slice(s) (${r.slices.map((s) => s.name).join(' | ')}).`);
+    } }, 'Resolume (XML)');
+    const bPixera = h('button', { disabled: !any, title: 'Script Node que cria os screens no Pixera pela API (JSON/TCP em modo «dl»): tamanho em metros e resolução em px vindos dos cabinets. Corre-se com: node pixera_screens.mjs [host] [porta].', onclick: () => {
+      const s = ledPixera(ctx.project(), ctx.cat, pxMode, pieces);
+      if (!s.length) return ctx.toast('Não há ecrãs com peças para exportar.', true);
+      ctx.download('pixera_screens.mjs', pixeraScript(s, '127.0.0.1', 1400), 'text/javascript');
+      ctx.toast(`Pixera: script para criar ${s.length} screen(s). No Pixera define a porta da API como «JSON/TCP (dl)» e reinicia; depois: node pixera_screens.mjs <host> <porta>.`);
+    } }, 'Pixera (script)');
+    const bScr = h('button', { disabled: !any, title: 'Ficheiros de ecrã do NovaLCT (.scr), um por controladora, com cada cabinet na porta, na ordem e na posição do pixel map. Carrega-se no NovaLCT em Screen Configuration › Load.', onclick: () => {
+      const files = ledScr(ctx.project(), ctx.cat, pieces);
+      if (!files.length) return ctx.toast('Não há ecrãs com peças para exportar.', true);
+      const warn = [...new Set(files.flatMap((f) => f.warnings))];
+      if (files.length === 1) ctx.download(files[0].name, new Uint8Array(files[0].data), 'application/octet-stream'); else ctx.download(`${name}_led_novalct_scr.zip`, new Uint8Array(zip(files.map((f) => ({ name: f.name, data: f.data })))), 'application/zip');
+      ctx.toast(`NovaLCT: ${files.length} ficheiro(s) .scr, ${files.reduce((t, f) => t + f.cabinets, 0)} cabinets.${warn.length ? ' ' + warn.join(' ') : ''}`, warn.length > 0);
+    } }, 'NovaLCT (.scr)');
+    /** Pede o projeto-modelo do utilizador (as controladoras e a biblioteca de cabinets vêm dele) e corre o trabalho com os seus bytes. */
+    const withTemplate = (b: HTMLButtonElement, label: string, accept: string, job: (tpl: Uint8Array) => Promise<void>): void => {
+      const inp = h('input', { type: 'file', accept });
+      inp.addEventListener('change', () => {
+        const f = inp.files?.[0];
+        if (!f) return;
+        b.disabled = true; b.textContent = `${label}…`;
+        f.arrayBuffer().then((buf) => job(new Uint8Array(buf))).catch((e: unknown) => ctx.toast(e instanceof Error ? e.message : String(e), true)).finally(() => { b.disabled = false; b.textContent = label; });
+      });
+      inp.click();
+    };
+    const bVmp = h('button', { disabled: !any, title: 'Projeto do VMP COEX (.nprj): escolhe um .nprj teu, já com as controladoras e os cabinets na biblioteca, e o layout de cada controladora é reescrito com os cabinets do LED Project. Mantém o resto do modelo.', onclick: () => withTemplate(bVmp, 'VMP COEX (.nprj)', '.nprj', async (tpl) => {
+      const r = await ledVmp(ctx.project(), ctx.cat, tpl, pieces);
+      ctx.download(`${name}_led_vmp.nprj`, new Uint8Array(r.data), 'application/octet-stream');
+      ctx.toast(`VMP: ${r.cabinets} cabinets em ${r.devices} controladora(s). ${r.warnings.join(' ')}`, r.warnings.length > 1);
+    }) }, 'VMP COEX (.nprj)');
+    const bSrcx = h('button', { disabled: !any, title: 'Projeto do SmartLCT (.srcx): escolhe um .srcx teu como modelo e a cena é reescrita com os cabinets do LED Project, um ficheiro por controladora.', onclick: () => withTemplate(bSrcx, 'SmartLCT (.srcx)', '.srcx', async (tpl) => {
+      const r = await ledSrcx(ctx.project(), ctx.cat, tpl, pieces);
+      if (r.files.length === 1) ctx.download(r.files[0].name, new Uint8Array(r.files[0].data), 'application/octet-stream');
+      else ctx.download(`${name}_led_smartlct_srcx.zip`, new Uint8Array(zip(r.files)), 'application/zip');
+      ctx.toast(`SmartLCT: ${r.files.length} ficheiro(s) .srcx. ${r.warnings.join(' ')}`, r.warnings.length > 1);
+    }) }, 'SmartLCT (.srcx)');
+    const bPng = h('button', { disabled: !any, title: 'Test pattern de cada ecrã na resolução real, em PNG (um ficheiro; vários ecrãs vão num zip).', onclick: () => run(bPng, 'PNG por ecrã', async () => {
+      const files: { name: string; data: Uint8Array }[] = [];
+      for (const s of lp.screens) {
+        const r = renderScreenPattern(s, all, ctx.cat, ctx.project().settings);
+        if (!r) continue;
+        const blob = await new Promise<Blob | null>((ok) => r.canvas.toBlob(ok, 'image/png'));
+        if (blob) files.push({ name: `${safe(s.name)}_${r.resX}x${r.resY}.png`, data: new Uint8Array(await blob.arrayBuffer()) });
+      }
+      if (!files.length) return ctx.toast('Não há ecrãs com peças para exportar.', true);
+      if (files.length === 1) ctx.download(files[0].name, new Uint8Array(files[0].data), 'image/png');
+      else ctx.download(`${name}_led_png.zip`, new Uint8Array(zip(files)), 'application/zip');
+    }) }, 'PNG por ecrã');
+    const bVideo = h('button', { class: 'primary', disabled: !any, title: 'MP4 gerado frame a frame: fps constante e exatamente duração × fps frames. Contador, timecode, flash a cada segundo, barra em movimento e bits do n.º do frame em cada ecrã.', onclick: () => run(bVideo, 'Vídeo de sync (MP4)', async (p) => {
+      const r = await encodeSyncVideo({ ...video(), onProgress: p });
+      ctx.download(`${name}_led_sync_${r.w}x${r.h}_${r.fps}fps.mp4`, r.data, 'video/mp4');
+      ctx.toast(`Vídeo de sync: ${r.frames} frames a ${r.fps} fps, ${r.w} × ${r.h} px (${r.codec}).`);
+    }) }, 'Vídeo de sync (MP4)');
+    const bSeq = h('button', { disabled: !any, title: 'Os mesmos frames em PNG numerados (sync_00000.png…), num zip, para montar o vídeo noutro programa. Até 300 frames.', onclick: () => run(bSeq, 'Sequência de PNG (zip)', async (p) => {
+      const r = await syncPngZip({ ...video(), onProgress: p });
+      ctx.download(`${name}_led_sync_${syncFps}fps.zip`, r.data, 'application/zip');
+      ctx.toast(`Sequência de sync: ${r.frames} PNG, ${syncFps} fps.`);
+    }) }, 'Sequência de PNG (zip)');
+    return h('div', {},
+      h('div', { class: 'inline' }, bResolume, bPng, bScr),
+      h('div', { class: 'inline' }, bVmp, bSrcx),
+      h('div', { class: 'inline' }, labelled('Pixera', pick([['screen', 'Um screen por ecrã'], ['cabinet', 'Um screen por cabinet']], pxMode, (v) => { pxMode = v as PixeraMode; })), bPixera),
+      h('div', { class: 'inline' },
+        labelled('fps', pick(SYNC_FPS.map((f): [string, string] => [String(f), `${f} fps`]), String(syncFps), (v) => { syncFps = +v; })),
+        labelled('Duração (s)', h('input', { type: 'number', min: '1', max: '600', step: '1', value: syncSecs, onchange: (e: Event) => { syncSecs = Math.max(1, Math.min(600, Math.round(+(e.target as HTMLInputElement).value) || 10)); } }))),
+      h('div', { class: 'inline' }, bVideo, bSeq),
+      h('p', { class: 'note' }, any ? `Canvas ${base.w} × ${base.h} px.` : 'Sem ecrãs com peças.'));
+  }
+
   const activeScreen = (lp: LedProject): LedScreen | undefined => lp.screens.find((x) => x.id === screenId) ?? lp.screens[0];
 
   function render(): void {
@@ -76,13 +187,14 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
           h('button', { onclick: () => edit((l) => { const sc = newScreen(`Ecrã ${l.screens.length + 1}`); l.screens.push(sc); screenId = sc.id; sel = ''; }) }, '+ Novo ecrã'),
           h('button', { disabled: !scr, onclick: () => scr && edit((l) => {
             const sc = l.screens.find((x) => x.id === scr.id)!;
-            const copy = { ...structuredClone(sc), ...newScreen(`${sc.name} (cópia)`) };
-            copy.pieces = sc.pieces.map((p) => ({ ...p, id: newPiece('', 0, 0).id }));
+            const copy = duplicateScreen(sc, `${sc.name} (cópia)`);
             l.screens.push(copy); screenId = copy.id; sel = '';
           }) }, 'Duplicar')),
         scr && labelled('Nome do ecrã', h('input', { type: 'text', value: scr.name, onchange: (e: Event) => edit((l) => { l.screens.find((x) => x.id === scr.id)!.name = (e.target as HTMLInputElement).value.trim() || scr.name; }) })),
         scr && h('button', { onclick: () => edit((l) => { l.screens = l.screens.filter((x) => x.id !== scr.id); screenId = ''; sel = ''; }) }, 'Apagar ecrã'),
         !lp.screens.length && h('p', { class: 'note' }, 'Cria um ecrã e clica no desenho para ir colocando cabinets.')),
+      h('h2', {}, 'Exportar'),
+      h('div', { class: 'pad' }, exportPanel(lp, all)),
       h('h2', {}, 'Cabinet a colocar'),
       h('div', { class: 'pad' },
         labelled('Marca', brandSel), labelled('Modelo', modelSel),
@@ -94,7 +206,7 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
         cab?.floor && h('p', { class: 'note' }, `Chão: ${cab.floor.loadKg ? `${big(cab.floor.loadKg)} kg de carga (dado do fabricante). ` : ''}${cab.floor.note ?? ''}`)),
       h('h2', {}, 'Cabinets genéricos'),
       h('div', { class: 'pad' }, genericPanel(lp, all, cab)),
-      h('div', { class: 'pad' }, h('button', { onclick: opts.openLegacy }, 'Cablagem dos ledwalls do 3D →')));
+      );
   }
 
   function genericPanel(lp: LedProject, all: CabinetDef[], cab?: CabinetDef): HTMLElement {
@@ -168,13 +280,38 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
   // ───────────────────────── centro: desenho em mm e canvas em px
   function stage(lp: LedProject, all: CabinetDef[], scr?: LedScreen): HTMLElement {
     const head = h('div', { class: 'lp-head' },
-      toggle([['mm', 'Desenho (mm)'], ['px', 'Canvas (px)']], view, (v) => { view = v as 'mm' | 'px'; render(); }),
+      toggle([['mm', 'Design'], ['canvas', 'Canvas'], ['gfx', 'Criativos'], ['signal', 'Signal'], ['power', 'Power'], ['px', 'Pixel map']], view, (v) => { view = v as typeof view; render(); }),
+      view === 'gfx' ? toggle([['offsets', 'Com offsets'], ['final', 'Formato final']], gfxMode, (v) => { gfxMode = v as typeof gfxMode; render(); }) : null,
       h('span', { class: 'spacer' }),
-      scr && h('button', { disabled: !sel, onclick: () => sel && edit((l) => { rot(l, scr.id, sel); }) }, 'Rodar 90°'),
-      scr && h('button', { disabled: !sel, onclick: () => sel && edit((l) => { const p = l.screens.find((x) => x.id === scr.id)?.pieces.find((q) => q.id === sel); if (p) p.mirror = !p.mirror; }) }, 'Espelhar'),
-      scr && h('button', { disabled: !sel, onclick: () => deleteSel() }, 'Apagar peça'));
-    const body = view === 'mm' ? drawMm(lp, all, scr) : drawPx(lp, all);
-    return h('div', { class: 'stage lp-stage' }, head, body);
+      scr && scr.pieces.length ? h('button', {
+        title: 'Cria (ou atualiza) um ledwall na cena 3D com o painel e a grelha deste ecrã. Posição, rotação e estrutura trabalham-se no 3D; reenviar não as altera.',
+        onclick: () => sendToScene(scr),
+      }, 'Enviar para o 3D') : null,
+      scr && scr.pieces.length ? h('button', {
+        class: scr.patternOn ? 'primary' : '', title: 'Mostra no centro só o test pattern deste ecrã, nas formas das peças',
+        onclick: () => edit((l) => { const x = l.screens.find((q) => q.id === scr.id); if (x) { if (x.patternOn) delete x.patternOn; else x.patternOn = true; } }),
+      }, scr.patternOn ? 'Test pattern: ligado' : 'Test pattern: desligado') : null,
+      scr && view === 'mm' && !scr.patternOn && h('button', { disabled: !sel, onclick: () => sel && edit((l) => { rot(l, scr.id, sel); }) }, 'Rodar 90°'),
+      scr && view === 'mm' && !scr.patternOn && h('button', { disabled: !sel, onclick: () => sel && edit((l) => { const p = l.screens.find((x) => x.id === scr.id)?.pieces.find((q) => q.id === sel); if (p) p.mirror = !p.mirror; }) }, 'Espelhar'),
+      scr && view === 'mm' && !scr.patternOn && h('button', { disabled: !sel, onclick: () => deleteSel() }, 'Apagar peça'));
+    if (scr?.patternOn && scr.pieces.length) return h('div', { class: 'stage lp-stage' }, head, patternBody(scr, all));
+    if (view === 'mm') return h('div', { class: 'stage lp-stage' }, head, drawMm(lp, all, scr));
+    const set = ctx.project().settings;
+    const sc = view === 'gfx' ? creativeScene(lp, all, gfxMode)
+      : view === 'px' || view === 'canvas' ? pixelScene(lp, all, ctx.cat, set, view === 'canvas' ? 'canvas' : 'dist')
+      : !scr ? null : view === 'signal' ? signalScene(scr, all, ctx.cat, set, analyzeScreenIn(lp, scr, all, ctx.cat, set)) : powerScene(scr, all, ctx.cat, set, ctx.analysis().power);
+    const blank = view === 'px' || view === 'canvas' || view === 'gfx' ? 'O canvas cresce à medida que acrescentas cabinets.' : scr ? 'Sem peças reconhecidas neste ecrã.' : 'Cria um ecrã (à esquerda) para ver as ligações.';
+    return h('div', { class: 'stage lp-stage' }, head, sc
+      ? h('div', { class: 'lp-scene' }, h('div', { class: 'lp-wrap' }, sceneSvg(sc)), sceneLegend(sc.legend))
+      : h('div', { class: 'blank' }, blank));
+  }
+
+  /** Centro com o pattern ligado: só o pattern, à resolução do ecrã, ajustado à área. */
+  function patternBody(scr: LedScreen, all: CabinetDef[]): HTMLElement {
+    const r = renderScreenPattern(scr, all, ctx.cat, ctx.project().settings, 1600, analyzeScreenIn(lpOf(), scr, all, ctx.cat, ctx.project().settings));
+    if (!r) return h('div', { class: 'blank' }, 'Sem peças reconhecidas neste ecrã.');
+    r.canvas.className = 'lp-pat';
+    return h('div', { class: 'lp-wrap lp-patwrap' }, r.canvas, h('small', { class: 'note' }, `${big(r.resX)} × ${big(r.resY)} px`));
   }
 
   const rot = (l: LedProject, sid: string, pid: string): void => {
@@ -189,17 +326,11 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
     return true;
   }
 
-  /** Encosta o canto da peça às vizinhas (se perto) ou à grelha. */
-  function snapped(x: number, y: number, w: number, h2: number, others: { x: number; y: number; w: number; h: number }[]): [number, number] {
-    const near = (v: number, cands: number[]): number => {
-      let best = snapMm(v, SNAP), d = MAGNET;
-      for (const c of cands) if (Math.abs(c - v) < d) { d = Math.abs(c - v); best = c; }
-      return best;
-    };
-    return [
-      near(x, others.flatMap((o) => [o.x + o.w, o.x - w, o.x, o.x + o.w - w])),
-      near(y, others.flatMap((o) => [o.y + o.h, o.y - h2, o.y, o.y + o.h - h2])),
-    ];
+  /** Posição final da peça: encosta aos vizinhos (íman de 10 px do ecrã) ou cai na grelha; Alt = livre. */
+  function snapAt(svg: SVGSVGElement, x: number, y: number, w: number, h2: number, others: { x: number; y: number; w: number; h: number }[], free = false): { x: number; y: number; touches: Touch[] } {
+    if (free) return { x, y, touches: [] };
+    const k = svg.getScreenCTM()?.a || 0.1;
+    return snapBox({ x, y, w, h: h2 }, others, { grid: SNAP, magnet: Math.min(250, Math.max(40, 10 / k)) });
   }
 
   function drawMm(lp: LedProject, all: CabinetDef[], scr?: LedScreen): HTMLElement {
@@ -219,6 +350,7 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
     const overl = new Set(t.overlaps.flat());
     boxes.forEach(({ p, c, b }, i) => {
       const bad = !c;
+      const col = bad ? '#ff6b5e' : sc;
       const g = s('g', { class: `lp-piece${p.id === sel ? ' sel' : ''}${overl.has(p.id) ? ' over' : ''}${bad ? ' miss' : ''}` });
       const pts = c ? piecePolygon(p, c).map(([x, y]) => `${x},${-y}`).join(' ') : `${b.x},${-b.y} ${b.x + b.w},${-b.y} ${b.x + b.w},${-(b.y + b.h)} ${b.x},${-(b.y + b.h)}`;
       // Etiqueta no centro do polígono (média dos vértices), para cair dentro de um triângulo ou de um quarto de círculo.
@@ -226,8 +358,9 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
       const lx = poly.length && c && c.kind !== 'rect' && c.kind !== 'strip' ? poly.reduce((a, q) => a + q[0], 0) / poly.length : b.x + b.w / 2;
       const ly = poly.length && c && c.kind !== 'rect' && c.kind !== 'strip' ? poly.reduce((a, q) => a + q[1], 0) / poly.length : b.y + b.h / 2;
       g.append(
-        s('polygon', { points: pts, fill: bad ? '#ff6b5e' : sc, 'fill-opacity': bad ? 0.35 : 0.28, stroke: bad ? '#ff6b5e' : sc, 'stroke-width': fs / 6, 'stroke-linejoin': 'round' }),
+        s('polygon', { points: pts, fill: col, 'fill-opacity': bad ? 0.35 : 0.28, stroke: col, 'stroke-width': fs / 6, 'stroke-linejoin': 'round' }),
         s('text', { x: lx, y: -ly + fs / 3, 'font-size': fs, 'text-anchor': 'middle', class: 'lp-label' }, bad ? '?' : String(i + 1)));
+      if (c && kindTag(c)) g.append(s('text', { x: lx, y: -ly + fs * 1.5, 'font-size': fs * 0.62, 'text-anchor': 'middle', class: 'lp-kind' }, kindTag(c)));
       g.addEventListener('pointerdown', (e: PointerEvent) => startDrag(e, svg, g, scr.id, p, b, boxes.filter((o) => o.p.id !== p.id).map((o) => o.b)));
       svg.append(g);
     });
@@ -247,7 +380,7 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
       if (!cab) { render(); ctx.toast('Escolhe um cabinet para colocar.', true); return; }
       const proto: Piece = { ...newPiece(cab.id, 0, 0), rot: nextRot, mirror: nextMirror }, fb = pieceBox(proto, cab);
       const [mx, my] = toMm(svg, e);
-      const [px, py] = snapped(mx - fb.w / 2, my - fb.h / 2, fb.w, fb.h, boxes.map((o) => o.b));
+      const { x: px, y: py } = snapAt(svg, mx - fb.w / 2, my - fb.h / 2, fb.w, fb.h, boxes.map((o) => o.b), e.altKey);
       const np: Piece = { ...proto, x: px, y: py };
       edit((l) => { l.screens.find((x) => x.id === scr.id)?.pieces.push(np); });
       sel = np.id; render();
@@ -262,6 +395,14 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
     return [pt.x, -pt.y];
   }
 
+  /** Arestas em que a peça arrastada encosta, a destacar enquanto se arrasta. */
+  function guides(svg: SVGSVGElement, touches: Touch[]): void {
+    svg.querySelectorAll('.lp-snapline').forEach((n) => n.remove());
+    for (const t of touches) svg.append(t.axis === 'x'
+      ? s('line', { x1: t.at, y1: -t.from, x2: t.at, y2: -t.to, class: 'lp-snapline' })
+      : s('line', { x1: t.from, y1: -t.at, x2: t.to, y2: -t.at, class: 'lp-snapline' }));
+  }
+
   function startDrag(e: PointerEvent, svg: SVGSVGElement, g: SVGGElement, sid: string, p: Piece, b: { x: number; y: number; w: number; h: number }, others: typeof b[]): void {
     e.stopPropagation();
     sel = p.id;
@@ -273,11 +414,14 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
     // Durante o arrasto só se move o desenho; o modelo grava-se uma vez, ao largar.
     const move = (ev: PointerEvent): void => {
       const [mx, my] = at(ev);
-      [nx, ny] = snapped(b.x + (mx - sx), b.y + (my - sy), b.w, b.h, others);
+      const r = snapAt(svg, b.x + (mx - sx), b.y + (my - sy), b.w, b.h, others, ev.altKey);
+      [nx, ny] = [r.x, r.y];
       moved = moved || nx !== b.x || ny !== b.y;
       g.setAttribute('transform', `translate(${nx - b.x} ${-(ny - b.y)})`);
+      guides(svg, r.touches);
     };
     const up = (): void => {
+      guides(svg, []);
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       if (moved) edit((l) => { const pc = l.screens.find((x) => x.id === sid)?.pieces.find((q) => q.id === p.id); if (pc) { pc.x = nx; pc.y = ny; } });
@@ -285,24 +429,6 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
-  }
-
-  function drawPx(lp: LedProject, all: CabinetDef[]): HTMLElement {
-    const L = layoutCanvas(lp.screens, all, lp.canvas.gap);
-    if (!L.w) return h('div', { class: 'blank' }, 'O canvas cresce à medida que acrescentas cabinets.');
-    const fs = Math.max(L.w, L.h) / 40, m = fs * 3;
-    const svg = s('svg', { class: 'lp-svg', viewBox: `${-m} ${-m} ${L.w + 2 * m} ${L.h + 2 * m}`, preserveAspectRatio: 'xMidYMid meet' });
-    svg.append(s('rect', { x: 0, y: 0, width: L.w, height: L.h, fill: '#0e1014', stroke: '#56606f', 'stroke-width': fs / 8 }));
-    L.screens.forEach((sc, i) => {
-      if (!sc.w) return;
-      const col = SCREEN_COLORS[i % SCREEN_COLORS.length];
-      for (const p of sc.pieces) svg.append(s('polygon', { points: p.poly.map(([x, y]) => `${sc.x + x},${sc.y + y}`).join(' '), fill: col, 'fill-opacity': 0.3, stroke: col, 'stroke-width': fs / 10, 'stroke-linejoin': 'round' }));
-      svg.append(s('text', { x: sc.x + sc.w / 2, y: sc.y + sc.h / 2, 'font-size': fs * 1.4, 'text-anchor': 'middle', class: 'lp-label' }, `${lp.screens[i].name} · ${sc.w} × ${sc.h}`));
-    });
-    svg.append(
-      s('text', { x: L.w / 2, y: L.h + fs * 2, 'font-size': fs * 1.2, 'text-anchor': 'middle', class: 'lp-dimt' }, `${big(L.w)} px`),
-      s('text', { x: -fs, y: L.h / 2, 'font-size': fs * 1.2, 'text-anchor': 'middle', transform: `rotate(-90 ${-fs} ${L.h / 2})`, class: 'lp-dimt' }, `${big(L.h)} px`));
-    return h('div', { class: 'lp-wrap' }, svg);
   }
 
   // ───────────────────────── direita: totais ao vivo
@@ -323,11 +449,132 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
           row('Potência média', `${big(t.powerAvgW)} W`),
           ...t.byCabinet.map((b) => row(findCabinet(all, b.id)?.model ?? b.id, `× ${b.count}`)),
           ...t.warnings.map((w) => h('p', { class: 'note lp-warn' }, `⚠ ${w}`))) : h('p', { class: 'note' }, 'Sem ecrãs.')),
+      ...(scr && t?.pieces ? [...wiringPanels(scr, all), ...patternPanel(scr)] : []),
       h('h2', {}, 'Canvas total'),
       h('div', { class: 'pad' },
         row('Tamanho', L.w ? `${big(L.w)} × ${big(L.h)} px` : '—'),
         row('Ecrãs', String(lp.screens.length)),
-        labelled('Intervalo entre ecrãs (px)', h('input', { type: 'number', min: 0, step: 8, value: lp.canvas.gap, onchange: (e: Event) => edit((l) => { l.canvas.gap = Math.max(0, +(e.target as HTMLInputElement).value || 0); }) }))));
+        labelled('Intervalo entre ecrãs (px)', h('input', { type: 'number', min: 0, step: 8, value: lp.canvas.gap, onchange: (e: Event) => edit((l) => { l.canvas.gap = Math.max(0, +(e.target as HTMLInputElement).value || 0); }) })),
+        scr && labelled(`Espaço antes de «${scr.name}» (mm; vazio = o intervalo global)`, h('input', {
+          type: 'number', min: 0, step: 10, value: scr.gapMm ?? '', placeholder: 'global',
+          onchange: (e: Event) => edit((l) => {
+            const x = l.screens.find((q) => q.id === scr.id), v = (e.target as HTMLInputElement).value.trim();
+            if (x) { if (v === '' || !Number.isFinite(+v)) delete x.gapMm; else x.gapMm = Math.max(0, +v); }
+          }),
+        }))));
+  }
+
+  // ───────────────────────── direita: sinal e power do ecrã ativo
+  /** Altera a cablagem do ecrã (cópia completa e normalizada) e grava. */
+  function wedit(sid: string, fn: (w: ScreenWiring) => void): void {
+    edit((l) => { const sc = l.screens.find((x) => x.id === sid); if (!sc) return; const w = screenWiringOf(sc); fn(w); sc.wiring = w; });
+  }
+  const numIn = (value: number, min: number, set: (v: number) => void): HTMLElement =>
+    h('input', { type: 'number', min, step: 1, value, onchange: (e: Event) => set(+(e.target as HTMLInputElement).value || 0) });
+  const bar = (usage: number): HTMLElement => h('div', { class: 'lp-bar' }, h('i', { class: usage > 1.0001 ? 'over' : '', style: `width:${Math.min(100, usage * 100)}%` }));
+  const CORNER_OPTS: [string, string][] = [['bl', 'Em baixo à esquerda'], ['br', 'Em baixo à direita'], ['tl', 'Em cima à esquerda'], ['tr', 'Em cima à direita']];
+  const DIR_OPTS: [string, string][] = [['v', 'Por colunas'], ['h', 'Por linhas']];
+
+  // ───────────────────────── direita: test pattern do ecrã ativo
+  /** Altera o pattern do ecrã (cópia completa e normalizada) e grava. */
+  function pedit(sid: string, fn: (p: LedPattern) => void): void {
+    edit((l) => { const sc = l.screens.find((x) => x.id === sid); if (!sc) return; const p = ledPatternOf(sc); fn(p); sc.pattern = p; });
+  }
+
+  function patternPanel(scr: LedScreen): HTMLElement[] {
+    const P = ledPatternOf(scr), sid = scr.id, G = P.guides;
+    const sel = (opts: [string, string][], get: string, set: (p: LedPattern, v: string) => void): HTMLElement =>
+      pick(opts, get, (v) => pedit(sid, (p) => set(p, v)));
+    const chk = (label: string, get: boolean, set: (p: LedPattern, v: boolean) => void): HTMLElement => {
+      const el = h('input', { type: 'checkbox' });
+      el.checked = get;
+      el.addEventListener('change', () => pedit(sid, (p) => set(p, el.checked)));
+      return h('label', { class: 'check' }, el, label);
+    };
+    const color = (get: string, set: (p: LedPattern, v: string) => void): HTMLElement =>
+      h('input', { type: 'color', value: get, onchange: (e: Event) => pedit(sid, (p) => set(p, (e.target as HTMLInputElement).value)) });
+    const num = (get: number, min: number, max: number, set: (p: LedPattern, v: number) => void): HTMLElement =>
+      h('input', { type: 'number', min, max, step: 1, value: get, onchange: (e: Event) => pedit(sid, (p) => set(p, Math.max(min, Math.min(max, Math.round(+(e.target as HTMLInputElement).value || min))))) });
+    const on = h('input', { type: 'checkbox' });
+    on.checked = !!scr.patternOn;
+    on.addEventListener('change', () => edit((l) => { const x = l.screens.find((q) => q.id === sid); if (x) { if (on.checked) x.patternOn = true; else delete x.patternOn; } }));
+    const body: HTMLElement[] = [h('label', { class: 'check' }, on, 'Ativo (mostra só o pattern no centro)')];
+    body.push(labelled('Padrão', sel(LED_PATTERN_MODES, P.mode, (p, v) => { p.mode = v as LedPattern['mode']; })));
+    if (P.mode === 'checker' && P.colorBy === 'pattern') {
+      body.push(labelled('Cores do xadrez', h('div', { class: 'lpcolors' },
+        ...P.colors.map((c, i) => color(c, (p, v) => { p.colors[i] = v; })),
+        P.colors.length < 4 ? h('button', { class: 'mini', title: 'Mais uma cor', onclick: () => pedit(sid, (p) => { p.colors.push(['#e8590c', '#2f9e44'][p.colors.length - 2]); }) }, '+') : null,
+        P.colors.length > 2 ? h('button', { class: 'mini', title: 'Menos uma cor', onclick: () => pedit(sid, (p) => { p.colors.pop(); }) }, '−') : null)));
+      body.push(labelled('Quadrados por painel', sel([['1', '1 × 1'], ['2', '2 × 2'], ['4', '4 × 4']], String(P.div), (p, v) => { p.div = +v as 1 | 2 | 4; })));
+    }
+    if (P.mode === 'bars' || P.mode === 'gray' || P.mode === 'gradient')
+      body.push(labelled('Orientação', sel([['v', 'Barras verticais'], ['h', 'Barras horizontais']], P.orient, (p, v) => { p.orient = v as 'h' | 'v'; })));
+    if (P.mode === 'gray') body.push(labelled('Degraus', num(P.steps, 2, 64, (p, v) => { p.steps = v; })));
+    if (P.mode === 'solid')
+      body.push(labelled('Cor', h('div', { class: 'lpcolors' }, color(P.solid, (p, v) => { p.solid = v; }),
+        ...SOLID_PRESETS.map(([c, t]) => h('button', { class: 'swatch', title: t, style: `background:${c}`, onclick: () => pedit(sid, (p) => { p.solid = c; }) })))));
+    if (P.mode !== 'solid') {
+      if (P.mode === 'checker')
+        body.push(labelled('Pintar painéis por', sel([['pattern', 'Padrão escolhido'], ['port', 'Porta de dados (S)'], ['circuit', 'Circuito de corrente (CE)']], P.colorBy, (p, v) => { p.colorBy = v as LedPattern['colorBy']; })));
+      body.push(
+        labelled('Etiqueta de cada peça', sel([['colrow', 'Coluna, linha (linha 1 em cima)'], ['colrowUp', 'Coluna.linha de baixo'], ['port', 'Porta · n.º na cadeia'], ['none', 'Nenhuma']], P.labels, (p, v) => { p.labels = v as LedPattern['labels']; })),
+        chk('Percurso do cabo de dados, com o número da porta', P.path, (p, v) => { p.path = v; }),
+        h('div', { class: 'grid2' },
+          chk('Contorno das peças', G.panelGrid, (p, v) => { p.guides.panelGrid = v; }),
+          chk('Contorno do ecrã', G.border, (p, v) => { p.guides.border = v; }),
+          chk('Linhas centrais', G.center, (p, v) => { p.guides.center = v; }),
+          chk('Diagonais', G.diagonals, (p, v) => { p.guides.diagonals = v; }),
+          chk('Círculo central', G.circle, (p, v) => { p.guides.circle = v; }),
+          chk('Círculos nos cantos', G.corners, (p, v) => { p.guides.corners = v; })),
+        h('div', { class: 'grid2' },
+          labelled('Cor das guias', color(P.guideColor, (p, v) => { p.guideColor = v; })),
+          labelled('Espessura (px)', num(P.guideWidth, 1, 32, (p, v) => { p.guideWidth = v; }))),
+        chk('Nome e resolução ao centro', P.info, (p, v) => { p.info = v; }));
+    }
+    body.push(h('p', { class: 'note' }, 'Sinais dinâmicos (varrimento, relógio) ficam para a vista 3D.'));
+    return [h('h2', {}, 'Test pattern'), h('div', { class: 'pad lp-pattern' }, ...body)];
+  }
+
+  function wiringPanels(scr: LedScreen, all: CabinetDef[]): HTMLElement[] {
+    const w = screenWiringOf(scr), an = analyzeScreenIn(lpOf(), scr, all, ctx.cat, ctx.project().settings), sid = scr.id;
+    const row = (k: string, v: string): HTMLElement => h('div', { class: 'lp-row' }, h('span', {}, k), h('b', {}, v));
+    const procs = ctx.cat.db.devices.filter((d) => d.led).sort((a, b) => `${a.brand} ${a.model}`.localeCompare(`${b.brand} ${b.model}`));
+    const procOpts = (first: string): [string, string][] => [['', first], ...procs.map((d): [string, string] => [d.id, `${d.brand} ${d.model}`])];
+    const chainRow = (i: number, label: string, text: string, usage: number): HTMLElement =>
+      h('div', { class: 'lp-chain' }, h('i', { style: `background:${CHAIN_COLORS[i % CHAIN_COLORS.length]}` }), h('span', {}, `${label}${i + 1} · ${text}`), h('b', {}, `${Math.round(usage * 100)} %`), bar(usage));
+    const span = (a: number[]): string => (a.length ? (a.length === 1 || a[a.length - 1] - a[0] !== a.length - 1 ? a.map((x) => x + 1).join(', ') : `${a[0] + 1}–${a[a.length - 1] + 1}`) : '—');
+    const units = an.units.map((u) => row(`Controladora #${u.index + 1}`, u.pieces ? `${big(u.w)} × ${big(u.h)} px · portas ${span(u.chains)}` : 'sem portas'));
+    const backup = an.backup.mode === 'ports' ? row('Backup', `portas ${span(an.backup.ports.filter((p) => p >= 0))}`)
+      : an.backup.mode === 'processor' ? row('Backup', `${an.backup.processors} × ${an.backup.processor?.model ?? '—'}`) : null;
+    const signal = h('div', { class: 'pad' },
+      labelled('Controladora', pick(procOpts('— por escolher —'), w.processor, (v) => wedit(sid, (x) => { x.processor = v; if (!inputChoices(ctx.cat.device(v) ?? null).some((c) => c.id === x.input)) x.input = 'std4k'; }))),
+      labelled('Controladoras (mínimo)', numIn(w.controllers, 0, (v) => wedit(sid, (x) => { x.controllers = Math.max(0, Math.round(v)); }))),
+      labelled('Frame rate (Hz)', numIn(w.fps, 1, (v) => wedit(sid, (x) => { x.fps = v > 0 ? v : 60; }))),
+      labelled('Cor', pick([['8', '8 bit'], ['10', '10 bit']], String(w.bitDepth), (v) => wedit(sid, (x) => { x.bitDepth = v === '10' ? 10 : 8; }))),
+      labelled('Sinal de entrada', pick(inputChoices(an.processor).map((c): [string, string] => [c.id, c.label]), w.input, (v) => wedit(sid, (x) => { x.input = v; }))),
+      labelled('Início da cadeia', pick(CORNER_OPTS, w.dataStart, (v) => wedit(sid, (x) => { x.dataStart = v as ScreenWiring['dataStart']; }))),
+      labelled('Largura máx. do sinal (px, 0 = do sinal de entrada)', numIn(w.srcW, 0, (v) => wedit(sid, (x) => { x.srcW = Math.max(0, Math.round(v)); }))),
+      labelled('Altura máx. do sinal (px, 0 = do sinal de entrada)', numIn(w.srcH, 0, (v) => wedit(sid, (x) => { x.srcH = Math.max(0, Math.round(v)); }))),
+      labelled('Percurso', pick([['auto', 'Automático — vertical, de baixo para cima'], ...DIR_OPTS], w.dataDir, (v) => wedit(sid, (x) => { x.dataDir = v as ScreenWiring['dataDir']; }))),
+      row('Percurso usado', an.dataDir === 'h' ? 'Por linhas (gasta menos portas)' : 'Por colunas'),
+      labelled('Backup', pick([['none', 'Sem backup'], ['ports', 'Portas livres da mesma controladora'], ['processor', 'Controladora de backup']], w.backup, (v) => wedit(sid, (x) => { x.backup = v as ScreenWiring['backup']; }))),
+      w.backup === 'processor' ? labelled('Modelo de backup', pick(procOpts('A mesma da principal'), w.backupProcessor, (v) => wedit(sid, (x) => { x.backupProcessor = v; }))) : null,
+      labelled('Reservas', numIn(w.spares, 0, (v) => wedit(sid, (x) => { x.spares = Math.max(0, Math.round(v)); }))),
+      row('Portas usadas', String(an.data.filter((c) => c.pieces.length).length)),
+      row('Capacidade por porta', `${big(an.pxPerPort)} px`),
+      row('Controladoras', an.processorsNeeded ? String(an.processorsNeeded) : '—'),
+      ...an.data.map((c, i) => (c.pieces.length ? chainRow(i, 'S', `${c.pieces.length} peças · ${big(c.load)} px`, c.usage) : null)),
+      ...units, backup,
+      ...an.warnings.map((m) => h('p', { class: 'note lp-warn' }, `⚠ ${m}`)));
+    const power = h('div', { class: 'pad' },
+      labelled('Disjuntor do circuito', pick([['10', '10 A'], ['16', '16 A'], ['20', '20 A'], ['32', '32 A'], ['63', '63 A']], String(w.circuitA), (v) => wedit(sid, (x) => { x.circuitA = +v; }))),
+      labelled('Início da cadeia', pick(CORNER_OPTS, w.powerStart, (v) => wedit(sid, (x) => { x.powerStart = v as ScreenWiring['powerStart']; }))),
+      labelled('Percurso', pick(DIR_OPTS, w.powerDir, (v) => wedit(sid, (x) => { x.powerDir = v as 'v' | 'h'; }))),
+      row('Capacidade do circuito', `${big(an.circuitW)} W`),
+      row('Circuitos', String(an.power.length)),
+      ...an.power.flatMap((c, i) => [chainRow(i, 'CE', `${c.pieces.length} peças · ${big(c.watts)} W · ${n(c.amps, 1)} A`, c.usage), c.pieces.length ? outletPick(ctx, sid, i) : null]),
+      ...an.powerWarnings.map((m) => h('p', { class: 'note lp-warn' }, `⚠ ${m}`)));
+    return [h('h2', {}, 'Sinal'), signal, h('h2', {}, 'Power'), power, h('h2', {}, 'Quadros elétricos'), h('div', { class: 'pad' }, boardsPanel(ctx, render))];
   }
 
   return { render, deleteSelected: deleteSel };

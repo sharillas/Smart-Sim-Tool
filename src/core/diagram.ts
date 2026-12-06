@@ -1,7 +1,21 @@
 // Diagrama de sinal: portas de cada nó, geometria partilhada pelo ecrã e pelo PDF, e geração a partir do projeto.
 import type { Catalog, PortGroup, Signal } from './db';
 import { DiagLink, DiagNode, DiagPort, Diagram, Project, newId } from './model';
-import { analyzeWiring } from './wiring';
+import { cabinetList, ledProjectOf, screenSummary } from './ledproject';
+import { analyzeLedProject, analyzeScreenIn, signalGroups } from './ledgroup';
+import { usedChains } from './ledsignal';
+import { ScreenArt, screenArt } from './ledscreenart';
+import { SOURCE_COLORS, screenRoles } from './ledroles';
+import { projectPortNumbers } from './portnumbering';
+import { CHAIN_COLORS } from './wiring';
+
+/** Ecrã do LED Project a que o nó se refere, com o catálogo de cabinets e a análise de sinal (a do projeto: o corte do sinal é sobre o canvas); null se já não existe. */
+function screenInfo(node: DiagNode, project: Project, cat: Catalog) {
+  const lp = ledProjectOf(project), s = lp.screens.find((x) => x.id === node.ref);
+  if (!s) return null;
+  const cabs = cabinetList(project, cat);
+  return { s, cabs, an: analyzeScreenIn(lp, s, cabs, cat, project.settings) };
+}
 
 export const SIGNALS: Record<Signal, { label: string; color: string }> = {
   hdmi: { label: 'HDMI', color: '#2f9e44' },
@@ -15,7 +29,12 @@ export const SIGNALS: Record<Signal, { label: string; color: string }> = {
   audio: { label: 'Áudio', color: '#d6336c' },
 };
 
+/** Cor dos cabos de backup e redundância: diferente da dos cabos principais do mesmo sinal. */
+export const BACKUP_COLOR = '#e64980';
+
 export const NODE_W = 200, NODE_HEAD = 36, NODE_ROW = 18, NODE_PAD = 8;
+/** Desenho do ecrã no nó: altura máxima e margem acima e abaixo. */
+export const ART_MAX_H = 150, ART_PAD = 6;
 
 const PROJECTOR_PORTS: PortGroup[] = [
   { id: 'in-hdmi', label: 'HDMI', dir: 'in', type: 'hdmi', count: 1 },
@@ -27,16 +46,12 @@ const PROJECTOR_PORTS: PortGroup[] = [
 export function nodePorts(node: DiagNode, project: Project, cat: Catalog): PortGroup[] {
   if (node.kind === 'device') return cat.device(node.device ?? '')?.ports ?? [];
   if (node.kind === 'projector') return PROJECTOR_PORTS;
-  if (node.kind === 'ledwall') {
-    const wall = project.items.find((i) => i.id === node.ref);
-    const res = wall?.type === 'ledwall' ? analyzeWiring(wall, cat, project.settings) : null;
-    const data = node.ledPorts && node.ledPorts > 0 ? node.ledPorts : Math.max(1, res?.data.length ?? 1);
+  if (node.kind === 'ledscreen') {
+    const an = screenInfo(node, project, cat)?.an;
+    const data = node.ledPorts && node.ledPorts > 0 ? node.ledPorts : Math.max(1, an ? usedChains(an).length : 1);
     const groups: PortGroup[] = [{ id: 'in-led', label: 'Porta', dir: 'in', type: 'led', count: data }];
-    // Backup: o cabo entra pelo último painel de cada cadeia (anel ou controladora espelho).
-    const bk = node.ledBackup !== undefined && node.ledBackup >= 0 ? node.ledBackup
-      : res && res.backup.mode !== 'none' ? res.backup.ports.length : 0;
+    const bk = node.ledBackup !== undefined && node.ledBackup >= 0 ? node.ledBackup : an && an.backup.mode !== 'none' ? an.backup.ports.filter((p) => p >= 0).length : 0;
     if (bk > 0) groups.push({ id: 'in-led-b', label: 'Backup', dir: 'in', type: 'led', count: bk });
-    // Portas acrescentadas à mão (ex.: entrada de fibra, saída de loop).
     for (const p of node.ports ?? []) groups.push(p as PortGroup);
     return groups;
   }
@@ -45,13 +60,27 @@ export function nodePorts(node: DiagNode, project: Project, cat: Catalog): PortG
 
 export function nodeSubtitle(node: DiagNode, project: Project, cat: Catalog): string {
   if (node.kind === 'device') { const d = cat.device(node.device ?? ''); return d ? `${d.brand} ${d.model}` : 'Dispositivo desconhecido'; }
+  if (node.kind === 'ledscreen') { const f = screenInfo(node, project, cat); return f ? `Ecrã LED · ${screenSummary(f.s, f.cabs)}` : 'Ecrã LED removido'; }
   const item = project.items.find((i) => i.id === node.ref);
-  if (node.kind === 'ledwall') return item?.type === 'ledwall' ? `Ledwall · ${cat.led(item.panel)?.model ?? ''}` : 'Ledwall removido';
   if (node.kind === 'projector') { const p = item?.type === 'projector' ? cat.projector(item.model) : undefined; return p ? `${p.brand} ${p.model}` : 'Projetor removido'; }
   return 'Personalizado';
 }
 
-export interface PortRow { group: PortGroup; index: number; used: boolean; label: string }
+/** `chain`: nas portas S de um ecrã, a cadeia de sinal que a porta leva (índice no corte do projeto; dá a cor, igual à do pixel map). */
+export interface PortRow { group: PortGroup; index: number; used: boolean; label: string; chain?: number }
+/** Linhas visíveis de um nó e, nos ecrãs do LED Project, o desenho que fica entre o cabeçalho e as portas. */
+export interface NodeRows { inputs: PortRow[]; outputs: PortRow[]; art?: ScreenArt }
+
+/** Altura que o desenho ocupa no nó (0 sem desenho). */
+export const artBlock = (r: { art?: ScreenArt }): number => (r.art ? r.art.h + ART_PAD * 2 : 0);
+
+/** Nos ecrãs do LED Project as portas de dados chamam-se S1, S2… (as cadeias do separador Sinal). */
+const rowLabelFor = (node: DiagNode, group: PortGroup, index: number, fallback: string): string =>
+  node.kind === 'ledscreen' && group.id === 'in-led' ? `S${index + 1}` : fallback;
+
+/** Cor do ponto de uma linha: a da cadeia nas portas S de um ecrã, senão a da porta. */
+export const rowColor = (node: DiagNode, row: PortRow): string =>
+  node.kind === 'ledscreen' && row.group.id === 'in-led' ? CHAIN_COLORS[(row.chain ?? row.index) % CHAIN_COLORS.length] : portColor(row.group);
 
 export interface Pt { x: number; y: number }
 
@@ -72,6 +101,18 @@ export function routePoints(p1: Pt, p2: Pt, route?: number[]): Pt[] {
   return pts;
 }
 
+/**
+ * Onde se escreve a etiqueta de um cabo: o número/letra de uma porta (até 3 caracteres) logo à saída da porta, «Output_NN: …» à entrada do destino
+ * (ambos para não cair em cima do feixe de cabos a meio), e as outras (ex.: «20 m») a meio do caminho.
+ */
+export function linkLabelPos(pts: Pt[], label: string): { x: number; y: number; anchor: 'l' | 'c' | 'r' } {
+  const a = pts[0], z = pts[pts.length - 1];
+  if (label.length <= 3) return { x: a.x + 14, y: a.y - 3, anchor: 'l' };
+  if (/^Output_/.test(label)) return { x: z.x - 10, y: z.y - 4, anchor: 'r' };
+  const m = pts[Math.floor(pts.length / 2)], m0 = pts[Math.floor(pts.length / 2) - 1] ?? m;
+  return { x: (m.x + m0.x) / 2, y: (m.y + m0.y) / 2 - 5, anchor: 'c' };
+}
+
 /** Acrescenta uma dobra a meio do troço `seg` (1…n) do caminho. */
 export function addBend(p1: Pt, p2: Pt, route: number[] | undefined, seg: number): number[] {
   const r = route && route.length % 2 === 1 ? [...route] : autoRoute(p1, p2);
@@ -86,8 +127,9 @@ export function addBend(p1: Pt, p2: Pt, route: number[] | undefined, seg: number
 }
 
 /** Linhas visíveis de um nó: as portas em uso mais a próxima livre de cada grupo. */
-export function nodeRows(node: DiagNode, diagram: Diagram, project: Project, cat: Catalog): { inputs: PortRow[]; outputs: PortRow[] } {
+export function nodeRows(node: DiagNode, diagram: Diagram, project: Project, cat: Catalog): NodeRows {
   const inputs: PortRow[] = [], outputs: PortRow[] = [];
+  const info = node.kind === 'ledscreen' ? screenInfo(node, project, cat) : null, live = info ? usedChains(info.an) : [];
   for (const group of nodePorts(node, project, cat)) {
     const used = new Set<number>();
     for (const l of diagram.links) {
@@ -102,23 +144,41 @@ export function nodeRows(node: DiagNode, diagram: Diagram, project: Project, cat
     for (const index of shown) {
       const left = group.count - used.size;
       const isFree = !used.has(index);
-      const label = group.count === 1 ? group.label : `${group.label} ${index + 1}${isFree && left > 1 ? ` +${left - 1}` : ''}`;
-      (group.dir === 'in' ? inputs : outputs).push({ group, index, used: !isFree, label });
+      const label = rowLabelFor(node, group, index, group.count === 1 ? group.label : `${group.label} ${index + 1}${isFree && left > 1 ? ` +${left - 1}` : ''}`);
+      (group.dir === 'in' ? inputs : outputs).push({ group, index, used: !isFree, label, ...(node.kind === 'ledscreen' && group.id === 'in-led' && live[index] !== undefined ? { chain: live[index] } : {}) });
     }
+  }
+  if (info) {
+    const art = info.s.pieces.length ? screenArt(info.s, info.cabs, info.an, NODE_W - 16, ART_MAX_H) : null;
+    if (art) return { inputs, outputs, art };
   }
   return { inputs, outputs };
 }
 
-export const nodeHeight = (rows: { inputs: PortRow[]; outputs: PortRow[] }): number =>
-  NODE_HEAD + Math.max(1, rows.inputs.length, rows.outputs.length) * NODE_ROW + NODE_PAD;
+export const nodeHeight = (rows: NodeRows): number =>
+  NODE_HEAD + artBlock(rows) + Math.max(1, rows.inputs.length, rows.outputs.length) * NODE_ROW + NODE_PAD;
 
 /** Posição (no espaço do diagrama) de uma porta; null se a linha não existir. */
-export function portPosition(node: DiagNode, rows: { inputs: PortRow[]; outputs: PortRow[] }, p: DiagPort): { x: number; y: number } | null {
+export function portPosition(node: DiagNode, rows: NodeRows, p: DiagPort): { x: number; y: number } | null {
   for (const [list, x] of [[rows.inputs, node.x], [rows.outputs, node.x + NODE_W]] as const) {
     const i = list.findIndex((r) => r.group.id === p.port && r.index === p.index);
-    if (i >= 0) return { x, y: node.y + NODE_HEAD + i * NODE_ROW + NODE_ROW / 2 };
+    if (i >= 0) return { x, y: node.y + NODE_HEAD + artBlock(rows) + i * NODE_ROW + NODE_ROW / 2 };
   }
   return null;
+}
+
+/** Cabo de backup ou redundância: entra numa porta de backup, tem a etiqueta «backup» ou liga uma controladora espelho. */
+export function isBackupLink(link: DiagLink, diagram: Diagram): boolean {
+  if (link.to.port === 'in-led-b' || /^backup$/i.test(link.label ?? '')) return true;
+  return diagram.nodes.some((n) => n.backup && (n.id === link.from.node || n.id === link.to.node));
+}
+
+/** Cor do ponto de uma porta: a do sinal, ou a de backup nas portas de backup do LED. */
+export const portColor = (g: PortGroup): string => (g.id === 'in-led-b' ? BACKUP_COLOR : SIGNALS[g.type].color);
+
+/** Cor do cabo: a do sinal, ou a de backup. */
+export function linkColor(link: DiagLink, diagram: Diagram, project: Project, cat: Catalog): string {
+  return isBackupLink(link, diagram) ? BACKUP_COLOR : SIGNALS[linkSignal(link, diagram, project, cat).type].color;
 }
 
 export function linkSignal(link: DiagLink, diagram: Diagram, project: Project, cat: Catalog): { type: Signal; mismatch: boolean } {
@@ -136,7 +196,7 @@ export function portRow(diagram: Diagram, node: DiagNode, project: Project, cat:
   if (!group || index < 0 || index >= group.count) return null;
   const used = diagram.links.some((l) => (l.from.node === node.id && l.from.port === portId && l.from.index === index)
     || (l.to.node === node.id && l.to.port === portId && l.to.index === index));
-  return { group, index, used, label: group.count === 1 ? group.label : `${group.label} ${index + 1}` };
+  return { group, index, used, label: rowLabelFor(node, group, index, group.count === 1 ? group.label : `${group.label} ${index + 1}`) };
 }
 
 /** Ligação que usa esta porta, se houver. */
@@ -173,10 +233,13 @@ export function pruneDiagram(project: Project, cat: Catalog): void {
     const g = n && nodePorts(n, project, cat).find((x) => x.id === p.port);
     return !!g && p.index < g.count;
   };
-  d.links = d.links.filter((l) => ok(l.from) && ok(l.to));
+  // Os ledwalls da cena 3D já não têm cablagem: os nós antigos saem (o sinal vem dos ecrãs do LED Project).
+  const legacy = new Set(d.nodes.filter((n) => (n.kind as string) === 'ledwall').map((n) => n.id));
+  if (legacy.size) d.nodes = d.nodes.filter((n) => !legacy.has(n.id));
+  d.links = d.links.filter((l) => !legacy.has(l.from.node) && !legacy.has(l.to.node) && ok(l.from) && ok(l.to));
 }
 
-/** Cria o diagrama base a partir da cena: fonte → controladoras → ledwalls, e fonte → projetores. */
+/** Cria o diagrama base a partir da cena: fonte → controladoras → ecrãs do LED Project, e fonte → projetores. */
 export function generateDiagram(project: Project, cat: Catalog): Diagram {
   const d: Diagram = { nodes: [], links: [] };
   const node = (n: Omit<DiagNode, 'id'>): DiagNode => { const x = { ...n, id: newId('n') }; d.nodes.push(x); return x; };
@@ -184,14 +247,15 @@ export function generateDiagram(project: Project, cat: Catalog): Diagram {
   const source = node({ kind: 'device', device: 'generic-media-server', label: 'Media server', x: 40, y: 40 });
   const outUsed: Record<string, number> = {};
   /** Liga a fonte a um destino, pela primeira saída livre de um tipo que o destino aceite. */
-  const feed = (target: DiagNode) => {
+  let outNo = 0;
+  const feed = (target: DiagNode, region?: { w: number; h: number }) => {
     const inputs = nodePorts(target, project, cat).filter((g) => g.dir === 'in' && g.type !== 'ref' && g.type !== 'led');
     for (const out of cat.device('generic-media-server')?.ports.filter((g) => g.dir === 'out') ?? []) {
       const into = inputs.find((g) => g.type === out.type);
       const n = outUsed[out.id] ?? 0;
       if (!into || n >= out.count) continue;
       outUsed[out.id] = n + 1;
-      link({ node: source.id, port: out.id, index: n }, { node: target.id, port: into.id, index: 0 });
+      link({ node: source.id, port: out.id, index: n }, { node: target.id, port: into.id, index: 0 }, region ? `Output_${String(++outNo).padStart(2, '0')}: ${region.w}px / ${region.h}px` : undefined);
       return;
     }
   };
@@ -200,84 +264,89 @@ export function generateDiagram(project: Project, cat: Catalog): Diagram {
   let y = 40;
   for (const item of project.items) {
     if (item.type !== 'projector') continue;
-    feed(node({ kind: 'projector', ref: item.id, label: item.name, x: 680, y }));
+    feed(node({ kind: 'projector', ref: item.id, label: item.name, x: 790, y }));
     y += NODE_HEAD + 3 * NODE_ROW + NODE_PAD + 24;
   }
-  for (const item of project.items) {
-    if (item.type !== 'ledwall') continue;
-    const res = analyzeWiring(item, cat, project.settings);
-    const ports = res?.data.length ?? 1;
-    const wall = node({ kind: 'ledwall', ref: item.id, label: item.name, x: 680, y });
-    const proc = res?.processor;
-    let yProc = y;
-    if (res && proc?.led) {
-      const units: DiagNode[] = [];
-      for (let u = 0; u < res.processorsNeeded; u++) {
-        const used = Math.max(0, Math.min(proc.led.ethPorts, ports - u * proc.led.ethPorts));
-        const p = node({ kind: 'device', device: proc.id, label: `${proc.model}${res.processorsNeeded > 1 ? ` #${u + 1}` : ''} — ${item.name}`, x: 360, y: yProc });
-        yProc += NODE_HEAD + Math.max(4, used + 2) * NODE_ROW + NODE_PAD + 24;
-        units.push(p);
-        feed(p);
+  // Ecrãs do LED Project: o sinal corta-se sobre o canvas inteiro, por isso as controladoras são as do projeto (numeradas como no pixel map)
+  // e uma controladora pode servir vários ecrãs. Cada grupo de ecrãs (mesmo sinal) cria as suas controladoras, de backup e de reserva uma só vez.
+  const lp = ledProjectOf(project);
+  const cabs = lp.screens.length ? cabinetList(project, cat) : [];
+  const all = lp.screens.length ? analyzeLedProject(lp, cabs, cat, project.settings) : new Map<string, ReturnType<typeof analyzeScreenIn>>();
+  const roles = screenRoles(lp, cabs);
+  const members = new Map<string, string[]>(), firstOf = new Map<string, string>();
+  for (const g of signalGroups(lp, cabs)) { members.set(g[0].id, g.map((x) => x.id)); for (const x of g) firstOf.set(x.id, g[0].id); }
+  const nums = projectPortNumbers(lp, cabs, all);
+  const totalMain = [...all.values()].reduce((t, a) => t + a.processorsNeeded, 0);
+  const totalMirrors = [...members.keys()].reduce((t, id) => { const a = all.get(id); return t + (a?.backup.mode === 'processor' && a.processor?.led ? a.backup.processors : 0); }, 0);
+  const mains = new Map<string, DiagNode[]>(), mirrors = new Map<string, DiagNode[]>();
+  let yCtl = y;
+  /** Põe uma controladora à altura `at` (ou abaixo da última); a altura conta as portas LED usadas mais uma linha por cada outro grupo de portas. */
+  const place = (n: Omit<DiagNode, 'id'>, usedPorts: number, at: number): DiagNode => {
+    const p = node({ ...n, y: Math.max(at, yCtl) }), ports = nodePorts(p, project, cat);
+    const rows = Math.max(1, ports.filter((g) => g.dir === 'in').length, usedPorts + ports.filter((g) => g.dir === 'out').length);
+    yCtl = p.y + NODE_HEAD + rows * NODE_ROW + NODE_PAD + 24;
+    return p;
+  };
+  /** Região de sinal (px) da controladora `u` do grupo: o que o output da fonte tem de levar. */
+  const regionOf = (a: ReturnType<typeof analyzeScreenIn>, u: number): { w: number; h: number } | undefined => { const q = a.units[u] ?? a.units[0]; return q ? { w: q.gw, h: q.gh } : undefined; };
+  /** Controladoras do grupo (principais, de backup espelho e de reserva), à altura do primeiro ecrã que as usa. */
+  const buildGroup = (key: string, at: number) => {
+    const ids = members.get(key) ?? [key], first = all.get(key);
+    const proc = first?.processor;
+    if (!first || !proc?.led) { mains.set(key, []); mirrors.set(key, []); return; }
+    const eth = proc.led.ethPorts, base = first.group.base, count = ids.reduce((t, id) => t + (all.get(id)?.processorsNeeded ?? 0), 0);
+    const mu: DiagNode[] = [];
+    for (let u = 0; u < count; u++) {
+      const p = place({ kind: 'device', device: proc.id, label: `${totalMain > 1 ? `${proc.model} #${base + u + 1}` : proc.model}${totalMirrors > 0 ? ' (Main)' : ''}`, x: 470, y: at, tint: SOURCE_COLORS[(base + u) % SOURCE_COLORS.length] }, first.units[u]?.chains.length ?? 0, at);
+      mu.push(p);
+      feed(p, regionOf(first, u));
+    }
+    mains.set(key, mu);
+    const bp = first.backup.processor ?? proc, beth = bp.led?.ethPorts ?? eth, mm: DiagNode[] = [];
+    if (first.backup.mode === 'processor')
+      for (let u = 0; u < first.backup.processors; u++) {
+        const used = Math.max(0, Math.min(beth, first.backup.ports.length - u * beth));
+        const p = place({ kind: 'device', device: bp.id, label: `${bp.model}${totalMirrors > 1 ? ` #${mirrorNo + u + 1}` : ''} (backup)`, x: 470, y: at, backup: true, tint: SOURCE_COLORS[(base + (u % Math.max(1, count))) % SOURCE_COLORS.length] }, used, at);
+        mm.push(p);
+        feed(p, regionOf(first, u));
       }
+    mirrorNo += mm.length;
+    mirrors.set(key, mm);
+    const sp = first.spares.processor ?? proc;
+    for (let u = 0; u < first.spares.count; u++)
+      place({ kind: 'device', device: sp.id, label: `${sp.model} (reserva${first.spares.count > 1 ? ` #${u + 1}` : ''})`, x: 470, y: at }, 2, at);
+  };
+  let mirrorNo = 0;
+  for (const s of lp.screens) {
+    if (!s.pieces.length) continue;
+    const an = all.get(s.id)!;
+    const wall = node({ kind: 'ledscreen', ref: s.id, label: roles.get(s.id) ?? s.name, x: 790, y });
+    const key = firstOf.get(s.id) ?? s.id;
+    if (!mains.has(key)) buildGroup(key, y);
+    const proc = an.processor;
+    if (proc?.led) {
+      const eth = proc.led.ethPorts, live = usedChains(an), slot = new Map(live.map((gi, j) => [gi, j]));
+      const units = mains.get(key) ?? [], mir = mirrors.get(key) ?? [];
       const ledOut = proc.ports.find((g) => g.dir === 'out' && g.type === 'led')?.id ?? 'out-led';
-      const fib = res.fiber;
-      if (fib?.converter && fib.links.length) {
-        // Fibra: OPT da controladora → OPT do conversor; Ethernet do conversor → portas do ledwall.
-        const conv = fib.converter;
-        // A n.ª OPT conta por ordem em todos os grupos de portas de fibra (há equipamentos com um grupo por OPT).
-        // Se o equipamento tiver grupos de backup à parte (etiqueta «BK» / «backup»), as fibras de backup vão para esses.
-        const nth = (dev: typeof proc, dir: 'in' | 'out', n: number, backup?: { idx: number; on: boolean }): { port: string; index: number } | null => {
-          let groups = dev.ports.filter((x) => x.dir === dir && x.type === 'fiber'), k = n;
-          const bk = groups.filter((g) => /\bbk\b|backup/i.test(g.label));
-          if (backup && bk.length && bk.length < groups.length) { groups = backup.on ? bk : groups.filter((g) => !bk.includes(g)); k = backup.idx; }
-          for (const g of groups) { if (k < g.count) return { port: g.id, index: k }; k -= g.count; }
-          return null;
-        };
-        const cOut = conv.ports.find((g) => g.dir === 'out' && g.type === 'led')?.id ?? 'out-led';
-        const cvts: DiagNode[] = [];
-        wall.x = 960;
-        for (let c = 0; c < fib.units; c++)
-          cvts.push(node({ kind: 'device', device: conv.id, label: `${conv.model}${fib.units > 1 ? ` #${c + 1}` : ''} — ${item.name}`, x: 660, y: y + c * (NODE_HEAD + 18 * NODE_ROW + 24) }));
-        for (const l of fib.links) {
-          const o = nth(proc, 'out', l.procOpt - 1, { idx: l.procIdx, on: l.backup }), i = nth(conv, 'in', l.cvtOpt - 1);
-          if (units[l.procUnit] && cvts[l.cvt] && o && i) link({ node: units[l.procUnit].id, ...o }, { node: cvts[l.cvt].id, ...i }, l.backup ? 'backup' : undefined);
-        }
-        fib.feed.forEach((f, i) => { if (f && cvts[f.cvt]) link({ node: cvts[f.cvt].id, port: cOut, index: f.port - 1 }, { node: wall.id, port: 'in-led', index: i }); });
-      } else
-      for (let i = 0; i < ports; i++) {
-        const u = Math.floor(i / proc.led.ethPorts);
-        if (units[u]) link({ node: units[u].id, port: ledOut, index: i % proc.led.ethPorts }, { node: wall.id, port: 'in-led', index: i });
+      for (const i of live) {
+        const u = units[Math.floor(i / eth)];
+        if (u) link({ node: u.id, port: ledOut, index: i % eth }, { node: wall.id, port: 'in-led', index: slot.get(i)! }, String(nums.main.get(s.id)?.get(i) ?? ''));
       }
-      // Backup: controladoras espelho (podem ser de outro modelo) ou portas livres das principais.
-      const eth = proc.led.ethPorts;
-      const bp = res.backup.processor ?? proc, beth = bp.led?.ethPorts ?? eth;
+      const bp = an.backup.processor ?? proc, beth = bp.led?.ethPorts ?? eth;
       const bOut = bp.ports.find((g) => g.dir === 'out' && g.type === 'led')?.id ?? 'out-led';
-      const mirrors: DiagNode[] = [];
-      if (res.backup.mode === 'processor')
-        for (let u = 0; u < res.backup.processors; u++) {
-          const used = Math.max(0, Math.min(beth, res.backup.ports.length - u * beth));
-          const p = node({ kind: 'device', device: bp.id, label: `${bp.model}${res.backup.processors > 1 ? ` #${u + 1}` : ''} (backup) — ${item.name}`, x: 360, y: yProc });
-          yProc += NODE_HEAD + Math.max(4, used + 2) * NODE_ROW + NODE_PAD + 24;
-          mirrors.push(p);
-          feed(p);
-        }
-      res.backup.ports.forEach((gi, i) => {
-        if (res.backup.mode === 'processor') {
-          const u = Math.floor(gi / beth);
-          if (mirrors[u]) link({ node: mirrors[u].id, port: bOut, index: gi % beth }, { node: wall.id, port: 'in-led-b', index: i });
+      an.backup.ports.forEach((gi, i) => {
+        if (gi < 0 || !slot.has(i)) return;
+        if (an.backup.mode === 'processor') {
+          const m = mir[Math.floor(gi / beth)];
+          if (m) link({ node: m.id, port: bOut, index: gi % beth }, { node: wall.id, port: 'in-led-b', index: slot.get(i)! }, nums.backup.get(s.id)?.get(i));
         } else {
-          const u = Math.floor(gi / eth);
-          if (units[u]) link({ node: units[u].id, port: ledOut, index: gi % eth }, { node: wall.id, port: 'in-led-b', index: i });
+          const u = units[Math.floor(gi / eth)];
+          if (u) link({ node: u.id, port: ledOut, index: gi % eth }, { node: wall.id, port: 'in-led-b', index: slot.get(i)! }, nums.backup.get(s.id)?.get(i));
         }
       });
-      // Reservas (redundância): controladoras prontas a trocar, sem cabos ao LED.
-      const sp = res.spares.processor ?? proc;
-      for (let u = 0; u < res.spares.count; u++) {
-        node({ kind: 'device', device: sp.id, label: `${sp.model} (reserva${res.spares.count > 1 ? ` #${u + 1}` : ''}) — ${item.name}`, x: 360, y: yProc });
-        yProc += NODE_HEAD + 4 * NODE_ROW + NODE_PAD + 24;
-      }
     }
-    y = Math.max(y + NODE_HEAD + ports * NODE_ROW + NODE_PAD + 24, yProc);
+    // o ecrã seguinte começa abaixo deste nó (com o desenho do ecrã e as portas) e das controladoras já postas
+    y = Math.max(y + nodeHeight(nodeRows(wall, d, project, cat)) + 24, yCtl);
   }
   return d;
 }

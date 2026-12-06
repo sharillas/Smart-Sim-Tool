@@ -5,7 +5,8 @@ import { Catalog, EquipmentDb } from '../src/core/db';
 import { emptyProject, parseProject } from '../src/core/model';
 import { piecesOf } from '../src/core/ledpieces';
 import {
-  CabinetDef, LedScreen, boxesOverlap, cabinetList, ledProjectOf, newPiece, newScreen, pieceBox, screenTotals, snapMm,
+  CabinetDef, LedScreen, boxesOverlap, cabinetList, duplicateScreen, ledProjectOf, newPiece, newScreen, pieceBox, screenSummary,
+  screenTotals, setSpecialPieces, snapMm,
 } from '../src/core/ledproject';
 
 const db = JSON.parse(readFileSync(new URL('../data/equipment.json', import.meta.url), 'utf8')) as EquipmentDb;
@@ -131,4 +132,44 @@ test('LED Project: um cabinet retangular por cima de um triângulo sobrepõe; o 
   const tq = screenTotals(q, cabs);
   assert.deepEqual([tq.widthMm, tq.heightMm, tq.resX, tq.resY], [500, 500, 128, 128]);
   assert.equal(tq.areaM2, 0.1963);
+});
+
+test('LED Project: pattern e patternOn do ecrã são normalizados, copiados e opcionais', () => {
+  const p = emptyProject();
+  const s = grid(MG, 2, 1);
+  p.ledProject = { screens: [s] };
+  assert.equal('pattern' in ledProjectOf(p).screens[0], false, 'sem pattern não ganha o campo');
+  assert.equal('patternOn' in ledProjectOf(p).screens[0], false);
+  s.pattern = { mode: 'bars', colors: ['#fff'] };
+  s.patternOn = true;
+  const o = ledProjectOf(p).screens[0];
+  assert.equal(o.pattern!.mode, 'bars');
+  assert.equal(o.pattern!.colors!.length, 2, 'cores a menos voltam às de omissão');
+  assert.equal(o.pattern!.guides!.border, true, 'guias completadas');
+  assert.equal(o.patternOn, true);
+  s.patternOn = false;
+  assert.equal('patternOn' in ledProjectOf(p).screens[0], false, 'só fica quando é true');
+  s.patternOn = true;
+  const d = duplicateScreen(s, 'cópia');
+  assert.equal(d.patternOn, true);
+  assert.equal(d.pattern!.mode, 'bars');
+  assert.notEqual(d.pattern, s.pattern);
+});
+
+test('LED Project: peças especiais registadas entram em cabinetList sem 3.º argumento', () => {
+  setSpecialPieces([]);
+  assert.equal(cabinetList(emptyProject(), cat).some((c) => c.id === 'yestech-mg12-26'), false);
+  setSpecialPieces(special);
+  try {
+    assert.equal(cabinetList(emptyProject(), cat).some((c) => c.id === 'yestech-mg12-26'), true);
+  } finally { setSpecialPieces([]); }
+});
+
+test('LED Project: screenSummary conta os cabinets por ordem e diz «sem peças» no vazio', () => {
+  const s = newScreen('x');
+  s.pieces.push(newPiece(MG, 0, 0), newPiece(MG, 500, 0), newPiece('yestech-mg12-26', 1000, 0));
+  assert.equal(screenSummary(s, cabs), 'MG10 1.9 × 2 · MG12 2.6 (triângulo) × 1');
+  assert.equal(screenSummary(newScreen('v'), cabs), 'sem peças');
+  s.pieces.push(newPiece('nao-existe', 0, 500));
+  assert.match(screenSummary(s, cabs), /nao-existe × 1$/);
 });

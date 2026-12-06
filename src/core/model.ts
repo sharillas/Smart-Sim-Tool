@@ -28,8 +28,6 @@ export interface Settings {
   ambientLux: number;
   /** Queda de luz nas bordas da lente (vinheta); ausente = ligada. */
   vignette?: boolean;
-  /** PDF: juntar as folhas de montagem de cada ledwall (sinal e corrente, um ledwall por folha). */
-  pdfAssembly?: boolean;
 }
 
 interface Base {
@@ -147,6 +145,8 @@ export interface LedWallItem extends Base {
   rig?: Partial<LedRig>;
   /** Cabinets de canto: o LED fica do lado de dentro do canto (côncavo) em vez de fora (convexo). */
   cornerIn?: boolean;
+  /** Ecrã do LED Project de onde veio (enviado para o 3D): os totais contam-no pelo LED Project, não aqui. */
+  source?: { screen: string };
 }
 
 export type Corner = 'bl' | 'br' | 'tl' | 'tr';
@@ -208,17 +208,21 @@ export const wiringOf = (w: LedWallItem): LedWiring => ({ ...defaultWiring(), ..
 export interface DiagPort { node: string; port: string; index: number }
 export interface DiagNode {
   id: string;
-  /** 'device' = da base de dados; 'ledwall'/'projector' = elemento da cena; 'custom' = portas definidas à mão. */
-  kind: 'device' | 'ledwall' | 'projector' | 'custom';
+  /** 'device' = da base de dados; 'ledwall'/'projector' = elemento da cena; 'ledscreen' = ecrã do LED Project (ref = id do ecrã); 'custom' = portas definidas à mão. */
+  kind: 'device' | 'projector' | 'ledscreen' | 'custom';
   device?: string;
   ref?: string;
   label: string;
   x: number;
   y: number;
   ports?: { id: string; label: string; dir: 'in' | 'out'; type: string; count: number }[];
-  /** Ledwall: n.º de portas de dados / de backup à mão (em vez das da cablagem). */
+  /** Ledwall ou ecrã LED: n.º de portas de dados / de backup à mão (em vez das da cablagem). */
   ledPorts?: number;
   ledBackup?: number;
+  /** Controladora espelho (backup / redundância): os cabos que a ligam levam a cor de backup. */
+  backup?: boolean;
+  /** Cor do contorno do nó (controladoras do LED Project: a da source; o backup repete a da principal, a tracejado). */
+  tint?: string;
 }
 /**
  * Ligação. `route` = caminho ortogonal: valores alternados x, y, x… (n.º ímpar) — sai da porta na horizontal até x1,

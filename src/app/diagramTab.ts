@@ -2,12 +2,18 @@
 import type { DbDevice, PortGroup, Signal } from '../core/db';
 import { DiagLink, DiagNode, DiagPort, Diagram, newId } from '../core/model';
 import {
-  NODE_HEAD, NODE_ROW, NODE_W, PortRow, SIGNALS, addBend, autoRoute, connect, generateDiagram, linkAt, linkSignal, nodeHeight, nodeRows, nodeSubtitle,
+  NODE_HEAD, NODE_ROW, NODE_W, PortRow, SIGNALS, addBend, autoRoute, connect, generateDiagram, linkAt, linkColor, linkSignal, portColor, BACKUP_COLOR, isBackupLink, ART_PAD, artBlock, linkLabelPos, rowColor, nodeHeight, nodeRows, nodeSubtitle,
   portPosition, portRow, pruneDiagram, removeNode, routePoints,
 } from '../core/diagram';
 import { cloneDevice } from '../core/library';
+import { cabinetList, ledProjectOf, screenSummary } from '../core/ledproject';
+import { analyzeScreenIn } from '../core/ledgroup';
+import { usedChains } from '../core/ledsignal';
 import { EditorResult, newDevice, openDeviceEditor } from './deviceEditor';
 import { AppCtx, Tab, h, pick, s } from './dom';
+import { buildPowerGraph } from '../core/powerdiagram';
+import { fitPower, powerCanvas, powerSide } from './powerView';
+import { boardsPanel } from './boardsPanel';
 
 type Pending = { node: string; row: PortRow } | null;
 
@@ -19,6 +25,10 @@ export function createDiagramTab(host: HTMLElement, ctx: AppCtx): Tab {
   let stageEl: HTMLElement | null = null;
   let rootEl: SVGGElement | null = null;
   let fitted = false;
+  /** Diagrama de sinal (editável) ou de power (árvore gerada da cena, só de leitura). */
+  let mode: 'signal' | 'power' = 'signal';
+  const pview = { x: 30, y: 20, k: 1 };
+  let pfitted = false;
 
   const diagram = () => ctx.project().diagram;
   const mutate = (fn: () => void) => { ctx.commit(); fn(); pruneDiagram(ctx.project(), ctx.cat); ctx.changed(); };
@@ -75,7 +85,9 @@ export function createDiagramTab(host: HTMLElement, ctx: AppCtx): Tab {
 
   function palette(): HTMLElement {
     const d = diagram(), project = ctx.project();
-    const scene = project.items.filter((i) => (i.type === 'ledwall' || i.type === 'projector') && !d.nodes.some((nd) => nd.ref === i.id));
+    const scene = project.items.filter((i) => i.type === 'projector' && !d.nodes.some((nd) => nd.ref === i.id));
+    const lp = ledProjectOf(project), lpCabs = lp.screens.length ? cabinetList(project, ctx.cat) : [];
+    const screens = lp.screens.filter((sc) => sc.pieces.length && !d.nodes.some((nd) => nd.kind === 'ledscreen' && nd.ref === sc.id));
     const search = h('input', { type: 'text', placeholder: 'Procurar equipamento…', value: query });
     search.addEventListener('input', () => {
       query = search.value;
@@ -96,14 +108,19 @@ export function createDiagramTab(host: HTMLElement, ctx: AppCtx): Tab {
     };
     return h('aside', { class: 'side' },
       h('h2', {}, 'Diagrama'),
+      modeToggle(),
       h('div', { class: 'pad actions wrap' },
         h('button', { class: 'primary', onclick: () => { mutate(() => { ctx.project().diagram = generateDiagram(project, ctx.cat); selNode = selLink = null; }); fit(); render(); ctx.toast('Diagrama gerado a partir da cena. Ctrl+Z repõe o anterior.'); } }, 'Gerar a partir da cena'),
         h('button', { onclick: () => { fit(); render(); } }, 'Enquadrar'),
         h('button', { onclick: () => mutate(() => { ctx.project().diagram = { nodes: [], links: [] }; selNode = selLink = null; }) }, 'Limpar')),
       scene.length ? h('h2', {}, 'Da cena') : null,
       scene.length ? h('div', { class: 'devices' }, ...scene.map((i) => h('button', {
-        class: 'dev', onclick: () => addNode({ kind: i.type as 'ledwall' | 'projector', ref: i.id, label: i.name }),
-      }, h('b', {}, i.name), h('small', {}, i.type === 'ledwall' ? 'Ledwall' : 'Projetor')))) : null,
+        class: 'dev', onclick: () => addNode({ kind: 'projector', ref: i.id, label: i.name }),
+      }, h('b', {}, i.name), h('small', {}, 'Projetor')))) : null,
+      screens.length ? h('h2', {}, 'Do LED Project') : null,
+      screens.length ? h('div', { class: 'devices' }, ...screens.map((sc) => h('button', {
+        class: 'dev', title: screenSummary(sc, lpCabs), onclick: () => addNode({ kind: 'ledscreen', ref: sc.id, label: sc.name }),
+      }, h('b', {}, sc.name), h('small', {}, screenSummary(sc, lpCabs))))) : null,
       h('h2', {}, 'Equipamento'),
       h('div', { class: 'pad' }, search),
       deviceList(),
@@ -123,7 +140,7 @@ export function createDiagramTab(host: HTMLElement, ctx: AppCtx): Tab {
       const label = h('input', { type: 'text', value: link.label ?? '', placeholder: 'Etiqueta do cabo (ex.: 20 m)' });
       label.addEventListener('change', () => mutate(() => { link.label = label.value; }));
       return h('div', { class: 'inspector' },
-        h('b', {}, `Ligação ${SIGNALS[sig.type].label}${sig.mismatch ? ' — tipos diferentes, precisa de conversor' : ''}`), label,
+        h('b', {}, `Ligação ${isBackupLink(link, d) ? 'de backup · ' : ''}${SIGNALS[sig.type].label}${sig.mismatch ? ' — tipos diferentes, precisa de conversor' : ''}`), label,
         h('p', { class: 'note' }, 'Caminho reto: arrasta um troço para o mover; duplo clique num troço acrescenta uma dobra.'),
         h('div', { class: 'actions wrap' },
           link.route && h('button', { onclick: () => mutate(() => { delete link.route; }) }, 'Caminho automático'),
@@ -140,20 +157,23 @@ export function createDiagramTab(host: HTMLElement, ctx: AppCtx): Tab {
           { id: newId('user'), brand: '', model: node.label, category: 'Personalizado', verified: 'utilizador', ports: JSON.parse(JSON.stringify(node.ports ?? [])) },
           (saved) => { node.kind = 'device'; node.device = saved.id; delete node.ports; }) }, 'Guardar na biblioteca'),
         h('button', { onclick: () => mutate(() => { removeNode(d, node.id); selNode = null; }) }, 'Apagar')));
-    if (node.kind === 'ledwall') {
-      const wall = ctx.project().items.find((i) => i.id === node.ref);
-      const res = wall?.type === 'ledwall' ? ctx.analysis().wiring.find((w) => w.id === wall.id) : undefined;
-      const autoData = Math.max(1, res?.data.length ?? 1), autoBk = res && res.backup.mode !== 'none' ? res.backup.ports.length : 0;
+    if (node.kind === 'ledscreen') {
+      let autoData = 1, autoBk = 0;
+      const lpd = ledProjectOf(ctx.project()), sc = lpd.screens.find((x) => x.id === node.ref);
+      if (sc) {
+        const an = analyzeScreenIn(lpd, sc, cabinetList(ctx.project(), ctx.cat), ctx.cat, ctx.project().settings);
+        autoData = Math.max(1, usedChains(an).length); autoBk = an.backup.mode !== 'none' ? an.backup.ports.filter((p) => p >= 0).length : 0;
+      }
       const num = (label: string, get: () => number | undefined, auto: number, set: (v: number | undefined) => void) => {
         const i = h('input', { type: 'number', min: 0, max: 128, value: get() ?? '', placeholder: `${auto} (cablagem)` });
         i.addEventListener('change', () => mutate(() => { const v = i.value.trim(); set(v === '' ? undefined : Math.max(0, Math.min(128, Math.round(+v)))); }));
         return h('label', { class: 'portrow' }, h('span', {}, label), i);
       };
-      box.append(h('p', { class: 'note' }, 'Portas deste ledwall: vazio = as da cablagem dos ledwalls (LED Project). Podes mudar o número e acrescentar outras (fibra, loop…).'),
+      box.append(h('p', { class: 'note' }, 'Portas deste ecrã: vazio = as calculadas no LED Project (separador Sinal). Podes mudar o número e acrescentar outras (fibra, loop…).'),
         num('Portas de dados', () => node.ledPorts, autoData, (v) => { if (v && v > 0) node.ledPorts = v; else delete node.ledPorts; }),
         num('Portas de backup', () => node.ledBackup, autoBk, (v) => { if (v === undefined) delete node.ledBackup; else node.ledBackup = v; }));
     }
-    if (node.kind === 'custom' || node.kind === 'ledwall') {
+    if (node.kind === 'custom' || node.kind === 'ledscreen') {
       const ports = node.ports ?? (node.ports = []);
       const types = (Object.keys(SIGNALS) as Signal[]).map((t): [string, string] => [t, SIGNALS[t].label]);
       for (const p of ports) {
@@ -185,7 +205,7 @@ export function createDiagramTab(host: HTMLElement, ctx: AppCtx): Tab {
       const pts = routePoints(p1, p2, link.route);
       const path = pts.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' ');
       const sel = link.id === selLink;
-      root.append(s('path', { d: path, fill: 'none', stroke: SIGNALS[sig.type].color, 'stroke-width': sel ? 4 : 2, 'stroke-dasharray': sig.mismatch ? '6 4' : '', 'stroke-linejoin': 'round', 'data-link': link.id }));
+      root.append(s('path', { d: path, fill: 'none', stroke: linkColor(link, d, project, ctx.cat), 'stroke-width': sel ? 4 : 2, 'stroke-dasharray': sig.mismatch ? '6 4' : '', 'stroke-linejoin': 'round', 'data-link': link.id }));
       // Um alvo por troço: clicar escolhe a ligação; arrastar um troço do meio move-o; duplo clique acrescenta uma dobra.
       for (let k = 0; k + 1 < pts.length; k++) {
         const a = pts[k], b = pts[k + 1];
@@ -199,8 +219,8 @@ export function createDiagramTab(host: HTMLElement, ctx: AppCtx): Tab {
         if (sel && movable) root.append(s('circle', { cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, r: 3.5, class: 'seghandle', 'pointer-events': 'none' }));
       }
       if (link.label) {
-        const m = pts[Math.floor(pts.length / 2)], m0 = pts[Math.floor(pts.length / 2) - 1] ?? m;
-        root.append(s('text', { x: (m.x + m0.x) / 2, y: (m.y + m0.y) / 2 - 5, class: 'linklabel' }, link.label));
+        const lp = linkLabelPos(pts, link.label);
+        root.append(s('text', { x: lp.x, y: lp.y, class: 'linklabel', 'text-anchor': lp.anchor === 'l' ? 'start' : lp.anchor === 'r' ? 'end' : 'middle' }, link.label));
       }
     }
 
@@ -208,19 +228,29 @@ export function createDiagramTab(host: HTMLElement, ctx: AppCtx): Tab {
       const rows = rowsOf.get(node.id)!, hgt = nodeHeight(rows);
       const g = s('g', { transform: `translate(${node.x},${node.y})`, class: `node k-${node.kind}${node.id === selNode ? ' sel' : ''}` });
       g.append(
-        s('rect', { width: NODE_W, height: hgt, rx: 5, class: 'body', onpointerdown: (e: PointerEvent) => startDrag(e, node) }),
+        s('rect', { width: NODE_W, height: hgt, rx: 5, class: 'body', ...(node.tint ? { style: `stroke:${node.tint};stroke-width:2.5${node.backup ? ';stroke-dasharray:7 4' : ''}` } : {}), onpointerdown: (e: PointerEvent) => startDrag(e, node) }),
         s('rect', { width: NODE_W, height: NODE_HEAD, rx: 5, class: 'head', onpointerdown: (e: PointerEvent) => startDrag(e, node) }),
         s('text', { x: 9, y: 15, class: 'title' }, clip(node.label, 27)),
         s('text', { x: 9, y: 28, class: 'sub' }, clip(nodeSubtitle(node, project, ctx.cat), 34)));
+      if (rows.art) {
+        // Desenho do ecrã (LED Project): as formas das peças pintadas pela cadeia de sinal, com o início de cada cadeia marcado.
+        const art = s('g', { transform: `translate(8,${NODE_HEAD + ART_PAD})`, 'pointer-events': 'none', class: 'screenart' });
+        for (const p of rows.art.pieces)
+          art.append(s('polygon', { points: p.points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' '), fill: p.color, 'fill-opacity': 0.8, stroke: '#0e1014', 'stroke-width': 0.8, 'stroke-linejoin': 'round' }));
+        for (const t of rows.art.tags)
+          art.append(s('circle', { cx: t.x, cy: t.y, r: t.r, fill: t.color, stroke: '#0e1014', 'stroke-width': 1.2 }),
+            s('text', { x: t.x, y: t.y + t.r * 0.37, 'text-anchor': 'middle', class: 'arttag', style: `font-size:${(t.r * 1.1).toFixed(1)}px` }, t.text));
+        g.append(art);
+      }
       const port = (row: PortRow, i: number, right: boolean) => {
-        const y = NODE_HEAD + i * NODE_ROW + NODE_ROW / 2;
+        const y = NODE_HEAD + artBlock(rows) + i * NODE_ROW + NODE_ROW / 2;
         const isPending = pending?.node === node.id && pending.row.group.id === row.group.id && pending.row.index === row.index;
         const down = (e: PointerEvent) => startWire(e, node, row);
         const tag = { 'data-node': node.id, 'data-port': row.group.id, 'data-index': row.index };
         g.append(
           s('text', { x: right ? NODE_W - 11 : 11, y: y + 3.5, class: `port${row.used ? '' : ' free'}`, 'text-anchor': right ? 'end' : 'start' }, clip(row.label, 18)),
           s('rect', { x: right ? NODE_W / 2 : 0, y: y - NODE_ROW / 2, width: NODE_W / 2, height: NODE_ROW, fill: 'transparent', class: 'hit', onpointerdown: down, ...tag }),
-          s('circle', { cx: right ? NODE_W : 0, cy: y, r: isPending ? 7 : 5, fill: row.used ? SIGNALS[row.group.type].color : '#14171c', stroke: SIGNALS[row.group.type].color, 'stroke-width': 2, class: 'dot', onpointerdown: down, ...tag }));
+          s('circle', { cx: right ? NODE_W : 0, cy: y, r: isPending ? 7 : 5, fill: row.used ? rowColor(node, row) : '#14171c', stroke: rowColor(node, row), 'stroke-width': 2, class: 'dot', onpointerdown: down, ...tag }));
       };
       rows.inputs.forEach((r, i) => port(r, i, false));
       rows.outputs.forEach((r, i) => port(r, i, true));
@@ -339,7 +369,7 @@ export function createDiagramTab(host: HTMLElement, ctx: AppCtx): Tab {
     const move = (ev: PointerEvent) => {
       if (!ghost) {
         if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) return;
-        ghost = s('path', { fill: 'none', stroke: SIGNALS[fixedGroup.type].color, 'stroke-width': 2.5, 'stroke-dasharray': '7 4', class: 'ghost', 'pointer-events': 'none' });
+        ghost = s('path', { fill: 'none', stroke: portColor(fixedGroup), 'stroke-width': 2.5, 'stroke-dasharray': '7 4', class: 'ghost', 'pointer-events': 'none' });
         root.append(ghost);
         if (moving) root.querySelectorAll(`[data-link="${moving.id}"]`).forEach((el) => el.setAttribute('opacity', '0.15'));
         pending = null;
@@ -412,10 +442,30 @@ export function createDiagramTab(host: HTMLElement, ctx: AppCtx): Tab {
     const used = new Set<Signal>();
     const d = diagram();
     for (const nd of d.nodes) for (const g of nodeRows(nd, d, ctx.project(), ctx.cat).inputs.concat(nodeRows(nd, d, ctx.project(), ctx.cat).outputs)) used.add((g.group as PortGroup).type);
-    return h('div', { class: 'siglegend' }, ...[...used].map((t) => h('span', {}, h('i', { style: `background:${SIGNALS[t].color}` }), SIGNALS[t].label)));
+    return h('div', { class: 'siglegend' }, ...[...used].map((t) => h('span', {}, h('i', { style: `background:${SIGNALS[t].color}` }), SIGNALS[t].label)),
+      d.links.some((l) => isBackupLink(l, d)) ? h('span', {}, h('i', { style: `background:${BACKUP_COLOR}` }), 'Backup / redundância') : null);
+  }
+
+  function modeToggle(): HTMLElement {
+    const b = (m: 'signal' | 'power', label: string) => h('button', { class: mode === m ? 'primary' : '', onclick: () => { if (mode !== m) { mode = m; render(); } } }, label);
+    return h('div', { class: 'pad actions' }, b('signal', 'Sinal'), b('power', 'Power'));
+  }
+
+  function renderPower(): void {
+    const graph = buildPowerGraph(ctx.project(), ctx.cat, ctx.analysis());
+    stageEl = h('div', { class: 'stage graphstage' });
+    host.replaceChildren(h('aside', { class: 'side' }, h('h2', {}, 'Diagrama'), modeToggle(), powerSide(graph, () => { fitPower(graph, pview, stageEl!.clientWidth, stageEl!.clientHeight); render(); }), h('h2', {}, 'Quadros elétricos'), h('div', { class: 'pad' }, boardsPanel(ctx, render))), stageEl);
+    const r = stageEl.getBoundingClientRect();
+    if (!pfitted && r.width > 50) { pfitted = true; fitPower(graph, pview, r.width, r.height); }
+    stageEl.append(powerCanvas(graph, pview));
+    stageEl.append(h('div', { class: 'siglegend' },
+      ...['L1', 'L2', 'L3'].map((l, i) => h('span', {}, h('i', { style: `background:${['#e03131', '#f59f00', '#1c7ed6'][i]}` }), l)),
+      h('span', {}, h('i', { style: 'background:#74c0fc' }), 'Equipamento')));
+    if (!graph.nodes.some((n) => n.kind !== 'mains')) stageEl.append(h('div', { class: 'blank over' }, 'Sem consumos para mostrar. Acrescenta ecrãs no LED Project ou equipamento no diagrama de sinal.'));
   }
 
   function render(): void {
+    if (mode === 'power') { renderPower(); return; }
     const d = diagram();
     if (selNode && !d.nodes.some((x) => x.id === selNode)) selNode = null;
     if (selLink && !d.links.some((x) => x.id === selLink)) selLink = null;

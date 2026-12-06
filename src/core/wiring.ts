@@ -18,7 +18,7 @@ export interface InputLimit { id: string; label: string; px: number; w: number; 
 
 /** Limites da fonte, quando o processador de vídeo ou o media server só dá resoluções standard por saída. */
 const SOURCE_LIMITS: InputLimit[] = [
-  { id: 'std4k', label: 'Fonte limitada a 4K standard — 4096 × 2160 @ 60 Hz por saída', px: 4096 * 2160, w: 4096, h: 2160 },
+  { id: 'std4k', label: 'Fonte 4K standard (HDMI 2.0 / DP 1.4) — 4096 × 2160 @ 60 Hz por saída', px: 4096 * 2160, w: 4096, h: 2160 },
   { id: 'stdhd', label: 'Fonte limitada a Full HD — 1920 × 1200 @ 60 Hz por saída', px: 1920 * 1200, w: 1920, h: 1200 },
 ];
 

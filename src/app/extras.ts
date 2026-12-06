@@ -3,8 +3,7 @@ import type { Catalog } from '../core/db';
 import type { LedWallItem, Project, SurfaceItem } from '../core/model';
 import type { Analysis } from '../core/report';
 import { FacadeOpts, RoomOpts, facade, immersiveRoom } from '../core/presets';
-import { CHAIN_COLORS, WiringResult, backupLabel, portLabel } from '../core/wiring';
-import { tileChains, tileLabel } from '../core/ledpattern';
+import { tileLabel } from '../core/ledpattern';
 import { h, labelled, n, s as svg } from './dom';
 
 /** Janela simples com corpo e rodapé; devolve a função de fechar. */
@@ -79,10 +78,8 @@ export function openLedFront(w: LedWallItem, cat: Catalog, analysis: Analysis): 
   const cols = Math.max(1, Math.round(w.cols)), rows = Math.max(1, Math.round(w.rows));
   const pw = panel.panel.w, ph = panel.panel.h, [rx, ry] = panel.res;
   const W = cols * pw, H = rows * ph;
-  const res = analysis.wiring.find((x) => x.id === w.id);
-  const chains = res ? tileChains(res, 'data') : undefined;
   const floor = analysis.ledSpacing.find((x) => x.id === w.id)?.floorM ?? 0;
-  let mode: 'colrowUp' | 'colrow' | 'port' = 'colrowUp';
+  let mode: 'colrowUp' | 'colrow' = 'colrowUp';
   const M = Math.max(W, H) * 0.09;
   const root = svg('svg', { viewBox: `${-M * 1.6} ${-M * 1.2} ${W + M * 3} ${H + M * 2.8}`, class: 'ledfront' });
   const tip = h('div', { class: 'ltip', hidden: true });
@@ -92,11 +89,10 @@ export function openLedFront(w: LedWallItem, cat: Catalog, analysis: Analysis): 
     for (let t = 0; t < cols * rows; t++) {
       const c = t % cols, r = Math.floor(t / cols);
       const x = c * pw, y = (rows - 1 - r) * ph;
-      const ch = chains?.[t];
-      const col = mode === 'port' && ch && ch.chain >= 0 ? CHAIN_COLORS[ch.chain % CHAIN_COLORS.length] : (c + r) % 2 ? '#2a3240' : '#323b4b';
+      const col = (c + r) % 2 ? '#2a3240' : '#323b4b';
       const g = svg('g', { class: 'tile', 'data-t': t },
         svg('rect', { x, y, width: pw, height: ph, fill: col, stroke: '#0e1116', 'stroke-width': Math.min(pw, ph) * 0.015 }),
-        svg('text', { x: x + pw / 2, y: y + ph / 2 + fs * 0.35, 'font-size': fs, 'text-anchor': 'middle', fill: '#e8ecf2' }, tileLabel(t, cols, rows, mode, chains)));
+        svg('text', { x: x + pw / 2, y: y + ph / 2 + fs * 0.35, 'font-size': fs, 'text-anchor': 'middle', fill: '#e8ecf2' }, tileLabel(t, cols, rows, mode)));
       root.append(g);
     }
     const dim = (x1: number, y1: number, x2: number, y2: number, label: string, vertical = false) => {
@@ -118,63 +114,16 @@ export function openLedFront(w: LedWallItem, cat: Catalog, analysis: Analysis): 
     const g = (e.target as Element).closest('g.tile');
     if (!g) { tip.hidden = true; return; }
     const t = +(g.getAttribute('data-t') ?? 0), c = t % cols, r = Math.floor(t / cols);
-    const x0 = c * rx, y0 = (rows - 1 - r) * ry, ch = chains?.[t];
+    const x0 = c * rx, y0 = (rows - 1 - r) * ry;
     tip.hidden = false;
-    tip.textContent = `Coluna ${c + 1}, linha ${r + 1} de baixo (${c + 1},${rows - r} de cima) · píxeis X ${x0}–${x0 + rx - 1}, Y ${y0}–${y0 + ry - 1}`
-      + (ch && ch.chain >= 0 && res ? ` · ${portLabel(res, ch.chain)} n.º ${ch.index + 1}` : '');
+    tip.textContent = `Coluna ${c + 1}, linha ${r + 1} de baixo (${c + 1},${rows - r} de cima) · píxeis X ${x0}–${x0 + rx - 1}, Y ${y0}–${y0 + ry - 1}`;
     const box = body.getBoundingClientRect();
     tip.style.left = `${e.clientX - box.left + 14}px`;
     tip.style.top = `${e.clientY - box.top + 14}px`;
   });
   root.addEventListener('pointerleave', () => { tip.hidden = true; });
-  const pick = h('select', {}, h('option', { value: 'colrowUp' }, 'Coluna.linha de baixo (1.1 em baixo à esquerda)'), h('option', { value: 'colrow' }, 'Coluna, linha de cima'), h('option', { value: 'port' }, 'Porta · n.º (cores das portas)'));
+  const pick = h('select', {}, h('option', { value: 'colrowUp' }, 'Coluna.linha de baixo (1.1 em baixo à esquerda)'), h('option', { value: 'colrow' }, 'Coluna, linha de cima'));
   pick.addEventListener('change', () => { mode = pick.value as typeof mode; draw(); });
   const body = h('div', { class: 'body ledfrontbody' }, labelled('Numeração', pick), root, tip);
   modal(`Vista de frente — ${w.name}`, body, (close) => [h('span', { class: 'spacer' }), h('button', { onclick: close }, 'Fechar')], 'wide');
-}
-
-/** Todas as controladoras LED do projeto, cada uma com a sua cor e caixa, e as portas usadas por ledwall. */
-export function openProcessors(project: Project, analysis: Analysis): void {
-  const HUES = ['#4c6ef5', '#12b886', '#fab005', '#e64980', '#7950f2', '#15aabf', '#fd7e14', '#82c91e'];
-  const cards: HTMLElement[] = [];
-  let k = 0;
-  const unitCard = (res: WiringResult, u: number, backup: boolean, spare = false) => {
-    const proc = spare ? res.spares.processor ?? res.processor! : backup ? res.backup.processor ?? res.processor! : res.processor!;
-    const ports = spare ? 0 : proc.led?.ethPorts ?? 0;
-    const color = HUES[k++ % HUES.length];
-    const cells: HTMLElement[] = [];
-    for (let p = 0; p < ports; p++) {
-      const gi = u * ports + p;
-      // Porta principal (cadeia gi) ou, no modo «portas», a porta de backup de alguma cadeia.
-      const main = !backup ? res.data[gi] : undefined;
-      const bOf = res.backup.ports.indexOf(gi);
-      const isBackupPort = !backup && res.backup.mode === 'ports' && bOf >= 0 && res.data[bOf]?.tiles.length;
-      const chainIdx = backup ? (res.data[gi]?.tiles.length ? gi : -1) : main?.tiles.length ? gi : isBackupPort ? bOf : -1;
-      const used = chainIdx >= 0;
-      const ch = used ? res.data[chainIdx] : undefined;
-      cells.push(h('span', {
-        class: `pcell${used ? ' used' : ''}${isBackupPort || backup ? ' bk' : ''}`,
-        style: used ? `background:${CHAIN_COLORS[chainIdx % CHAIN_COLORS.length]}` : '',
-        title: used ? `${portLabel(res, gi, backup)} → ${res.name}: ${ch!.tiles.length} painéis, ${Math.round(ch!.usage * 100)} % da porta${isBackupPort ? ` (backup de ${portLabel(res, bOf)})` : ''}` : `${portLabel(res, gi, backup)} livre`,
-      }, String(p + 1)));
-    }
-    return h('div', { class: 'pcard', style: `border-color:${color}` },
-      h('div', { class: 'phead', style: `background:${color}` }, `${proc.brand} ${proc.model} #${u + 1}${spare ? ' (reserva)' : backup ? ' (backup)' : ''}`),
-      h('div', { class: 'psub' }, spare ? `${res.name} · pronta a trocar, sem cabos` : `${res.name} · ${res.data.filter((c) => c.tiles.length).length} cadeias`),
-      h('div', { class: 'pports' }, ...cells));
-  };
-  for (const res of analysis.wiring) {
-    if (!res.processor) continue;
-    for (let u = 0; u < res.processorsNeeded; u++) cards.push(unitCard(res, u, false));
-    if (res.backup.mode === 'processor') for (let u = 0; u < res.backup.processors; u++) cards.push(unitCard(res, u, true));
-    for (let u = 0; u < res.spares.count; u++) cards.push(unitCard(res, u, false, true));
-  }
-  const missing = analysis.wiring.filter((r) => !r.processor).map((r) => r.name);
-  const body = h('div', { class: 'body' },
-    cards.length ? h('div', { class: 'pgrid' }, ...cards) : h('p', { class: 'note' }, 'Nenhum ledwall tem controladora escolhida (LED Project → Cablagem dos ledwalls do 3D → controladora).'),
-    missing.length ? h('p', { class: 'warning' }, `Sem controladora: ${missing.join(', ')}.`) : null,
-    h('p', { class: 'note' }, 'Cada caixa é uma controladora; as portas estão pintadas com a cor da cadeia (a mesma dos desenhos de cablagem). Passa o rato por cima de uma porta para ver o ledwall, os painéis e a carga. B = backup.'));
-  void project;
-  modal('Controladoras LED do projeto', body, (close) => [h('span', { class: 'spacer' }), h('button', { onclick: close }, 'Fechar')], 'wide');
-  void backupLabel;
 }

@@ -84,6 +84,7 @@ test('biblioteca: edição sobrepõe-se à base de dados e vai dentro do projeto
   const cat = fresh();
   const p = demoProject();
   p.diagram = generateDiagram(p, cat);
+  p.diagram.nodes.push({ id: 'r5', kind: 'device', device: 'novastar-mctrl-r5', label: 'MCTRL R5', x: 0, y: 0 });
   const r5 = cloneDevice(cat.device('novastar-mctrl-r5')!);
   r5.led!.ethPorts = 4;
   r5.model = 'MCTRL R5 (4 portas)';

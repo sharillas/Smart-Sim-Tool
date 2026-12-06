@@ -21,7 +21,14 @@ export interface CanvasLayout {
   screens: { id: string; x: number; y: number; w: number; h: number; pieces: { id: string; rect: PxRect; poly: Pt[] }[] }[];
 }
 
-/** Ecrãs da esquerda para a direita, alinhados ao topo, separados por `gap` px. Ecrãs vazios ocupam 0 × 0 e não contam no intervalo. */
+/** Espaço antes de um ecrã em px: o seu `gapMm` convertido ao passo do primeiro cabinet, ou o espaço global. */
+export function gapPx(s: LedScreen, byId: Map<string, CabinetDef>, gap: number): number {
+  if (s.gapMm === undefined) return gap;
+  const cab = byId.get(s.pieces.find((p) => byId.has(p.cabinet))?.cabinet ?? '');
+  return cab ? Math.round(s.gapMm * (cab.res[0] / cab.w)) : gap;
+}
+
+/** Ecrãs da esquerda para a direita, alinhados ao topo, separados pelo espaço de cada um (ou `gap` px). Ecrãs vazios ocupam 0 × 0 e não contam no intervalo. */
 export function layoutCanvas(screens: LedScreen[], cabs: CabinetDef[], gap: number): CanvasLayout {
   const byId = new Map(cabs.map((c) => [c.id, c]));
   const out: CanvasLayout['screens'] = [];
@@ -29,7 +36,7 @@ export function layoutCanvas(screens: LedScreen[], cabs: CabinetDef[], gap: numb
   for (const s of screens) {
     const t = screenTotals(s, cabs);
     if (!t.pieces) { out.push({ id: s.id, x, y: 0, w: 0, h: 0, pieces: [] }); continue; }
-    if (used++) x += gap;
+    if (used++) x += gapPx(s, byId, gap);
     const found = s.pieces.filter((p) => byId.has(p.cabinet));
     const minX = Math.min(...found.map((p) => p.x)), minY = Math.min(...found.map((p) => p.y));
     const pieces = found.map((p) => {

@@ -183,7 +183,7 @@ test('projeto demo: blend cobre a tela e os totais batem certo', () => {
   const tela = a.surfaces[0];
   assert.ok(tela.map.coverage > 0.99, `cobertura ${tela.map.coverage}`);
   assert.ok(tela.map.overlap > 0.05 && tela.map.overlap < 0.3, `blend ${tela.map.overlap}`);
-  near(a.totals.powerMaxW, 2 * 1490 + 48 * 120 + 25, 1e-6); // + 1 MCTRL R5
+  near(a.totals.powerMaxW, 2 * 1490 + 48 * 120, 1e-6); // as controladoras dos ecrãs LED vêm do LED Project, não do 3D
   assert.equal(a.bom.find((b) => b.kind === 'Painel LED')!.qty, 48);
   const again = parseProject(JSON.stringify(p));
   assert.deepEqual(again.items, p.items);

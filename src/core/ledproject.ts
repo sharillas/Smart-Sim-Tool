@@ -4,6 +4,8 @@ import type { Catalog, DbLed } from './db';
 import { newId } from './model';
 import { piecesOf } from './ledpieces';
 import { piecePolygon, polygonsOverlap } from './ledshape';
+import { LedPattern, ledPatternOf } from './ledpattern';
+import { ScreenWiring, screenWiringOf } from './ledwiring';
 
 export type PieceKind = 'rect' | 'triangle' | 'quarter' | 'strip';
 
@@ -33,7 +35,13 @@ export interface CabinetDef {
 }
 
 export interface Piece { id: string; cabinet: string; x: number; y: number; rot: 0 | 90 | 180 | 270; mirror: boolean }
-export interface LedScreen { id: string; name: string; pieces: Piece[] }
+export interface LedScreen {
+  id: string; name: string; pieces: Piece[]; wiring?: Partial<ScreenWiring>;
+  /** Test pattern do ecrã (as mesmas opções do ledwall 3D) e se está ligado. */
+  pattern?: Partial<LedPattern>; patternOn?: boolean;
+  /** Espaço antes do ecrã no canvas (mm, ao passo dos cabinets); sem valor usa o espaço global em px. */
+  gapMm?: number;
+}
 export interface LedProject { screens: LedScreen[]; customCabinets: CabinetDef[]; canvas: { gap: number } }
 
 export const defaultLedProject = (): LedProject => ({ screens: [], customCabinets: [], canvas: { gap: 0 } });
@@ -52,7 +60,12 @@ export function ledProjectOf(p: { ledProject?: Partial<LedProject> }): LedProjec
       if (!pc || typeof pc.id !== 'string' || typeof pc.cabinet !== 'string' || !fin(pc.x) || !fin(pc.y) || !isRot(pc.rot)) continue;
       pieces.push({ id: pc.id, cabinet: pc.cabinet, x: pc.x, y: pc.y, rot: pc.rot, mirror: pc.mirror === true });
     }
-    screens.push({ id: s.id, name: typeof s.name === 'string' ? s.name : s.id, pieces });
+    const screen: LedScreen = { id: s.id, name: typeof s.name === 'string' ? s.name : s.id, pieces };
+    if (s.wiring && typeof s.wiring === 'object') screen.wiring = screenWiringOf(s);
+    if (s.pattern && typeof s.pattern === 'object') screen.pattern = ledPatternOf(s);
+    if (s.patternOn === true) screen.patternOn = true;
+    if (fin(s.gapMm) && s.gapMm >= 0) screen.gapMm = s.gapMm;
+    screens.push(screen);
   }
   const gap = src.canvas?.gap;
   return { screens, customCabinets: piecesOf({ pieces: src.customCabinets }), canvas: { gap: fin(gap) && gap >= 0 ? gap : d.canvas.gap } };
@@ -66,8 +79,12 @@ export function cabinetFromDb(l: DbLed): CabinetDef {
   };
 }
 
+let specialPieces: CabinetDef[] = [];
+/** Regista as peças especiais da aplicação (o `core` não lê ficheiros): passam a entrar em `cabinetList` por omissão. */
+export function setSpecialPieces(list: CabinetDef[]): void { specialPieces = list; }
+
 /** BD, peças especiais e genéricos do projeto, por esta ordem; com ids repetidos o último ganha. */
-export function cabinetList(p: { ledProject?: Partial<LedProject> }, cat: Catalog, pieces: CabinetDef[] = []): CabinetDef[] {
+export function cabinetList(p: { ledProject?: Partial<LedProject> }, cat: Catalog, pieces: CabinetDef[] = specialPieces): CabinetDef[] {
   const m = new Map<string, CabinetDef>();
   for (const l of cat.db.led) m.set(l.id, cabinetFromDb(l));
   for (const c of pieces) m.set(c.id, c);
@@ -152,5 +169,27 @@ export function screenTotals(s: LedScreen, cabs: CabinetDef[]): ScreenTotals {
   };
 }
 
+/** «MG10 1.9 × 8 · MG12 2.6 (triângulo) × 2»: cabinets do ecrã por ordem de aparecimento. */
+export function screenSummary(s: LedScreen, cabs: CabinetDef[]): string {
+  const counts = new Map<string, number>();
+  for (const pc of s.pieces) counts.set(pc.cabinet, (counts.get(pc.cabinet) ?? 0) + 1);
+  if (!counts.size) return 'sem peças';
+  return [...counts].map(([id, n]) => `${findCabinet(cabs, id)?.model ?? id} × ${n}`).join(' · ');
+}
+
 export const newScreen = (name: string): LedScreen => ({ id: newId('scr'), name, pieces: [] });
+/** Cópia de um ecrã com peças novas; as cadeias manuais de sinal e corrente passam a apontar para as peças novas. */
+export function duplicateScreen(sc: LedScreen, name: string): LedScreen {
+  const copy = structuredClone(sc);
+  const ids = new Map<string, string>();
+  copy.pieces = sc.pieces.map((p) => { const id = newId('pc'); ids.set(p.id, id); return { ...p, id }; });
+  copy.id = newId('scr');
+  copy.name = name;
+  if (copy.wiring) {
+    const remap = (cs?: string[][]): string[][] => (cs ?? []).map((c) => c.filter((id) => ids.has(id)).map((id) => ids.get(id)!));
+    copy.wiring.data = remap(copy.wiring.data);
+    copy.wiring.power = remap(copy.wiring.power);
+  }
+  return copy;
+}
 export const newPiece = (cabinet: string, x: number, y: number): Piece => ({ id: newId('pc'), cabinet, x, y, rot: 0, mirror: false });

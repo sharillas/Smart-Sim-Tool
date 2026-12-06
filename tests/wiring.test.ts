@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { Catalog, EquipmentDb } from '../src/core/db';
 import { LedWallItem, defaultWiring, demoProject, parseProject } from '../src/core/model';
 import { inputChoices, analyzeWiring, autoChains, portCapacity } from '../src/core/wiring';
-import { connect, generateDiagram, nodeRows, pruneDiagram } from '../src/core/diagram';
+import { connect, generateDiagram, nodeRows } from '../src/core/diagram';
 import { analyzeProject } from '../src/core/report';
 
 const db = JSON.parse(readFileSync(new URL('../data/equipment.json', import.meta.url), 'utf8')) as EquipmentDb;
@@ -89,24 +89,15 @@ test('manual: deteta sobrecarga, saltos e tiles por ligar', () => {
   assert.equal(r.unassignedData.length, 48 - 22);
 });
 
-test('diagrama: gerado a partir do projeto liga cada porta da parede à controladora', () => {
+test('diagrama: gerado a partir do projeto só leva os projetores; o LED vem do LED Project', () => {
   const p = demoProject();
   p.diagram = generateDiagram(p, cat);
-  const wallNode = p.diagram.nodes.find((n) => n.kind === 'ledwall')!;
-  const proc = p.diagram.nodes.find((n) => n.device === 'novastar-mctrl-r5')!;
-  const data = p.diagram.links.filter((l) => l.to.node === wallNode.id);
-  assert.equal(data.length, 4);
-  assert.ok(data.every((l) => l.from.node === proc.id && l.from.port === 'out-led'));
+  assert.equal(p.diagram.nodes.filter((n) => (n.kind as string) === 'ledwall').length, 0);
   assert.equal(p.diagram.nodes.filter((n) => n.kind === 'projector').length, 2);
-  // A controladora mostra as 4 portas em uso e a próxima livre.
-  const rows = nodeRows(proc, p.diagram, p, cat);
-  assert.equal(rows.outputs.filter((r) => r.group.id === 'out-led').length, 5);
   // Guardar e abrir mantém o diagrama.
   assert.deepEqual(parseProject(JSON.stringify(p)).diagram, p.diagram);
-  // A lista de material inclui a controladora e a fonte.
-  const bom = analyzeProject(p, cat).bom;
-  assert.ok(bom.some((b) => b.model === 'MCTRL R5' && b.qty === 1));
-  assert.ok(bom.some((b) => b.model === 'Media server'));
+  // A lista de material inclui a fonte de sinal.
+  assert.ok(analyzeProject(p, cat).bom.some((b) => b.model === 'Media server'));
 });
 
 test('diagrama: regras de ligação e limpeza', () => {
@@ -123,11 +114,6 @@ test('diagrama: regras de ligação e limpeza', () => {
   assert.match(connect(d, { node: 'cam', row: nodeRows(cam, d, p, cat).outputs[0] }, { node: 'e2', row: { ...into, used: true } })!, /ocupada/);
   // A segunda entrada SDI do E2 fica disponível.
   assert.equal(nodeRows(e2, d, p, cat).inputs.filter((r) => r.group.id === 'in-sdi').map((r) => r.index).join(), '0,1');
-  // Se a parede passar a ter menos portas, as ligações a mais desaparecem.
-  const wallItem = p.items.find((i) => i.type === 'ledwall') as LedWallItem;
-  wallItem.cols = 4;
-  pruneDiagram(p, cat);
-  assert.equal(d.links.filter((l) => l.to.port === 'in-led').length, 2);
 });
 
 test('sinal: várias controladoras a pedido e limite do sinal de entrada', () => {

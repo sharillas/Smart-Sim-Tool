@@ -4,11 +4,19 @@ import type { Catalog } from '../core/db';
 import type { Project } from '../core/model';
 import { Analysis, analyzeProject } from '../core/report';
 import { Layer, P2, Prim, ViewDrawing, buildView, itemColors } from '../core/drawing';
-import { drawDiagramSheet, drawLedWiringSheets, drawLedWorkflowSheets } from './extra';
+import { drawDiagramSheet, drawPowerDiagramSheet } from './extra';
+import { drawLedProjectSheets } from './ledsheets';
+import { buildPowerGraph } from '../core/powerdiagram';
+import { generateDiagram } from '../core/diagram';
+import { cabinetList, ledProjectOf } from '../core/ledproject';
+import { analyzeScreen } from '../core/ledsignal';
+import { screenWiringOf } from '../core/ledwiring';
 import { drawStructuresSheet, hasStructures } from './structures';
 import { drawStagesSheet } from './stagesheet';
-import { drawAssemblySheet, drawBoardsSheet } from './assembly';
 import { drawRigSheet } from './rigsheet';
+import { drawProjectionSheet, projectionScale, projectionSheetTitle } from './projection';
+import { projectionPlan } from '../core/projplan';
+import { surfacesOf } from '../core/coverage';
 
 export const MM = 72 / 25.4;
 const PAGE = { w: 420, h: 297 };
@@ -79,9 +87,10 @@ export class Sheet {
       color: o.color ?? BLACK, rotate: degrees(o.rot ?? 0),
     });
   }
-  polygon(pts: P2[], color: RGB, opacity: number): void {
+  /** Polígono pintado; com `outline` (cor e espessura em mm) leva contorno, para se verem as caixas encostadas (cabinets). */
+  polygon(pts: P2[], color: RGB, opacity: number, outline?: { color: RGB; w: number }): void {
     const d = pts.map((p, i) => `${i ? 'L' : 'M'} ${(p[0] * MM).toFixed(2)} ${(-p[1] * MM).toFixed(2)}`).join(' ') + ' Z';
-    this.page.drawSvgPath(d, { x: 0, y: 0, color, opacity, borderWidth: 0 });
+    this.page.drawSvgPath(d, { x: 0, y: 0, color, opacity, borderWidth: outline ? outline.w * MM : 0, ...(outline ? { borderColor: outline.color, borderOpacity: 1 } : {}) });
   }
   disc(x: number, y: number, r: number, color: RGB, stroke?: RGB): void {
     this.page.drawCircle({ x: x * MM, y: y * MM, size: r * MM, color, borderWidth: stroke ? 0.25 * MM : 0, borderColor: stroke });
@@ -340,17 +349,17 @@ function drawLegend(s: Sheet, project: Project, a: Analysis, side: 'summary' | '
 interface Col { h: string; w: number; a?: Anchor }
 
 /** Resumo do projeto ao lado do carimbo, na folha de apresentação. */
-function drawSummary(s: Sheet, project: Project, a: Analysis): void {
+function drawSummary(s: Sheet, project: Project, cat: Catalog, a: Analysis): void {
   const x = FRAME.x0, y = FRAME.y0, w = TB.x - FRAME.x0, h = TB.h;
   s.rect(x, y, w, h, 0.35);
   s.text(s.fit(project.meta.name || 'Projeto', 16, w - 8, true), x + 4, y + h - 9, 16, { bold: true });
   const count = (t: string) => project.items.filter((i) => i.type === t).length;
   const parts = [
-    [count('projector'), 'projetor', 'projetores'], [count('ledwall'), 'ledwall', 'ledwalls'], [count('surface'), 'superfície de projeção', 'superfícies de projeção'],
+    [count('projector'), 'projetor', 'projetores'], [count('ledwall'), 'ledwall', 'ledwalls'], [ledProjectOf(project).screens.filter((sc) => sc.pieces.length).length, 'ecrã LED', 'ecrãs LED'], [count('surface'), 'superfície de projeção', 'superfícies de projeção'],
     [count('stage'), 'palco de estrados', 'palcos de estrados'], [count('structure'), 'estrutura truss', 'estruturas truss'], [count('truss'), 'truss', 'truss'],
   ].filter(([n]) => n).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`);
   s.text(s.fit(parts.join(' · ') || 'Projeto vazio', 8, w - 8), x + 4, y + h - 16, 8);
-  const lm = a.projectors.reduce((t, p) => t + (p.lumens ?? 0), 0), px = a.wiring.reduce((t, r) => t + r.totalPixels, 0);
+  const lm = a.projectors.reduce((t, p) => t + (p.lumens ?? 0), 0), px = ledProjectOf(project).screens.reduce((t, sc) => t + analyzeScreen(sc, cabinetList(project, cat), cat, project.settings).totalPixels, 0);
   const facts = [lm ? `${int(lm)} lm de projeção instalados` : '', px ? `${num(px / 1e6, 2)} MP de LED` : '', a.stages.length ? `${num(a.stages.reduce((t, r) => t + r.areaM2, 0), 1)} m² de palco` : ''].filter(Boolean);
   if (facts.length) s.text(s.fit(facts.join(' · '), 8, w - 8), x + 4, y + h - 22, 8, { color: GREY });
   s.text('Imagem 3D gerada pela aplicação a partir do projeto; as medidas estão nas folhas seguintes.', x + 4, y + 4, 6.5, { color: GREY });
@@ -412,7 +421,7 @@ export async function buildPdf(project: Project, cat: Catalog, analysis?: Analys
     s0.page.drawImage(img, { x: (box.x + (box.w - iw) / 2) * MM, y: (box.y + (box.h - ih) / 2) * MM, width: iw * MM, height: ih * MM });
     s0.page.pushOperators(popGraphicsState());
     s0.rect(box.x, box.y, box.w, box.h, 0.35);
-    drawSummary(s0, project, a);
+    drawSummary(s0, project, cat, a);
   }
 
   // ── Vista 3D em traço, depois planta, alçado e corte: cada vista numa folha inteira ──
@@ -429,19 +438,20 @@ export async function buildPdf(project: Project, cat: Catalog, analysis?: Analys
   // Estrados e truss logo a seguir às vistas; depois a cablagem LED e o resto.
   if (a.stages.length) drawStagesSheet(newSheet('Estrados — planta, alçado e peças', '—'), project, a);
   if (hasStructures(project)) drawStructuresSheet(newSheet('Estruturas truss — peças e cargas', '—'), project, a);
-
-  // ── Cablagem de cada ledwall e diagrama de sinal ─────────────────────
-  // Sinal e corrente de todos os ledwalls numa só folha (mais folhas só com muitos ledwalls); a seguir, o caminho do
-  // sinal da fonte às controladoras. As folhas de montagem, um ledwall por folha, só saem se forem pedidas.
-  drawLedWiringSheets(a.wiring, (title) => newSheet(title, '—'), project, cat, a.power);
-  drawLedWorkflowSheets(a.wiring, (title) => newSheet(title, '—'), project, cat);
-  if (project.settings.pdfAssembly) for (const w of a.wiring) {
-    drawAssemblySheet(newSheet(`Montagem — sinal — ${w.name}`, '—'), project, cat, w, 'data', a.power);
-    drawAssemblySheet(newSheet(`Montagem — corrente — ${w.name}`, '—'), project, cat, w, 'power', a.power);
+  // Uma folha de projeção por superfície que tenha projetores ligados a iluminá-la.
+  for (const surf of surfacesOf(project)) {
+    const plan = projectionPlan(project, cat, surf.id, { alphaW: 16 });
+    if (plan && plan.projectors.length) drawProjectionSheet(newSheet(projectionSheetTitle(surf.name), `1:${projectionScale(plan)}`), plan, project, cat);
   }
+
+  // ── Ligações do LED Project (sinal e corrente de cada ecrã), diagrama de sinal e diagrama de power ──
+  drawLedProjectSheets((title) => newSheet(title, '—'), project, cat, a.power);
   for (const r of a.rigs) if (r.mode !== 'none') drawRigSheet(newSheet(`Estrutura — ${r.name}`, '—'), project, cat, r);
-  if (a.power.boards.length) drawBoardsSheet(newSheet('Quadros elétricos — ledwalls', '—'), project, a.power);
-  if (project.diagram.nodes.length) drawDiagramSheet(newSheet('Diagrama de sinal', '—'), project, cat);
+  // O diagrama de sinal vai sempre que haja ecrãs LED: se nunca foi gerado no separador Diagrama, gera-se aqui a partir do LED Project.
+  const sigProject = project.diagram.nodes.length || !ledProjectOf(project).screens.some((x) => x.pieces.length) ? project : { ...project, diagram: generateDiagram(project, cat) };
+  if (sigProject.diagram.nodes.length) drawDiagramSheet(newSheet('Diagrama de sinal', '—'), sigProject, cat);
+  const powerGraph = buildPowerGraph(project, cat, a);
+  if (powerGraph.nodes.length > 1) drawPowerDiagramSheet(newSheet('Diagrama de power', '—'), powerGraph);
 
   // ── Folhas seguintes: mapas ─────────────────────────────────────────────
   const ROW = 6.4, X = FRAME.x0 + 5, LIMIT = FRAME.y0 + TB.h + 6;
@@ -534,7 +544,10 @@ export async function buildPdf(project: Project, cat: Catalog, analysis?: Analys
 
   // Lista de material por categorias, cada uma com a sua tabela.
   // Power: os circuitos de cada ledwall entram na lista, ao lado do material físico.
-  const powerLines = a.wiring.filter((r) => r.power.length).map((r) => ({ qty: r.power.length, kind: 'Circuito', brand: '', model: `${r.wiring.circuitA} A a 230 V — ${r.name} (${int(r.power.reduce((t, c) => t + c.load, 0))} W máx.)` }));
+  const powerLines = ledProjectOf(project).screens.flatMap((sc) => {
+    const an = analyzeScreen(sc, cabinetList(project, cat), cat, project.settings), n = an.power.filter((c) => c.pieces.length).length;
+    return n ? [{ qty: n, kind: 'Circuito', brand: '', model: `CE ${screenWiringOf(sc).circuitA} A a ${project.settings.mainsVoltage} V — ${sc.name} (${int(an.circuitW)} W cada)` }] : [];
+  });
   for (const [name, lines] of bomByCategory([...a.bom, ...powerLines]))
     table(`LISTA DE MATERIAL — ${name.toUpperCase()}`, [{ h: 'Qt.', w: 16, a: R }, { h: 'Tipo', w: 36 }, { h: 'Marca', w: 44 }, { h: 'Modelo', w: 120 }],
       lines.map((b) => [String(b.qty), b.kind, b.brand, b.model]));

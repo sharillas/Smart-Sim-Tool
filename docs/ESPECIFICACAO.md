@@ -45,12 +45,14 @@ src/
     drawing.ts     Vistas ortográficas como primitivas 2D (linhas, cotas, texto)
   pdf/
     sheet.ts       Folhas A3: esquadria, legenda/carimbo, vistas, cotas, mapas
-    extra.ts       Folhas de cablagem LED e de diagrama de sinal
+    extra.ts       Folhas de diagrama de sinal e de power
+    ledsheets.ts   Folhas do LED Project (canvas com cotas, pixel map, sinal, corrente)
+    scenepdf.ts    Desenha uma cena de core/ledview no PDF (tema claro)
   app/
     main.ts        Estado, painéis, ficheiros, anular/refazer
     viewport.ts    Cena Three.js, seleção, gizmo, mapas de cobertura/lux
     wiringTab.ts   Cablagem dos ledwalls do 3D (dentro do separador LED Project)
-    ledProjectTab.ts  Separador "LED Project": ecrãs 2D, cabinets e totais ao vivo
+    ledProjectTab.ts  Separador "LED Project": ecrãs 2D, cabinets, totais, sinal e power ao vivo
     diagramTab.ts  Aba "Diagrama"
 electron/main.cjs  Janela nativa
 data/
@@ -200,6 +202,8 @@ com `Φ` em lúmenes, `A₁` a área da imagem a 1 m e `z` a profundidade axial.
 
 **Cablagem LED — corrente.** Mesma lógica, com a capacidade do circuito = tensão × disjuntor × 80 % e o consumo máximo de catálogo por tile.
 
+**Fase 4c (2026-12).** Os ledwalls da cena 3D deixam de ter cablagem: sinal e corrente vivem só no LED Project (`ledsignal.ts`) e no Diagrama, que o reflete. O PDF traz uma folha de sinal com todos os ecrãs do LED Project (e as controladoras por source) e uma folha de corrente com todos os ecrãs e, por quadro elétrico, as saídas Socapex com o polvo de 6 canais, CE e Schuko (`pdf/ledsheets.ts`, `combineScenes` em `core/ledview.ts`), mais a folha «Diagrama de power». Quadros trifásicos de 125/63/32/16 A com as saídas do stock; cada Socapex tem o polvo de 6 canais (L1-CH1 … L3-CH6, 2 por fase), ver `core/power.ts`.
+
 **Diagrama de sinal.** Cada nó tem grupos de portas; o ecrã mostra as portas em uso mais a próxima livre de cada grupo, para um E2 com 40 entradas não ocupar o ecrã inteiro. Uma ligação vai de uma saída a uma entrada; tipos de sinal diferentes ficam a tracejado (precisa de conversor). As paredes LED aparecem com uma entrada por porta da cablagem e os projetores com entradas genéricas. "Gerar a partir da cena" cria fonte → controladoras → paredes e fonte → projetores.
 
 ### Limites conhecidos
@@ -245,8 +249,15 @@ A3 paisagem, vetorial, escala normalizada escolhida automaticamente (1:10 … 1:
 - Planta e alçado à mesma escala, com cada peça na cor do seu tipo (`segmentColor`, `partColor` em `core/truss.ts`, as mesmas do 3D) e as pernas numeradas.
 - Lista de peças (cor, código, quantidade, peso), ligações, e por estrutura: medidas reais, altura livre, peso próprio, carga e estimativa por perna. Sem cálculo estrutural.
 
-**Folha de diagrama de sinal** (se o diagrama tiver equipamento)
+**Folhas do LED Project** (fases 4c e 4d; só com ecrãs LED, antes das folhas de estruturas)
+- **Pixel map** do projeto: todos os ecrãs lado a lado no canvas, cada cabinet pintado pela porta com `porta·posição`, réguas em px, caixa tracejada e uma borda por região de sinal (`Source A · Controladora #n · W × H px` (borda e etiqueta na cor da source, acima das réguas)). **Canvas** com cotas em px (cada ecrã e o conjunto). Regiões de sinal (`core/ledregions.ts`): bandas de cabinets inteiros, iguais, até 4096 × 2160 px (fonte omissa `std4k`, configurável por ecrã); portas à capacidade máxima e carga reequilibrada; sentido automático (vertical de baixo para cima, horizontal só se gastar menos portas); backup nas portas livres de cada controladora. **Grupos de sinal** (fase 4f, `core/ledgroup.ts`): ecrãs consecutivos (mesmo com espaços No Content entre eles: o sinal cobre o canvas inteiro), com a mesma cablagem de sinal automática e o mesmo passo, cortam o sinal em conjunto (ecrã virtual com peças `k~id`); cada ecrã recebe as suas portas e a sua parte de cada região (`units[].x y w h` locais, `gx gy gw gh` da região inteira, `group {size, ox, base}`); cada controladora conta uma vez no material e a numeração é contínua. `LedScreen.gapMm` dá o espaço antes do ecrã (mm → px ao passo). **Canvas para criativos** (`creativeScene`): blocos por ecrã com `W × H px`, cotas encadeadas, total e altura; «com offsets» (blocos No Content) e «formato final».
+- Por ecrã, **sinal** (cabinets com `P1·05`, setas, entrada `P1 in`, backup a tracejado rosa com `B·P1 in`, tabela de portas com a coluna de backup, caixas das controladoras com as portas pintadas, reservas) e **corrente** (cabinets `C7·01`, percurso e etiqueta `C7 · L1` na cor da fase, tabela de circuitos com a saída do quadro). O desenho vem de `core/ledview.ts` (o mesmo da app, em tema claro).
+
+**Folha de diagrama de sinal** (sempre que haja ecrãs LED; se o separador Diagrama nunca foi gerado, gera-se a partir do LED Project)
 - Nós, portas e ligações com cor por tipo de sinal, e legenda.
+
+**Folha de projeção** (1.6.0, uma por superfície com projetores ligados; depois da folha de estruturas truss)
+- Superfície à maior escala normalizada, contorno e nome de cada projetor, zonas por cobrir a vermelho, overlaps hachurados com cota em metros e píxeis, cotas da superfície e tabela dos projetores.
 
 **Folhas seguintes — Mapas** (paginação automática)
 - Mapa de projetores, mapa de paredes LED, superfícies, lista de material, quadro elétrico, avisos.
@@ -313,8 +324,8 @@ Núcleo de cálculo testado · base de dados · protótipo 3D · PDF A3 · shell
   - **Saídas:** Socapex = 6 vias; CEE 16 A e Schuko = 1 via. As fases rodam L1 → L2 → L3 pelas vias.
   - **`powerPlan`:**
     1. aplica primeiro as escolhas à mão (`pins`: «parede:circuito» → via, ou '' para nenhuma);
-    2. depois liga cada circuito à via livre que deixa a fase menos carregada, preferindo quadros abaixo de 80 %;
-    3. avisa quando uma fase passa de 80 % ou quando há circuitos sem saída.
+    2. depois liga cada circuito à via livre que deixa a fase menos carregada, preferindo quadros abaixo de 95 % (`PHASE_LIMIT`, 5 % de folga);
+    3. avisa quando uma fase passa de 95 % ou quando há circuitos sem saída.
 - **PDF (`pdf/assembly.ts`):**
   - folhas de montagem por parede (sinal e corrente);
   - folha dos quadros;
@@ -370,6 +381,17 @@ Núcleo de cálculo testado · base de dados · protótipo 3D · PDF A3 · shell
     - `Pixera.Projectors.getProjectorNames` e `getProjectorWithName` (dá o handle);
     - `Pixera.Projectors.Projector.setPosition`, `setRotation`, `setResolution`, `setThrowRatio`, `setHorizontalLensShift` e `setVerticalLensShift`.
   - **Segurança:** o IPC só aceita métodos `Pixera.*` e o anfitrião e a porta escritos pelo utilizador.
+
+### Página de Projeção (1.6.0)
+
+- **Núcleo** (`core/projplan.ts`, sobre `core/mpcdi.ts`): `projectionPlan(project, cat, surfaceId, {res})` dá, por superfície, o panorama (`fitBuffer`: máx. 16 384 px de lado e 100 Mpx), a região de cada projetor (`MpcdiRegion`: retângulo no panorama, grelha de warp, alpha de blend, raster nativo), os overlaps (`measure.ts`), a fração por cobrir (`1 − lux.coverage`) e os avisos. `surfaceBuffer` é a atribuição do MPCDI (`assignRegions`) a uma só superfície: a página de Projeção e o MPCDI nunca divergem.
+- **Recorte** (`sliceProjector`): para cada píxel do raster do projetor procura, pelo warp, o ponto do panorama que ele ilumina (bilinear) e multiplica pelo alpha (gama 2,2). Warp 0..1 com origem em cima à esquerda, linha 0 em baixo; alpha de cima para baixo. O PNG de cada projetor é o raster nativo, antes do warp interno do projetor.
+- **Distância** (`setThrowDistance`): move o projetor ao longo do eixo ótico até o plano da imagem ficar à distância pedida (secante, tolerância 1 mm); se a imagem deixa de atingir a superfície, repõe a posição e avisa.
+- **Grelha** (`gridModel`, `renderPanorama`): no máximo 500 linhas por eixo, marca maior de 5 em 5; passo em metros ou em píxeis.
+- **Exportação:** `panorama.png`, um PNG por projetor ligado (nomes únicos, só letras, dígitos, espaço e `._-`) e `projecao.json` (superfície, panorama, projetores com `rectPx`, resolução, TR, distância, overlaps), em PNG soltos ou em ZIP.
+- **Saída:** `openImageOutput` (`app/projectionOut.ts`), janela sem menus, 1:1 a partir do canto superior esquerdo, clique = ecrã inteiro, A = ajustar/1:1.
+- **PDF** (`pdf/projection.ts`): uma folha por superfície com projetores ligados, depois das folhas de estruturas truss; escala normalizada, contornos, zonas por cobrir, overlaps hachurados e cotados (m e px), cotas da superfície e tabela (projetor, modelo, lente, TR, distância, imagem, píxel, raster, posição no panorama, overlaps; máx. 18 linhas).
+- **Limites:** o panorama tem no máximo 16 384 px de lado e 100 Mpx (superfícies enormes à densidade do projetor mais fino ficam com menos píxeis por metro e o plano avisa); a folha de PDF lista até 18 projetores por superfície.
 
 ### Bloco D — apresentação ao cliente
 
@@ -453,4 +475,4 @@ Núcleo de cálculo testado · base de dados · protótipo 3D · PDF A3 · shell
 3. **Fabulux e Traulux** — pedir fichas técnicas oficiais; os dados atuais não são do fabricante.
 4. **Licenciamento** — a app vai ser comercial como o MapSim, ou de uso interno?
 
-**LED Project (separador).** Ambiente 2D independente da cena 3D: `project.ledProject` guarda ecrãs (`screens`), cabinets genéricos (`customCabinets`) e o intervalo entre ecrãs no canvas. Unidades em milímetros, origem em baixo à esquerda e Y para cima; o canvas em píxeis tem origem em cima à esquerda. Cada peça tem cabinet, posição, rotação e espelho. Fase 1: só cabinets retangulares (BD de LED, genéricos criados, copiados ou importados por JSON); o desenho encosta as peças às vizinhas a 100 mm e à grelha de 50 mm; os totais (tamanho, resolução, cabinets, área, peso, potência máxima e média) e o canvas total recalculam-se a cada alteração. Peças sobrepostas (encostar é permitido), cabinets em falta, passos diferentes e chão misturado com parede geram avisos. A resolução de peças especiais deduz-se por medida ÷ passo real, arredondada (`data/ledpieces.json`, valores marcados como deduzidos). Fase 2: além de retângulos, as peças podem ser triângulos (meio quadrado, ângulo recto em baixo à esquerda antes de rodar), quartos de círculo (quarto de elipse se a caixa não for quadrada) e tiras, com rotação de 90° em 90° e espelho (aplicado antes da rotação); a sobreposição calcula-se pela forma real (dois meios quadrados complementares só encostam) e a resolução guardada é a da caixa que envolve a forma. A cablagem dos ledwalls da cena 3D continua acessível dentro do separador.
+**LED Project (separador).** Ambiente 2D independente da cena 3D: `project.ledProject` guarda ecrãs (`screens`), cabinets genéricos (`customCabinets`) e o intervalo entre ecrãs no canvas. Unidades em milímetros, origem em baixo à esquerda e Y para cima; o canvas em píxeis tem origem em cima à esquerda. Cada peça tem cabinet, posição, rotação e espelho. Fase 1: só cabinets retangulares (BD de LED, genéricos criados, copiados ou importados por JSON); o desenho encosta as peças às vizinhas a 100 mm e à grelha de 50 mm; os totais (tamanho, resolução, cabinets, área, peso, potência máxima e média) e o canvas total recalculam-se a cada alteração. Peças sobrepostas (encostar é permitido), cabinets em falta, passos diferentes e chão misturado com parede geram avisos. A resolução de peças especiais deduz-se por medida ÷ passo real, arredondada (`data/ledpieces.json`, valores marcados como deduzidos). Fase 2: além de retângulos, as peças podem ser triângulos (meio quadrado, ângulo recto em baixo à esquerda antes de rodar), quartos de círculo (quarto de elipse se a caixa não for quadrada) e tiras, com rotação de 90° em 90° e espelho (aplicado antes da rotação); a sobreposição calcula-se pela forma real (dois meios quadrados complementares só encostam) e a resolução guardada é a da caixa que envolve a forma. Fase 3: cada ecrã tem `wiring` (`core/ledwiring.ts`, os campos do `LedWiring` do 3D com as cadeias em ids de peças) e `core/ledsignal.ts` calcula, sem tocar em `wiring.ts`, as faixas de peças (intervalos que se sobrepõem de forma estrita ficam juntos), as cadeias automáticas de sinal e de corrente em serpentina (iguais às do 3D em grelha regular), a carga por porta como a área em píxeis do retângulo que envolve as peças da cadeia (a soma com passos diferentes; regra do LEDraw, ainda por confirmar no VMP), as controladoras necessárias (portas, píxeis, entrada), o backup (portas livres ou controladora), as reservas e os circuitos com `tensão × disjuntor × 0,8`. Os avisos de sinal e de corrente vêm separados. As vistas "Sinal" e "Power" desenham o percurso por cadeia; a interface só oferece o modo automático (o modelo já guarda cadeias manuais). Fibra, divisão automática em fatias e edição manual ficam para depois. Fase 4: o Diagrama ganha nós `ledscreen` (`DiagNode.ref` = id do ecrã), com as portas de dados e de backup calculadas pelo `analyzeScreen`, subtítulo `Ecrã LED · MG10 1.9 × 8 · …`, lista «Do LED Project» e geração das controladoras, do backup e das reservas no diagrama base (sem fibra); os nós `ledwall` da cena 3D ficam como estavam. Fase 4b: o nó `ledscreen` mostra o desenho do ecrã (`core/ledscreenart.ts`: formas reais das peças pintadas pela cadeia de sinal, círculos S1…Sn no início de cada cadeia), as portas de dados chamam-se S1…Sn com a cor da cadeia, os cabos de backup têm cor própria (`BACKUP_COLOR`) e o Diagrama tem o seletor Sinal | Power, em que Power é uma árvore gerada (`core/powerdiagram.ts`: Rede → quadros → circuitos CE, mais o equipamento com W e A; página «Diagrama de power» no PDF). Cada ecrã tem `pattern` (as opções do pattern do ledwall 3D) e `patternOn`: com o botão «Test pattern» ligado o centro mostra só o pattern à resolução do ecrã, recortado às formas das peças (xadrez por coloração gulosa das peças vizinhas, por porta S ou circuito CE, barras, cinzentos, rampa, cor sólida, etiquetas, percurso do cabo e guias); os sinais dinâmicos ficam para a vista 3D. A cablagem dos ledwalls da cena 3D continua acessível dentro do separador.

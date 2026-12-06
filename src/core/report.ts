@@ -6,8 +6,10 @@ import { LuxMap, ProjectorResult, analyzeProjector, projectorsOf, surfaceLuxMap,
 import { occludersOf } from './occlusion';
 import { LedSpacing, LedWallResult, analyzeLedWall, ledSpacing } from './led';
 import { surfaceArea, surfaceSize } from './surface';
-import { WiringResult, analyzeWiring } from './wiring';
-import { PowerPlan, powerPlan } from './power';
+import { BOARD_TYPES, PowerPlan, powerPlan } from './power';
+import { ledDevices, screenCircuits } from './ledpower';
+import { cabinetList, ledProjectOf, screenTotals } from './ledproject';
+import { analyzeLedProject } from './ledgroup';
 import { TRUSS_NOTE, TrussResult, analyzeTruss, projectorsOnTruss, trussWorld } from './truss';
 import { boxKg, findJoints, seriesOf, trussPart } from './trussparts';
 import { StructureDims, allPieces, structureDims, structurePieces } from './structure';
@@ -75,7 +77,6 @@ export interface Analysis {
   /** Altura ao chão e distância às paredes vizinhas (mesma ordem de `ledWalls`). */
   ledSpacing: LedSpacing[];
   /** Cablagem de cada ledwall (mesma ordem de `ledWalls`). */
-  wiring: WiringResult[];
   surfaces: SurfaceResult[];
   /** Quadros elétricos, saídas e fases dos circuitos LED. */
   power: PowerPlan;
@@ -107,10 +108,6 @@ export function analyzeProject(project: Project, cat: Catalog, mapRes: [number, 
     .filter((i): i is LedWallItem => i.type === 'ledwall')
     .map((l) => analyzeLedWall(l, cat, project.settings));
   const ledSp = ledSpacing(project.items.filter((i): i is LedWallItem => i.type === 'ledwall'), ledWalls);
-  const wiring = project.items
-    .filter((i): i is LedWallItem => i.type === 'ledwall')
-    .map((l) => analyzeWiring(l, cat, project.settings))
-    .filter((w): w is WiringResult => w !== null);
   // A luz pára no primeiro obstáculo (tela, ledwall, estrado): os obstáculos calculam-se uma vez para todas as superfícies.
   const occ = occludersOf(project, cat);
   const surfaces = surfacesOf(project).map((s: SurfaceItem) => ({
@@ -198,32 +195,29 @@ export function analyzeProject(project: Project, cat: Catalog, mapRes: [number, 
   });
   const mixed = joints.filter((j) => j.mixed);
 
-  // Controladoras LED pedidas pela cablagem e restante equipamento do diagrama de sinal.
-  const devices = new Map<string, number>();
-  const addDev = (d: { id: string } | null | undefined, n: number) => { if (d && n > 0) devices.set(d.id, (devices.get(d.id) ?? 0) + n); };
-  for (const w of wiring) {
-    addDev(w.processor, w.processorsNeeded);
-    addDev(w.backup.processor, w.backup.processors);
-    addDev(w.spares.processor, w.spares.count);
-    if (w.fiber) addDev(w.fiber.converter, w.fiber.units);
-  }
-  for (const n of project.diagram?.nodes ?? []) {
-    const d = n.kind === 'device' ? cat.device(n.device ?? '') : undefined;
-    if (d && !d.led) devices.set(d.id, (devices.get(d.id) ?? 0) + 1);
-  }
+  // Ecrãs do LED Project: tiles, área, peso e corrente dos circuitos (a cena 3D já não leva ledwalls com circuitos).
+  const cabs = cabinetList(project, cat), lpr = ledProjectOf(project), pplan = powerPlan(project, screenCircuits(project, cat));
+  const lpTotals = lpr.screens.map((sc) => screenTotals(sc, cabs));
+  const lpPanels = lpTotals.reduce((a, t) => a + t.pieces, 0), lpAreaM2 = lpTotals.reduce((a, t) => a + t.areaM2, 0), lpKg = lpTotals.reduce((a, t) => a + t.kg, 0);
+  const lpPowerW = pplan.circuits.reduce((a, c) => a + c.watts, 0);
+  // Ledwalls enviados do LED Project contam-se pelo ecrã de origem: do 3D só entra a estrutura.
+  const fromScreen = (i: LedWallItem | undefined): boolean => !!i?.source && lpr.screens.some((s) => s.id === i.source!.screen);
+  const own = ledWalls.filter((l) => !fromScreen(project.items.find((i) => i.id === l.id) as LedWallItem | undefined));
+  // Controladoras LED dos ecrãs do LED Project e restante equipamento do diagrama de sinal.
+  const devices = ledDevices(project, cat);
   const devicePowerW = [...devices].reduce((a, [id, qty]) => a + (cat.device(id)?.powerW ?? 0) * qty, 0);
 
   const powerMaxW =
-    projectors.reduce((a, p) => a + p.powerW, 0) + ledWalls.reduce((a, l) => a + l.powerMaxW, 0) + devicePowerW;
+    projectors.reduce((a, p) => a + p.powerW, 0) + own.reduce((a, l) => a + l.powerMaxW, 0) + devicePowerW + lpPowerW;
   const currentA = powerMaxW / project.settings.mainsVoltage;
   const totals: Totals = {
     projectors: projectors.length,
-    ledPanels: ledWalls.reduce((a, l) => a + l.panels, 0),
-    ledAreaM2: ledWalls.reduce((a, l) => a + l.areaM2, 0),
+    ledPanels: own.reduce((a, l) => a + l.panels, 0) + lpPanels,
+    ledAreaM2: own.reduce((a, l) => a + l.areaM2, 0) + lpAreaM2,
     powerMaxW,
     currentA,
     perPhaseA: currentA / 3,
-    weightKg: projectors.reduce((a, p) => a + p.weightKg, 0) + ledWalls.reduce((a, l) => a + l.weightKg, 0) + trusses.reduce((a, t) => a + t.weightKg, 0) + trussParts.reduce((a, p) => a + p.kg, 0) + rigs.reduce((a, r) => a + r.hardwareKg + r.ballastKg, 0) + stages.reduce((a, s) => a + s.weightKg, 0),
+    weightKg: projectors.reduce((a, p) => a + p.weightKg, 0) + own.reduce((a, l) => a + l.weightKg, 0) + lpKg + trusses.reduce((a, t) => a + t.weightKg, 0) + trussParts.reduce((a, p) => a + p.kg, 0) + rigs.reduce((a, r) => a + r.hardwareKg + r.ballastKg, 0) + stages.reduce((a, s) => a + s.weightKg, 0),
     btuH: powerMaxW * 3.412,
   };
 
@@ -243,7 +237,7 @@ export function analyzeProject(project: Project, cat: Catalog, mapRes: [number, 
       if (p && f && !f.integrated) push('Frame de rigging', p.brand, f.order ? `${f.name} (${f.order})` : f.name, 1);
     } else if (item.type === 'ledwall') {
       const d = cat.led(item.panel);
-      if (d) push('Painel LED', d.brand, d.model, Math.round(item.cols) * Math.round(item.rows));
+      if (d && !fromScreen(item)) push('Painel LED', d.brand, d.model, Math.round(item.cols) * Math.round(item.rows));
     }
   }
 
@@ -268,17 +262,19 @@ export function analyzeProject(project: Project, cat: Catalog, mapRes: [number, 
   for (const r of rigs) for (const l of r.bom) push('Estrutura LED', '—', l.name, l.qty);
   for (const st of stages) for (const l of st.bom) push('Estrado', 'Prolyte', l.name, l.qty);
 
+  // Tiles do LED Project por modelo.
+  for (const [id, qty] of lpTotals.flatMap((t) => t.byCabinet).reduce((m, b) => m.set(b.id, (m.get(b.id) ?? 0) + b.count), new Map<string, number>())) {
+    const c = cabs.find((x) => x.id === id);
+    if (c) push('Painel LED', c.brand, `${c.model} (${c.res[0]}px/${c.res[1]}px)`, qty);
+  }
   for (const [id, qty] of devices) {
     const d = cat.device(id)!;
     push(d.category, d.brand, d.model, qty);
   }
-  for (const w of wiring)
-    if (w.fiber?.links.length)
-      push('Cabo', '—', `Fibra LC duplex ${w.fiber.mode === 'SM' ? 'single mode OS2' : 'multimode OM3/OM4'} ${w.fiber.lengthM} m`, w.fiber.links.length);
-
   // Quadros elétricos e cabos de alimentação dos circuitos LED.
-  const pplan = powerPlan(project, wiring);
-  for (const b of pplan.boards) push('Quadro elétrico', '—', `${b.board.name} — ${b.board.amps} A ${b.board.phases === 3 ? 'trifásico' : 'monofásico'}`, 1);
+  for (const b of pplan.boards.filter((x) => x.used > 0)) push('Quadro elétrico', '—', `${b.board.name} — ${b.board.amps} A ${b.board.phases === 3 ? 'trifásico' : 'monofásico'}`, 1);
+  const boardsByType = new Map<string, number>();
+  for (const b of pplan.boards) boardsByType.set(b.board.type, (boardsByType.get(b.board.type) ?? 0) + 1);
   const socaUsed = new Set(pplan.circuits.filter((c) => c.slot?.kind === 'soca').map((c) => `${c.slot!.board}:${c.slot!.outlet}`));
   if (socaUsed.size) push('Cabo', '—', 'Multicore Socapex 19 pinos + breakout 6× (por saída usada)', socaUsed.size);
   const cee = pplan.circuits.filter((c) => c.slot && c.slot.kind !== 'soca').length;
@@ -293,11 +289,18 @@ export function analyzeProject(project: Project, cat: Catalog, mapRes: [number, 
   }
   for (const [id, n] of used) { const p = cat.projector(id); if (p?.stock !== undefined && n > p.stock) stockWarnings.push({ item: 'Stock', text: `${p.brand} ${p.model}: ${n} no projeto e ${p.stock} em stock.` }); }
   for (const [id, n] of usedLens) { const l = cat.lens(id); if (l?.stock !== undefined && n > l.stock) stockWarnings.push({ item: 'Stock', text: `Lente ${l.brand} ${l.model}: ${n} no projeto e ${l.stock} em stock.` }); }
+  for (const [type, n] of boardsByType) { const t = BOARD_TYPES[type]; if (t && n > t.stock) stockWarnings.push({ item: 'Stock', text: `${t.name}: ${n} no projeto e ${t.stock} em stock.` }); }
+  const anAll = analyzeLedProject(lpr, cabs, cat, project.settings), seenWarn = new Set<string>();
+  // ecrãs que partilham o sinal repetem os mesmos avisos de sinal: mostra-se cada texto uma vez
+  const screenWarnings = lpr.screens.flatMap((s) => {
+    const an = anAll.get(s.id)!;
+    return [...an.warnings, ...an.powerWarnings].filter((t) => !t.startsWith('Sem controladora') && !seenWarn.has(t) && (seenWarn.add(t), true)).map((text) => ({ item: s.name, text }));
+  });
   const warnings = [
     ...stockWarnings,
     ...projectors.flatMap((p) => p.warnings.map((text) => ({ item: p.name, text }))),
     ...ledWalls.flatMap((l) => l.warnings.map((text) => ({ item: l.name, text }))),
-    ...wiring.flatMap((w) => w.warnings.filter((t) => !t.startsWith('Sem controladora')).map((text) => ({ item: w.name, text }))),
+    ...screenWarnings,
     ...pplan.warnings.map((text) => ({ item: 'Energia', text })),
     ...trusses.flatMap((t) => t.warnings.map((text) => ({ item: t.name, text }))),
     ...structures.flatMap((s) => s.warnings.map((text) => ({ item: s.name, text }))),
@@ -309,5 +312,5 @@ export function analyzeProject(project: Project, cat: Catalog, mapRes: [number, 
     ...stages.flatMap((st) => st.warnings.map((text) => ({ item: st.name, text }))),
     ...(stages.length ? [{ item: 'Estrados', text: STAGE_NOTE }] : []),
   ];
-  return { projectors, ledWalls, ledSpacing: ledSp, wiring, power: pplan, trusses, trussParts, structures, rigs, stages, surfaces, totals, bom: [...lines.values()], warnings };
+  return { projectors, ledWalls, ledSpacing: ledSp, power: pplan, trusses, trussParts, structures, rigs, stages, surfaces, totals, bom: [...lines.values()], warnings };
 }

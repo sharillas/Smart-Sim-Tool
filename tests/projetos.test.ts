@@ -15,26 +15,6 @@ const wall = (backup: 'none' | 'ports' | 'processor'): LedWallItem => ({
   pos: [0, 1.5, 0], rot: [0, 0, 0], wiring: { ...defaultWiring(), processor: 'novastar-mctrl-r5', backup },
 });
 
-test('Diagrama: controladora de backup (espelho) e portas de backup ligadas à parede', () => {
-  for (const mode of ['processor', 'ports'] as const) {
-    const p = { ...emptyProject(), items: [wall(mode)] };
-    const d = generateDiagram(p, cat);
-    const wn = d.nodes.find((n) => n.kind === 'ledwall')!;
-    const bk = nodePorts(wn, p, cat).find((g) => g.id === 'in-led-b');
-    assert.ok(bk && bk.count > 0, `${mode}: entrada de backup na parede`);
-    const links = d.links.filter((l) => l.to.node === wn.id && l.to.port === 'in-led-b');
-    assert.equal(links.length, bk!.count, `${mode}: uma ligação por cadeia`);
-    const mirrors = d.nodes.filter((n) => n.label.includes('(backup)'));
-    if (mode === 'processor') {
-      assert.ok(mirrors.length >= 1, 'controladora espelho no diagrama');
-      assert.ok(links.every((l) => mirrors.some((m) => m.id === l.from.node)));
-    } else assert.equal(mirrors.length, 0, 'no anel as portas de backup são da mesma controladora');
-  }
-  const none = { ...emptyProject(), items: [wall('none')] };
-  const wn = generateDiagram(none, cat).nodes.find((n) => n.kind === 'ledwall')!;
-  assert.ok(!nodePorts(wn, none, cat).some((g) => g.id === 'in-led-b'));
-});
-
 test('Projeto só de LED e projeto só de projetores: análise e PDF completos', async () => {
   const led = { ...emptyProject(), items: [wall('none')] };
   const s: SurfaceItem = { id: 's', type: 'surface', name: 'Tela', shape: 'plane', width: 10, height: 3.5, radius: 0, arcDeg: 0, convex: false, twoSided: false, gain: 1, pos: [0, 3.25, 0], rot: [0, 0, 0] };

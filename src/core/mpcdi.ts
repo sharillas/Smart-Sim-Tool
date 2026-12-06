@@ -90,6 +90,8 @@ export function pfm(w: number, h: number, xy: Float32Array): Uint8Array {
 // ── MPCDI ──────────────────────────────────────────────────────────────────
 export interface MpcdiRegion {
   id: string;
+  /** Id do projetor do projeto a que a região pertence. */
+  projector: string;
   name: string;
   surface: string;
   res: [number, number];
@@ -105,13 +107,28 @@ export interface MpcdiBuffer { id: string; name: string; res: [number, number]; 
 
 const safeId = (s: string) => s.replace(/[^A-Za-z0-9_-]+/g, '_') || 'x';
 
-/**
- * Calcula buffers e regiões. Cada projetor ligado vai para a superfície que mais ocupa no raster.
- * A grelha de warp tem no máximo 32×32 (nível 1 de geometria, o que o WATCHOUT aceita).
- */
-export function mpcdiData(project: Project, cat: Catalog, grid = 32, alphaW = 480): { buffers: MpcdiBuffer[]; warnings: string[] } {
+/** Limita a resolução de um buffer ao lado e à área máximos (browsers recusam canvas maiores), mantendo a proporção. */
+export function fitBuffer(res: [number, number], maxSide = 16384, maxArea = 100_000_000): { res: [number, number]; scaled: boolean } {
+  const [w, h] = res;
+  const fSide = maxSide / Math.max(w, h), fArea = Math.sqrt(maxArea / (w * h));
+  const f = Math.min(1, fSide, fArea);
+  if (f >= 1) return { res: [Math.max(1, w), Math.max(1, h)], scaled: false };
+  const cut = f === fSide ? Math.round : Math.floor;
+  return { res: [Math.max(1, cut(w * f)), Math.max(1, cut(h * f))], scaled: true };
+}
+
+interface Assigned {
+  bySurf: Map<string, MpcdiRegion[]>;
+  /** Píxeis por metro do projetor mais fino que usa cada superfície. */
+  density: Map<string, number>;
+  /** `surface` = superfície a que o aviso diz respeito (null = projetor sem superfície). */
+  warnings: { surface: string | null; text: string }[];
+}
+
+/** Cada projetor ligado vai para a superfície que mais ocupa no raster; calcula a região (warp e blend) de cada um. */
+function assignRegions(project: Project, cat: Catalog, grid: number, alphaW: number): Assigned {
   const surfaces = surfacesOf(project);
-  const warnings: string[] = [];
+  const warnings: Assigned['warnings'] = [];
   const bySurf = new Map<string, MpcdiRegion[]>();
   const density = new Map<string, number>();
   const usedIds = new Set<string>();
@@ -119,7 +136,6 @@ export function mpcdiData(project: Project, cat: Catalog, grid = 32, alphaW = 48
     if (!item.on) continue;
     const o = resolveOptics(item, cat);
     if (!o) continue;
-    if (item.warp?.on) warnings.push(`${item.name}: o warp/keystone interno é ignorado (o MPCDI descreve o raster inteiro).`);
     const [rw, rh] = o.projector.res;
     const gw = grid, gh = Math.max(2, Math.min(grid, Math.round((grid * rh) / rw) + 1));
     const hits = new Array<{ u: number; v: number; s: string } | null>(gw * gh).fill(null);
@@ -132,10 +148,11 @@ export function mpcdiData(project: Project, cat: Catalog, grid = 32, alphaW = 48
         votes.set(h.surfaceId, (votes.get(h.surfaceId) ?? 0) + 1);
       }
     const best = [...votes].sort((a, b) => b[1] - a[1])[0];
-    if (!best) { warnings.push(`${item.name}: não atinge nenhuma superfície — fica de fora.`); continue; }
+    if (item.warp?.on) warnings.push({ surface: best?.[0] ?? null, text: `${item.name}: o warp/keystone interno é ignorado (o MPCDI descreve o raster inteiro).` });
+    if (!best) { warnings.push({ surface: null, text: `${item.name}: não atinge nenhuma superfície — fica de fora.` }); continue; }
     const sid = best[0];
     const mine = hits.map((x) => (x && x.s === sid ? x : null));
-    if (best[1] < mine.length * 0.98) warnings.push(`${item.name}: parte do raster cai fora de ${surfaces.find((s) => s.id === sid)?.name}; essa parte fica a preto (alpha 0).`);
+    if (best[1] < mine.length * 0.98) warnings.push({ surface: sid, text: `${item.name}: parte do raster cai fora de ${surfaces.find((s) => s.id === sid)?.name}; essa parte fica a preto (alpha 0).` });
     let u0 = 1, u1 = 0, v0 = 1, v1 = 0;
     for (const x of mine) if (x) { u0 = Math.min(u0, x.u); u1 = Math.max(u1, x.u); v0 = Math.min(v0, x.v); v1 = Math.max(v1, x.v); }
     const rwN = Math.max(1e-6, u1 - u0), rhN = Math.max(1e-6, v1 - v0);
@@ -157,24 +174,55 @@ export function mpcdiData(project: Project, cat: Catalog, grid = 32, alphaW = 48
     while (usedIds.has(id)) id += '_';
     usedIds.add(id);
     const list = bySurf.get(sid) ?? [];
-    list.push({ id, name: item.name, surface: sid, res: [rw, rh], x: u0, y: 1 - v1, w: rwN, h: rhN, gw, gh, warp, aw, ah, alpha });
+    list.push({ id, projector: item.id, name: item.name, surface: sid, res: [rw, rh], x: u0, y: 1 - v1, w: rwN, h: rhN, gw, gh, warp, aw, ah, alpha });
     bySurf.set(sid, list);
     // Densidade do buffer: o píxel mais fino dos projetores que o usam.
     const r = analyzeProjector(item, project, cat);
     if (r.pixelMm) density.set(sid, Math.max(density.get(sid) ?? 0, 1000 / r.pixelMm.avg));
   }
+  return { bySurf, density, warnings };
+}
+
+/** Resolução automática do buffer de uma superfície: o tamanho desenvolvido na densidade do projetor mais fino. */
+function autoRes(s: SurfaceItem, density: Map<string, number>): [number, number] {
+  const { w, h } = surfaceSize(s);
+  const k = density.get(s.id) ?? 1000;
+  return [Math.round(w * k), Math.round(h * k)];
+}
+
+/**
+ * Calcula buffers e regiões. Cada projetor ligado vai para a superfície que mais ocupa no raster.
+ * A grelha de warp tem no máximo 32×32 (nível 1 de geometria, o que o WATCHOUT aceita).
+ */
+export function mpcdiData(project: Project, cat: Catalog, grid = 32, alphaW = 480): { buffers: MpcdiBuffer[]; warnings: string[] } {
+  const surfaces = surfacesOf(project);
+  const { bySurf, density, warnings: tagged } = assignRegions(project, cat, grid, alphaW);
+  const warnings = tagged.map((w) => w.text);
   const buffers: MpcdiBuffer[] = [];
   for (const [sid, regions] of bySurf) {
     const s = surfaces.find((x) => x.id === sid) as SurfaceItem;
-    const { w, h } = surfaceSize(s);
-    const k = density.get(sid) ?? 1000;
-    let bw = Math.round(w * k), bh = Math.round(h * k);
-    const max = 16384;
-    if (Math.max(bw, bh) > max) { const f = max / Math.max(bw, bh); bw = Math.round(bw * f); bh = Math.round(bh * f); warnings.push(`${s.name}: buffer limitado a ${max} px.`); }
-    buffers.push({ id: safeId(s.name), name: s.name, res: [bw, bh], regions });
+    const fit = fitBuffer(autoRes(s, density), 16384, Infinity);
+    if (fit.scaled) warnings.push(`${s.name}: buffer limitado a 16384 px.`);
+    buffers.push({ id: safeId(s.name), name: s.name, res: fit.res, regions });
   }
   if (!buffers.length) warnings.push('Nenhum projetor ligado atinge uma superfície.');
   return { buffers, warnings };
+}
+
+/**
+ * O buffer de uma só superfície (a mesma atribuição de projetores do MPCDI), ou null se nenhum projetor ligado cai nela.
+ * `opts.res` substitui a resolução automática; em ambos os casos o resultado respeita 16 384 px de lado e 100 Mpx de área.
+ */
+export function surfaceBuffer(project: Project, cat: Catalog, surfaceId: string, opts: { grid?: number; alphaW?: number; res?: [number, number] } = {}): { buffer: MpcdiBuffer | null; warnings: string[]; elsewhere: { id: string; name: string; surface: string }[] } {
+  const s = surfacesOf(project).find((x) => x.id === surfaceId);
+  const { bySurf, density, warnings: tagged } = assignRegions(project, cat, opts.grid ?? 32, opts.alphaW ?? 480);
+  const warnings = tagged.filter((w) => w.surface === surfaceId || w.surface === null).map((w) => w.text);
+  const elsewhere = [...bySurf].filter(([sid]) => sid !== surfaceId).flatMap(([sid, rs]) => rs.map((r) => ({ id: r.projector, name: r.name, surface: sid })));
+  const regions = bySurf.get(surfaceId);
+  if (!s || !regions) return { buffer: null, warnings, elsewhere };
+  const fit = fitBuffer(opts.res ?? autoRes(s, density));
+  if (fit.scaled) warnings.push(`${s.name}: resolução do panorama reduzida para ${fit.res[0]}×${fit.res[1]} (máximo 16384 px de lado e 100 Mpx).`);
+  return { buffer: { id: safeId(s.name), name: s.name, res: fit.res, regions }, warnings, elsewhere };
 }
 
 /** Preenche células sem superfície com o vizinho válido mais próximo (o warp não pode ter buracos). */

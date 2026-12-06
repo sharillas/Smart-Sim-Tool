@@ -63,6 +63,9 @@ export interface AppCtx {
   saveLibrary(): void;
   /** Descarrega um ficheiro gerado. */
   download(name: string, data: BlobPart, type: string): void;
+  /** Objeto selecionado na cena e forma de o mudar (a seleção é a mesma em todas as abas). */
+  selected?(): string | null;
+  select?(id: string | null): void;
 }
 
 export interface Tab {
