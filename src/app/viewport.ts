@@ -6,7 +6,7 @@ import { TransformControls } from 'three/examples/jsm/controls/TransformControls
 import { frameOf } from '../core/db';
 import type { Catalog, DbLed } from '../core/db';
 import { DEG, Vec3 } from '../core/math';
-import type { Item, LedWallItem, Project, ProjectorItem, Settings, StageItem, StructureItem, SurfaceItem, TrussItem, Venue } from '../core/model';
+import type { Item, LedShapeItem, LedWallItem, Project, ProjectorItem, Settings, StageItem, StructureItem, SurfaceItem, TrussItem, Venue } from '../core/model';
 import { partColor, segmentColor, trussRuns, chordOffsets, trussLocal, trussPath, trussType, trussWorld } from '../core/truss';
 import { SERIES, findJoints, trussPart } from '../core/trussparts';
 import { allPieces, allTrusses, structureLocalPieces } from '../core/structure';
@@ -19,6 +19,7 @@ import type { Analysis } from '../core/report';
 import { LuxMap, castRay, imageToRaster, surfacesOf } from '../core/coverage';
 import { isVenueId, venueSurfaces } from '../core/presets';
 import { ledColumns } from '../core/led';
+import { shapeGeometry } from '../core/ledshape3d';
 import { surfaceLocal, surfaceWorld } from '../core/surface';
 import { Measure, Overlap, fmtLen } from '../core/measure';
 import { resolveOptics, worldRay } from '../core/optics';
@@ -1079,7 +1080,8 @@ export class Viewport {
       // A estrutura suspensa numa truss depende da altura dessa truss.
       const tr = item.type === 'ledwall' && item.rig?.truss ? allTrusses(project).find((i) => i.id === item.rig!.truss) : undefined;
       const led = item.type === 'ledwall' ? [item.name, item.wiring, project.settings.mainsVoltage, tr ? [tr.pos, tr.model] : 0] : 0;
-      const sig = JSON.stringify({ ...shape, mesh: item.type === 'surface' ? meshId(item.mesh) : 0, led, ways: item.type === 'trusspart' ? ways.get(item.id) : 0 });
+      const shapeGeo = item.type === 'ledshape' ? shapeGeometry(project, this.cat, item.screen) : null;
+      const sig = JSON.stringify({ ...shape, mesh: item.type === 'surface' ? meshId(item.mesh) : 0, led, ways: item.type === 'trusspart' ? ways.get(item.id) : 0, shapeGeo });
       if (h.userData.sig !== sig) {
         for (const c of [...h.children]) { h.remove(c); disposeTree(c); }
         if (item.type === 'surface') this.buildSurface(h, item);
@@ -1088,6 +1090,7 @@ export class Viewport {
         else if (item.type === 'stage') this.buildStage(h, item);
         else if (item.type === 'trusspart') this.buildTrussPart(h, item.part, ways.get(item.id) ?? []);
         else if (item.type === 'structure') this.buildStructure(h, item);
+        else if (item.type === 'ledshape') this.buildLedShape(h, item, shapeGeo);
         else { this.buildLedWall(h, item, project.settings); this.buildRig(h, item, project); }
         h.userData.sig = sig;
         h.userData.mode = undefined;
@@ -1695,6 +1698,21 @@ export class Viewport {
   }
 
   /** Estrado StageDex: tampo de contraplacado com aro de alumínio por deck, 4 pernas Ø48 por deck, EasyRail e escada. */
+  /** Ecrã de LED de forma livre: um polígono por peça do LED Project, de frente para +Z, com o contorno de cada peça. */
+  private buildLedShape(h: THREE.Group, _it: LedShapeItem, geo: ReturnType<typeof shapeGeometry>): void {
+    if (!geo) return;
+    const fill = new THREE.MeshBasicMaterial({ color: 0x16283f, side: THREE.DoubleSide });
+    const edge = new THREE.LineBasicMaterial({ color: 0x5aa9ff });
+    for (const poly of geo.polys) {
+      const shape = new THREE.Shape(poly.map(([x, y]) => new THREE.Vector2(x, y)));
+      const g = new THREE.ShapeGeometry(shape);
+      const mesh = new THREE.Mesh(g, fill);
+      mesh.layers.enable(OCCLUDER);
+      const pts = [...poly, poly[0]].map(([x, y]) => new THREE.Vector3(x, y, 0.002));
+      h.add(mesh, new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), edge));
+    }
+  }
+
   private buildStage(h: THREE.Group, st: StageItem): void {
     const { w, d, deck } = stageSize(st);
     const cols = Math.max(1, Math.round(st.cols)), rows = Math.max(1, Math.round(st.rows));

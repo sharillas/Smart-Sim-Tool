@@ -6,6 +6,7 @@ import { LedScreen, cabinetList, ledProjectOf } from '../core/ledproject';
 import { layoutCanvas } from '../core/ledprojectcanvas';
 import { analyzeLedProject } from '../core/ledgroup';
 import { analyzeScreen, ScreenAnalysis } from '../core/ledsignal';
+import { mergeAnalyses, portPanels } from '../core/ledports';
 import { Scene, combineScenes, creativeScene, pixelScene, powerScene, screenRoles, signalScene, sourceLetter } from '../core/ledview';
 import { drawLegend, drawScene } from './scenepdf';
 import { CHAIN_COLORS, portLabel } from '../core/wiring';
@@ -70,10 +71,13 @@ function unitCard(s: Sheet, x: number, top: number, title: string, ports: number
   s.rect(x, top - h, w, h, 0.25);
   s.text(s.fit(title, 6.2, w + 40, true), x + 1, top - 3.8, 6.2, { bold: true });
   for (let p = 0; p < ports; p++) {
-    const cx = x + 1 + (p % perRow) * C, cy = top - 4.8 - (Math.floor(p / perRow) + 1) * C;
+    const cx = x + 1 + (p % perRow) * C, cy = top - 4.8 - (Math.floor(p / perRow) + 1) * C, jw = C - 0.6;
     const c = cell(p);
-    s.rect(cx, cy, C - 0.6, C - 0.6, 0.12, c ? hex(c.color) : WHITE);
-    s.text(c?.text ?? String(p + 1), cx + (C - 0.6) / 2, cy + 1.1, 5.2, { anchor: 'c', color: c ? WHITE : GREY, bold: !!c?.backup });
+    // Tomada RJ45: corpo (pintado com a cadeia), patilha em cima e fiada de contactos por baixo.
+    s.rect(cx, cy, jw, jw, 0.12, c ? hex(c.color) : WHITE);
+    s.rect(cx + jw * 0.3, cy + jw - 0.9, jw * 0.4, 0.9, 0.08, WHITE);
+    for (let k = 0; k < 4; k++) s.line(cx + 0.6 + k * ((jw - 1.2) / 3), cy + 0.25, cx + 0.6 + k * ((jw - 1.2) / 3), cy + 0.85, 0.1, c ? WHITE : GREY);
+    s.text(c?.text ?? String(p + 1), cx + jw / 2, cy + 1.45, 4.8, { anchor: 'c', color: c ? WHITE : GREY, bold: !!c?.backup });
   }
   return { w, h };
 }
@@ -82,27 +86,19 @@ interface Card { title: string; ports: number; cell: (p: number) => { color: str
 
 /** Controladoras de um ecrã (ou de um grupo de ecrãs fundido): principais, de backup e reservas. Com `base`, os títulos levam a source e o n.º no projeto. */
 function cardsOf(an: ScreenAnalysis, base?: number): Card[] {
-  const eth = an.processor?.led?.ethPorts ?? 0;
-  if (!eth) return [];
-  const bkChain = new Map<number, number>(); // porta de backup → cadeia
-  if (an.backup.mode !== 'none') an.backup.ports.forEach((gi, c) => { if (gi >= 0 && an.data[c]?.pieces.length) bkChain.set(gi, c); });
-  const cards: Card[] = [];
-  for (let u = 0; u < an.processorsNeeded; u++) {
-    const name = `${an.processor!.brand} ${an.processor!.model}`;
-    cards.push({ title: base === undefined ? `${name}${an.processorsNeeded > 1 ? ` #${u + 1}` : ''}` : `Source ${sourceLetter(base + u)} · ${name} #${base + u + 1}`, ports: eth, perRow: Math.min(eth, 16), cell: (p) => {
-      const gi = u * eth + p, chain = an.data[gi];
-      if (chain?.pieces.length) return { color: CHAIN_COLORS[gi % CHAIN_COLORS.length], text: String(p + 1) };
-      return an.backup.mode === 'ports' && bkChain.has(gi) ? { color: BACKUP_COLOR, text: String(p + 1), backup: true } : null;
-    } });
-  }
-  if (an.backup.mode === 'processor' && an.backup.processor?.led) {
-    const be = an.backup.processor.led.ethPorts;
-    for (let u = 0; u < an.backup.processors; u++)
-      cards.push({ title: `Backup — ${an.backup.processor.brand} ${an.backup.processor.model}${an.backup.processors > 1 ? ` #${u + 1}` : ''}`, ports: be, perRow: Math.min(be, 16), cell: (p) => (bkChain.has(u * be + p) ? { color: BACKUP_COLOR, text: String(p + 1), backup: true } : null) });
-  }
-  const spare = an.spares.processor ?? an.processor;
-  for (let u = 0; u < an.spares.count; u++) cards.push({ title: `Reserva — ${spare!.brand} ${spare!.model}`, ports: eth, perRow: Math.min(eth, 16), cell: () => null });
-  return cards;
+  return portPanels(an).map((panel): Card => {
+    const main = panel.kind === 'main';
+    const name = main && base !== undefined ? `Source ${sourceLetter(base + panel.unit - 1)} · ${panel.title.replace(/ #\d+$/, '')} #${base + panel.unit}` : panel.title;
+    const used = panel.kind === 'spare' ? '' : ` · ${panel.usedPrimary + panel.usedBackup}/${panel.ports.length}`;
+    return {
+      title: `${name}${used}`, ports: panel.ports.length, perRow: Math.min(panel.ports.length, 16),
+      cell: (p) => {
+        const q = panel.ports[p];
+        if (q.role === 'primary') return { color: CHAIN_COLORS[(q.chain ?? 0) % CHAIN_COLORS.length], text: String(q.n) };
+        return q.role === 'backup' ? { color: BACKUP_COLOR, text: String(q.n), backup: true } : null;
+      },
+    };
+  });
 }
 
 /** Desenha as controladoras em linhas que quebram à largura da coluna da direita; devolve as que não couberam. */
@@ -120,13 +116,6 @@ function drawCards(s: Sheet, cards: Card[], top: number, bottom: number): number
   return cards.length - drawn;
 }
 
-/** Análise de um grupo de ecrãs que partilham controladoras como se fosse uma só: as portas levam as peças de todos. */
-function merged(list: ScreenAnalysis[]): ScreenAnalysis {
-  if (list.length === 1) return list[0];
-  const f = list[0];
-  return { ...f, data: f.data.map((c, i) => ({ ...c, pieces: list.flatMap((a) => a.data[i]?.pieces ?? []) })), processorsNeeded: list.reduce((n, a) => n + a.processorsNeeded, 0), spares: { ...f.spares, count: list.reduce((n, a) => n + a.spares.count, 0) } };
-}
-
 interface ScreenScenes { scr: LedScreen; an: ScreenAnalysis; sig: Scene; pow: Scene }
 
 /** Uma folha com o sinal de todos os ecrãs: desenho, tabela das cadeias, controladoras (por source) e avisos. */
@@ -136,7 +125,7 @@ function signalSheetAll(s: Sheet, items: ScreenScenes[], roles: Map<string, stri
   s.text(s.fit('LED Project — sinal (todos os ecrãs)', 11, A.w, true), A.x, FRAME.y1 - 9, 11, { bold: true });
   const groups: ScreenAnalysis[][] = [];
   for (const it of items) { const g = groups.find((x) => x[0].group.base === it.an.group.base && x[0].group.size === it.an.group.size); if (g) g.push(it.an); else groups.push([it.an]); }
-  const cards = groups.flatMap((g) => cardsOf(merged(g), g[0].group.base));
+  const cards = groups.flatMap((g) => cardsOf(mergeAnalyses(g), g[0].group.base));
   const chains = items.reduce((n, i) => n + i.an.data.filter((c) => c.pieces.length).length, 0);
   s.text(`${items.length} ecrã(s) · ${items.reduce((n, i) => n + i.an.processorsNeeded, 0)} controladora(s) · ${chains} cadeia(s) de sinal`, A.x, FRAME.y1 - 13.5, 7, { color: GREY });
   const all = combineScenes(items.map((i) => ({ title: `${role(i.scr)} (${i.an.resX} × ${i.an.resY} px)`, scene: i.sig })), A.w / (A.top - A.bottom));

@@ -15,6 +15,10 @@
     "audioeffetti": {
       "t": "Audio Effetti — ficha YES TECH MG13 (distribuidor; peso, dimensões e consumo)",
       "u": "https://audioeffetti.com/en/"
+    },
+    "yesInteractive": {
+      "t": "YES TECH — Interactive Dance Floor (página do fabricante: passo 3,9 / 4,8 / 5,9 mm, cabinet 500 × 500 × 73 mm)",
+      "u": "https://www.yes-led.com/product-33-interactive-dance-floor.html"
     }
   },
   "pieces": [
@@ -162,6 +166,58 @@
       "floor": {
         "loadKg": 4600,
         "note": "Dado do fabricante, com a máscara de chão; a página não indica a base da carga."
+      }
+    },
+    {
+      "id": "yestech-dancefloor-48",
+      "brand": "YES TECH",
+      "model": "MG Dance Floor 4.8",
+      "kind": "rect",
+      "category": "floor",
+      "w": 500,
+      "h": 500,
+      "d": 73,
+      "res": [
+        104,
+        104
+      ],
+      "pitch": 4.8,
+      "kg": 6.0,
+      "power": {
+        "max": 175,
+        "avg": 58.8
+      },
+      "source": "yesInteractive",
+      "estimate": true,
+      "note": "Cabinet de chão 500 × 500 × 73 mm e passo 4.8 mm da página do fabricante. Resolução deduzida (500 ÷ 4.8 px). Peso e consumo não vêm indicados: usam-se os do MG Dance Floor 3.9 (inferência); a carga também não é indicada para este passo.",
+      "floor": {
+        "note": "Carga não indicada pelo fabricante para este passo; o MG Dance Floor 3.9 indica 4600 kg."
+      }
+    },
+    {
+      "id": "yestech-dancefloor-59",
+      "brand": "YES TECH",
+      "model": "MG Dance Floor 5.9",
+      "kind": "rect",
+      "category": "floor",
+      "w": 500,
+      "h": 500,
+      "d": 73,
+      "res": [
+        85,
+        85
+      ],
+      "pitch": 5.9,
+      "kg": 6.0,
+      "power": {
+        "max": 175,
+        "avg": 58.8
+      },
+      "source": "yesInteractive",
+      "estimate": true,
+      "note": "Cabinet de chão 500 × 500 × 73 mm e passo 5.9 mm da página do fabricante. Resolução deduzida (500 ÷ 5.9 px). Peso e consumo não vêm indicados: usam-se os do MG Dance Floor 3.9 (inferência); a carga também não é indicada para este passo.",
+      "floor": {
+        "note": "Carga não indicada pelo fabricante para este passo; o MG Dance Floor 3.9 indica 4600 kg."
       }
     }
   ]

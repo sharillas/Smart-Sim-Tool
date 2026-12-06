@@ -71,4 +71,6 @@ export interface AppCtx {
 export interface Tab {
   render(): void;
   deleteSelected?(): boolean;
+  /** Chamado quando se abre outro projeto: larga o que o separador guardou só em memória (ficheiros carregados, seleções). */
+  reset?(): void;
 }

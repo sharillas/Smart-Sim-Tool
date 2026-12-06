@@ -1,10 +1,8 @@
 // Panorama da superfície (a grelha que se põe em sinal nos projetores ou no media server) e exportação:
 // um PNG da superfície inteira e um PNG por projetor, recortado do panorama com o warp e o blend do MPCDI.
-import type { Catalog } from '../core/db';
-import type { Project } from '../core/model';
 import { PROJECTOR_COLORS } from '../core/model';
 import { zip } from '../core/zip';
-import { gridModel, scalePlan, projectionManifest, projFileName, sliceProjector, type GridOpts, type ProjRow, type ProjectionPlan, type RgbaImage } from '../core/projplan';
+import { gridModel, scalePlan, projectionManifest, projFileName, uniqueProjFiles, sliceProjector, type GridOpts, type ProjRow, type ProjectionPlan, type RgbaImage } from '../core/projplan';
 import { canvasPng } from './pattern';
 
 const BARS = ['#ffffff', '#ffff00', '#00ffff', '#00ff00', '#ff00ff', '#ff0000', '#0000ff', '#000000'];
@@ -112,15 +110,13 @@ export function sliceCanvas(panorama: HTMLCanvasElement, row: ProjRow, blend: bo
  * `panorama.png`, um PNG por projetor ligado (raster nativo, antes do warp interno do projetor) e `projecao.json`.
  * Com `blend` o PNG do projetor já leva o blend das zonas partilhadas; sem ele é só o recorte.
  */
-export async function exportProjection(plan: ProjectionPlan, panorama: HTMLCanvasElement, _project: Project, _cat: Catalog, opts: { blend: boolean }): Promise<{ files: { name: string; data: Uint8Array }[]; zip: Uint8Array }> {
+export async function exportProjection(plan: ProjectionPlan, panorama: HTMLCanvasElement, opts: { blend: boolean }): Promise<{ files: { name: string; data: Uint8Array }[]; zip: Uint8Array }> {
   const src = (panorama.getContext('2d') as CanvasRenderingContext2D).getImageData(0, 0, panorama.width, panorama.height);
-  const used = new Set<string>(['panorama.png', 'projecao.json']);
+  const fileNames = uniqueProjFiles(plan.projectors.map((r) => r.name), 'png', ['panorama.png', 'projecao.json']);
   const files: { name: string; data: Uint8Array }[] = [{ name: 'panorama.png', data: await canvasPng(panorama) }];
   const names: { id: string; file: string }[] = [];
-  for (const r of plan.projectors) {
-    let name = projFileName(r.name, 'png');
-    for (let n = 2; used.has(name.toLowerCase()) || used.has(name); n++) name = projFileName(`${r.name} ${n}`, 'png');
-    used.add(name);
+  for (const [i, r] of plan.projectors.entries()) {
+    const name = fileNames[i];
     const slice = sliceProjector({ w: src.width, h: src.height, data: src.data }, r.region, r.res, { blend: opts.blend });
     files.push({ name, data: await canvasPng(canvasOf(slice)) });
     names.push({ id: r.id, file: name });

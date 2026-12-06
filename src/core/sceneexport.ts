@@ -3,7 +3,8 @@
 // Referencial: metros, Y para cima, +Z para a plateia (o projetor por omissão está em z > 0 a olhar para −Z).
 import type { Catalog } from './db';
 import { DEG, Vec3, add, mulMV, rotYXZ } from './math';
-import type { LedWallItem, Project, SurfaceItem } from './model';
+import type { LedShapeItem, LedWallItem, Project, SurfaceItem } from './model';
+import { shapeWorld } from './ledshape3d';
 import type { Analysis } from './report';
 import { surfaceWorld } from './surface';
 import { meshBounds } from './mesh';
@@ -72,14 +73,35 @@ function ledObj(o: ObjOut, w: LedWallItem, cat: Catalog): void {
   });
 }
 
+/** Forma LED: cada peça é uma face (em leque), com UV = posição no invólucro da forma. */
+function shapeObj(o: ObjOut, item: LedShapeItem, project: Project, cat: Catalog): void {
+  const polys = shapeWorld(project, cat, item);
+  if (!polys.length) return;
+  const R = rotYXZ(item.rot[0], item.rot[1], item.rot[2]), n = mulMV(R, [0, 0, 1]);
+  const loc = polys.map((poly) => poly.map((q) => [q[0] - item.pos[0], q[1] - item.pos[1]] as [number, number]));
+  const xs = loc.flat().map((q) => q[0]), ys = loc.flat().map((q) => q[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  o.lines.push(`o ${safe(item.name)}`);
+  polys.forEach((poly, k) => {
+    const v0 = o.v, t0 = o.vt, n0 = o.vn;
+    poly.forEach((q, i) => {
+      const [lx, ly] = loc[k][i];
+      o.lines.push(`v ${f(q[0])} ${f(q[1])} ${f(q[2])}`, `vt ${f((lx - x0) / ((x1 - x0) || 1), 6)} ${f((ly - y0) / ((y1 - y0) || 1), 6)}`, `vn ${f(n[0], 6)} ${f(n[1], 6)} ${f(n[2], 6)}`);
+    });
+    o.v += poly.length; o.vt += poly.length; o.vn += poly.length;
+    for (let i = 1; i < poly.length - 1; i++) o.lines.push(`f ${v0}/${t0}/${n0} ${v0 + i}/${t0 + i}/${n0 + i} ${v0 + i + 1}/${t0 + i + 1}/${n0 + i + 1}`);
+  });
+}
+
 export function sceneObj(project: Project, cat: Catalog): string {
   const o: ObjOut = {
-    lines: [`# Smart Sim Tool — ${project.meta.name}`, '# Unidades: metros · Y para cima · +Z para a plateia', '# Cada superfície e ledwall é um objeto com UV 0..1 (o conteúdo cobre o objeto inteiro).'],
+    lines: [`# Smart Sim Tool — ${project.meta.name}`, '# Unidades: metros · Y para cima · +Z para a plateia', '# Cada superfície, ledwall e forma LED é um objeto com UV 0..1 (o conteúdo cobre o objeto inteiro).'],
     v: 1, vt: 1, vn: 1,
   };
   for (const it of project.items) {
     if (it.type === 'surface') surfaceObj(o, it);
     else if (it.type === 'ledwall') ledObj(o, it, cat);
+    else if (it.type === 'ledshape') shapeObj(o, it, project, cat);
   }
   return o.lines.join('\n') + '\n';
 }

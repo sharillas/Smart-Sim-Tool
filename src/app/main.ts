@@ -1,6 +1,8 @@
 // Smart Sim Tool — aplicação: estado do projeto, painéis e ligação à vista 3D.
 // Base de dados da aplicação: só o equipamento em stock (o catálogo completo está em data/equipment.json).
-import { buildView, itemColors } from '../core/drawing';
+import { buildView, itemColors, VIEW_TITLES } from '../core/drawing';
+import { viewDxf } from '../core/dxf';
+import { shapeGeometry } from '../core/ledshape3d';
 import equipment from '../../data/equipment-stock.json';
 import { moveTogether, nextGroupName, selectionIds } from '../core/groups';
 import { Catalog, EquipmentDb, frameOf } from '../core/db';
@@ -25,7 +27,8 @@ import { Overlap, fmtLen, overlaps, pointInfo } from '../core/measure';
 import { Analysis, analyzeProject } from '../core/report';
 import { aimRotation, autoKeystone, autoLens } from '../core/coverage';
 import { defaultWarp, warpOf } from '../core/warp';
-import { meshBounds, parseObj } from '../core/mesh';
+import { meshBounds, meshFromTriangles, modelFormat, parseObj, type MeshData } from '../core/mesh';
+import { readModel } from './modelImport';
 import { zip } from '../core/zip';
 import { canvasPng, patternFileName, renderAlignGrid, renderPattern } from './pattern';
 import { LedAnimator, ledPatternFileName, renderLedPattern } from './ledPattern';
@@ -46,10 +49,11 @@ import { embedLibrary } from '../core/library';
 import { AppCtx, big, h, labelled, n } from './dom';
 import { createLedProjectTab } from './ledProjectTab';
 import { piecesOf } from '../core/ledpieces';
-import { setSpecialPieces } from '../core/ledproject';
+import { ledProjectOf, setSpecialPieces } from '../core/ledproject';
 import ledPieces from '../../data/ledpieces.json';
 import { createDiagramTab } from './diagramTab';
 import { createProjectionTab } from './projectionTab';
+import { createSignalTab } from './signalTab';
 import { createShowPanel } from './showPanel';
 import { openFacade, openLedFront, openRoom } from './extras';
 import { resolumeProjection, resolumeProjectionXml } from '../core/resolumeproj';
@@ -158,7 +162,8 @@ const ctx: AppCtx = { cat, project: () => project, analysis: () => analysis, com
 setSpecialPieces(piecesOf(ledPieces));
 const ledProjectTab = createLedProjectTab($('ledproject'), ctx, piecesOf(ledPieces));
 const diagramTab = createDiagramTab($('diagram'), ctx);
-const projectionTab = createProjectionTab($('projection'), ctx);
+const projectionTab = createProjectionTab($('projection'), ctx, () => sys.settings.defProjector);
+const signalTab = createSignalTab($('signal'), ctx);
 const showPanel = createShowPanel($('showPanel'), {
   ...ctx, view, fileName: () => fileName(),
   showMode(on: boolean) {
@@ -171,7 +176,7 @@ const showPanel = createShowPanel($('showPanel'), {
     $('showBtn').classList.toggle('on', on);
   },
 });
-type TabName = 'scene' | 'projection' | 'ledproject' | 'diagram';
+type TabName = 'scene' | 'projection' | 'ledproject' | 'diagram' | 'signal';
 let tab: TabName = 'scene';
 /** Muda de aba por código. */
 function setTab(t: TabName): void {
@@ -262,6 +267,7 @@ function update(rebuildForm: boolean): void {
   if (tab === 'projection') projectionTab.render();
   if (tab === 'ledproject') ledProjectTab.render();
   if (tab === 'diagram') diagramTab.render();
+  if (tab === 'signal') signalTab.render();
   scheduleAutosave();
 }
 
@@ -362,14 +368,14 @@ function hoverText(it: Item, tail: string): string | null {
 
 // ── Árvore da cena ────────────────────────────────────────────────────────
 let dragId: string | null = null;
-const ICON: Record<Item['type'], string> = { projector: '◣', surface: '▭', ledwall: '▦', truss: '⊟', stage: '▬', trusspart: '⌜', structure: '⊞' };
+const ICON: Record<Item['type'], string> = { projector: '◣', surface: '▭', ledwall: '▦', truss: '⊟', stage: '▬', trusspart: '⌜', structure: '⊞', ledshape: '◤' };
 const STRUCT_KIND: Record<StructureItem['kind'], string> = { box4: 'Box de 4 pernas', goalpost: 'Pórtico de 2 pernas' };
-const TYPE_NAME: Record<Item['type'], string> = { projector: 'Projetor', surface: 'Superfície', ledwall: 'Ledwall', truss: 'Truss', stage: 'Estrado', trusspart: 'Peça de truss', structure: 'Estrutura de truss' };
+const TYPE_NAME: Record<Item['type'], string> = { projector: 'Projetor', surface: 'Superfície', ledwall: 'Ledwall', truss: 'Truss', stage: 'Estrado', trusspart: 'Peça de truss', structure: 'Estrutura de truss', ledshape: 'Forma LED' };
 
 function renderTree(): void {
   const list = $('tree');
   list.replaceChildren();
-  const groups: [Item['type'], string][] = [['surface', 'Superfícies'], ['projector', 'Projetores'], ['ledwall', 'Ledwalls'], ['structure', 'Estruturas de truss'], ['truss', 'Truss'], ['trusspart', 'Peças de truss'], ['stage', 'Estrados']];
+  const groups: [Item['type'], string][] = [['surface', 'Superfícies'], ['projector', 'Projetores'], ['ledwall', 'Ledwalls'], ['structure', 'Estruturas de truss'], ['truss', 'Truss'], ['trusspart', 'Peças de truss'], ['stage', 'Estrados'], ['ledshape', 'Formas LED']];
   for (const [type, title] of groups) {
     const items = project.items.filter((i) => i.type === type);
     if (!items.length) continue;
@@ -451,7 +457,7 @@ function itemMenu(item: Item, x: number, y: number): void {
 function duplicateItem(item: Item): void {
   commit();
   const c = structuredClone(item) as Item;
-  c.id = newId({ projector: 'p', surface: 's', ledwall: 'l', truss: 't', stage: 'st', trusspart: 'tp', structure: 'st' }[item.type]);
+  c.id = newId({ projector: 'p', surface: 's', ledwall: 'l', truss: 't', stage: 'st', trusspart: 'tp', structure: 'st', ledshape: 'ls' }[item.type]);
   c.name = `${item.name} (cópia)`;
   c.pos = [item.pos[0] + 1, item.pos[1], item.pos[2]];
   delete c.locked; delete c.hidden;
@@ -491,6 +497,9 @@ function openInfo(item: Item): void {
   } else if (item.type === 'stage') {
     const { w, d, deck } = stageSize(item);
     head.push(['Deck', `Prolyte StageDex ${deck.line} ${deck.w}×${deck.d} m`], ['Tamanho', `${n(w)} × ${n(d)} m a ${n(item.pos[1])} m`]);
+  } else if (item.type === 'ledshape') {
+    const g = shapeGeometry(project, cat, item.screen, piecesOf(ledPieces));
+    head.push(['Ecrã do LED Project', ledProjectOf(project).screens.find((x) => x.id === item.screen)?.name ?? '— (apagado)'], ['Tamanho', g ? `${n(g.widthM)} × ${n(g.heightM)} m · ${g.polys.length} peças` : '—']);
   } else head.push(['Forma', { plane: 'Plano', cylinder: 'Cilindro', dome: 'Cúpula', mesh: 'Modelo 3D' }[item.shape]], ['Ganho', String(item.gain)]);
   head.push(['Posição (m)', item.pos.map((v) => n(v, 3)).join(' · ')], ['Rotação (°) yaw · pitch · roll', item.rot.map((v) => n(v, 1)).join(' · ')]);
   const res = h('div', { class: 'results' });
@@ -636,6 +645,7 @@ function renderForm(): void {
   else if (item.type === 'stage') stageForm(box, item);
   else if (item.type === 'trusspart') trussPartForm(box, item);
   else if (item.type === 'structure') structureForm(box, item);
+  else if (item.type === 'ledshape') box.append(h('p', { class: 'note' }, 'Desenha no 3D as peças do ecrã do LED Project (triângulos, quartos de círculo…). A cablagem, as portas e os circuitos ficam no LED Project; a forma acompanha o ecrã sozinha.'));
   else ledForm(box, item);
 
   box.append(vec3Row('Posição (m)', () => item.pos, ['X', 'Y', 'Z'], 0.1), vec3Row('Rotação (°)', () => item.rot, ['Yaw', 'Pitch', 'Roll'], 1));
@@ -1022,6 +1032,7 @@ function renderProjectForm(box: HTMLElement): void {
       h('button', { onclick: () => openLedCanvas() }, 'Canvas LED / Resolume…')));
   if (project.items.length)
     box.append(h('h3', { class: 'sub' }, 'Exportar para media servers'), h('div', { class: 'actions wrap' },
+      ...(['plan', 'front', 'side'] as const).map((kind) => h('button', { title: `${VIEW_TITLES[kind]} em DXF (metros, uma camada por tipo de objeto) — AutoCAD, Vectorworks, Capture…`, onclick: () => download(`${fileName()}_${kind === 'plan' ? 'planta' : kind === 'front' ? 'alcado' : 'corte'}.dxf`, viewDxf(buildView(project, analysis, cat, kind)), 'application/dxf') }, `${kind === 'plan' ? 'Planta' : kind === 'front' ? 'Alçado' : 'Corte'} (DXF)`)),
       h('button', { title: 'Superfícies e ledwalls em OBJ (metros, Y para cima), com UV — disguise, PIXERA, WATCHOUT…', onclick: () => download(`${fileName()}_cena.obj`, sceneObj(project, cat), 'model/obj') }, 'Cena 3D (OBJ)'),
       project.items.some((i) => i.type === 'projector') ? h('button', { title: 'Posição, rotação, lente, throw ratio, shift e imagem de cada projetor', onclick: () => download(`${fileName()}_projetores.csv`, projectorsCsv(project, cat, analysis), 'text/csv') }, 'Projetores (CSV)') : null,
       project.items.some((i) => i.type === 'projector') ? h('button', { title: 'MPCDI v2 (2D Media): warp e blend de cada projetor — WATCHOUT 7 e outros', onclick: () => exportMpcdi() }, 'WATCHOUT (MPCDI)') : null,
@@ -1343,12 +1354,17 @@ function openPixera(): void {
 let importTarget: string | null = null;
 
 function importObj(file: File): void {
-  file.text().then((txt) => {
-    // Adivinha as unidades pelo tamanho: um modelo com centenas de unidades vem quase sempre em cm ou mm.
-    const raw = parseObj(txt, file.name, 1), b = meshBounds(raw);
+  const fmt = modelFormat(file.name);
+  if (!fmt) return toast('Formato 3D não suportado. Usa OBJ, glTF/GLB, FBX, STL, PLY ou Collada (DAE).', true);
+  // Leitura em metros e em unidade desconhecida: adivinha as unidades pelo tamanho (centenas de unidades = cm ou mm).
+  const read: Promise<(unit: number) => MeshData> = fmt === 'obj'
+    ? file.text().then((txt) => (unit) => parseObj(txt, file.name, unit))
+    : readModel(file, fmt).then((t) => (unit) => meshFromTriangles(file.name, t.positions, t.index, unit));
+  read.then((make) => {
+    const raw = make(1), b = meshBounds(raw);
     const size = Math.max(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]);
     const unit = size > 2000 ? 0.001 : size > 300 ? 0.01 : 1;
-    const mesh = unit === 1 ? raw : parseObj(txt, file.name, unit);
+    const mesh = unit === 1 ? raw : make(unit);
     const mb = meshBounds(mesh);
     commit();
     const old = importTarget ? project.items.find((i): i is SurfaceItem => i.id === importTarget && i.type === 'surface') : undefined;
@@ -1356,7 +1372,7 @@ function importObj(file: File): void {
     if (old) { old.mesh = mesh; old.scale = 1; selected = old.id; }
     else {
       const s: SurfaceItem = {
-        ...newSurface('plane', 1), name: file.name.replace(/\.obj$/i, ''), shape: 'mesh', mesh, scale: 1, twoSided: true,
+        ...newSurface('plane', 1), name: file.name.replace(/\.[a-z0-9]+$/i, ''), shape: 'mesh', mesh, scale: 1, twoSided: true,
         width: mb.max[0] - mb.min[0], height: mb.max[1] - mb.min[1], pos: [0, 0, 0],
       };
       project.items.push(s);
@@ -2078,6 +2094,7 @@ function replaceProject(p: Project): void {
   project = p;
   selected = null;
   showPanel.reset();
+  ledProjectTab.reset?.();
   update(true);
   view.frame();
 }
@@ -2237,7 +2254,7 @@ window.addEventListener('dragover', (e) => e.preventDefault());
 window.addEventListener('drop', (e) => {
   e.preventDefault();
   const f = e.dataTransfer?.files?.[0];
-  if (f && /\.obj$/i.test(f.name)) importObj(f);
+  if (f && modelFormat(f.name)) importObj(f);
   else if (f) openFile(f);
 });
 

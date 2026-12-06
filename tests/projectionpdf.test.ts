@@ -41,3 +41,9 @@ test('revisão #12: a caixa do desenho deixa uma faixa livre por baixo do títul
   const box = projectionBox(plan);
   assert.ok(box.y + box.h <= FRAME.y1 - 18, `topo da caixa a ${box.y + box.h}, moldura em ${FRAME.y1}`);
 });
+
+test('revisão #11: com mais de 18 projetores a caixa deixa uma linha livre para o «+ N não listados»', () => {
+  const plan = projectionPlan(scene(), cat, 's-tela')!;
+  const many = (n: number) => ({ ...plan, projectors: Array.from({ length: n }, () => plan.projectors[0]) });
+  assert.ok(projectionBox(many(20)).y > projectionBox(many(18)).y);
+});

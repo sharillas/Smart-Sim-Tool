@@ -5,6 +5,7 @@ import type { Catalog } from './db';
 import type { LedWallItem, Project, ProjectorItem, SurfaceItem } from './model';
 import type { Analysis } from './report';
 import { ledColumns } from './led';
+import { shapeWorld } from './ledshape3d';
 import { surfaceWorld } from './surface';
 import { stageSize, stairLayout, stageWorld } from './stagedex';
 import { chordOffsets, trussLocal, trussType, trussWorld } from './truss';
@@ -178,6 +179,15 @@ export function buildView(project: Project, analysis: Analysis, cat: Catalog, vi
       }
       const b = bboxDims(all, true);
       addLabel([b.cx, b.y1], w.name, view === 'plan' ? 11 : 2);
+    } else if (item.type === 'ledshape') {
+      // Forma LED: o contorno real de cada peça (a planta vê-a de topo, como um traço).
+      const all: P2[] = [];
+      for (const poly of shapeWorld(project, cat, item)) {
+        const pts = poly.map(pr);
+        all.push(...pts);
+        prims.push({ k: 'poly', pts, closed: true, layer: 'led', fill: true });
+      }
+      if (all.length) { const b = bboxDims(all, true); addLabel([b.cx, b.y1], item.name, view === 'plan' ? 11 : 2); }
     }
   }
 

@@ -1,9 +1,10 @@
 // Oclusão da luz dos projetores: o que está no caminho entre a lente e um ponto de uma superfície.
-// Tapam a luz as superfícies de projeção (telas, salas, modelos), os ledwalls e os estrados.
+// Tapam a luz as superfícies de projeção (telas, salas, modelos), os ledwalls, as formas LED e os estrados.
 import { DEG, Vec3, add, dot, mulMV, rotYXZ } from './math';
 import type { Catalog } from './db';
 import type { LedWallItem, Project, StageItem, SurfaceItem } from './model';
 import { ledColumns } from './led';
+import { shapeWorld } from './ledshape3d';
 import { stageBoxes } from './stagedex';
 import { intersectSurface } from './surface';
 import { venueSurfaces } from './presets';
@@ -44,6 +45,16 @@ export function occludersOf(project: Project, cat: Catalog): Occluders {
         u: mulMV(R, [Math.cos(a), 0, Math.sin(a)]), v: up, n: mulMV(R, [-Math.sin(a), 0, Math.cos(a)]),
         hu: pw / 2, hv: H / 2,
       });
+    }
+  }
+  // Forma LED: cada peça tapa a luz como um retângulo (o do seu invólucro; um triângulo tapa um pouco mais do que ocupa).
+  for (const it of project.items) {
+    if (it.type !== 'ledshape' || it.hidden) continue;
+    const R = rotYXZ(it.rot[0], it.rot[1], it.rot[2]), u = mulMV(R, [1, 0, 0]), v = mulMV(R, [0, 1, 0]), n = mulMV(R, [0, 0, 1]);
+    for (const poly of shapeWorld(project, cat, it)) {
+      const loc = poly.map((q): [number, number] => { const d: Vec3 = [q[0] - it.pos[0], q[1] - it.pos[1], q[2] - it.pos[2]]; return [dot(d, u), dot(d, v)]; });
+      const x0 = Math.min(...loc.map((q) => q[0])), x1 = Math.max(...loc.map((q) => q[0])), y0 = Math.min(...loc.map((q) => q[1])), y1 = Math.max(...loc.map((q) => q[1]));
+      rects.push({ c: add(it.pos, mulMV(R, [(x0 + x1) / 2, (y0 + y1) / 2, 0])), u, v, n, hu: (x1 - x0) / 2, hv: (y1 - y0) / 2 });
     }
   }
   for (const s of project.items) {

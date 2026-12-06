@@ -38,10 +38,37 @@ export function parseObj(text: string, file: string, unit = 1): MeshData {
     }
   }
   if (!f.length) throw new Error('O ficheiro não tem faces (linhas "f").');
+  return finishMesh(file, v, f);
+}
+
+/** Pousa a malha no chão (y = 0), centrada em X e com a face da frente em z = 0, e arredonda a 0,1 mm. */
+function finishMesh(file: string, v: number[], f: number[]): MeshData {
   const b = meshBounds({ file, v, f });
   const cx = (b.min[0] + b.max[0]) / 2, cz = b.max[2], y0 = b.min[1];
   for (let i = 0; i < v.length; i += 3) { v[i] -= cx; v[i + 1] -= y0; v[i + 2] -= cz; }
   return { file, v: v.map((x) => Math.round(x * 1e4) / 1e4), f };
+}
+
+/** Malha a partir de vértices (x,y,z) e índices de triângulos (sem índices, cada três vértices são um triângulo). */
+export function meshFromTriangles(file: string, positions: ArrayLike<number>, index: ArrayLike<number> | null, unit = 1): MeshData {
+  const nv = Math.floor(positions.length / 3), v: number[] = [], f: number[] = [];
+  for (let i = 0; i < nv * 3; i++) v.push((positions[i] || 0) * unit);
+  const n = index ? index.length : nv;
+  for (let i = 0; i + 2 < n; i += 3) {
+    const a = index ? index[i] : i, b = index ? index[i + 1] : i + 1, c = index ? index[i + 2] : i + 2;
+    if ([a, b, c].some((k) => !Number.isInteger(k) || k < 0 || k >= nv)) continue;
+    if (f.length / 3 + 1 > MAX_TRIANGLES) throw new Error(`O modelo tem mais de ${MAX_TRIANGLES.toLocaleString('pt-PT')} triângulos; simplifica-o antes de importar.`);
+    f.push(a, b, c);
+  }
+  if (!f.length) throw new Error('O ficheiro não tem triângulos.');
+  return finishMesh(file, v, f);
+}
+
+export type ModelFormat = 'obj' | 'gltf' | 'fbx' | 'stl' | 'ply' | 'dae';
+/** Formato de um ficheiro 3D pela extensão; null se não for um dos suportados. */
+export function modelFormat(name: string): ModelFormat | null {
+  const e = /\.([a-z0-9]+)$/i.exec(name)?.[1].toLowerCase();
+  return e === 'glb' || e === 'gltf' ? 'gltf' : e === 'obj' || e === 'fbx' || e === 'stl' || e === 'ply' || e === 'dae' ? e : null;
 }
 
 export function meshBounds(m: MeshData): { min: Vec3; max: Vec3 } {

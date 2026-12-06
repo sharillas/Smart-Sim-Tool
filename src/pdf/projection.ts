@@ -3,8 +3,9 @@
 import type { Catalog } from '../core/db';
 import type { Project, ProjectorItem } from '../core/model';
 import { PROJECTOR_COLORS } from '../core/model';
+import { projectorPower } from '../core/projpower';
 import type { ProjRow, ProjectionPlan } from '../core/projplan';
-import { BLACK, FRAME, GREY, LIGHT, Sheet, TB, drawDim, hex, int, num } from './sheet';
+import { FRAME, GREY, LIGHT, Sheet, TB, drawDim, hex, int, num } from './sheet';
 import { rgb } from 'pdf-lib';
 
 const SCALES = [10, 20, 25, 50, 75, 100, 125, 150, 200, 250, 300, 400, 500, 750, 1000, 2000, 5000];
@@ -18,7 +19,8 @@ export const projectionSheetTitle = (surfaceName: string): string => `Projeção
 /** Geometria da folha: caixa do desenho (mm) e altura reservada à tabela. */
 function layout(plan: ProjectionPlan) {
   const rows = Math.min(plan.projectors.length, MAX_ROWS);
-  const tableTop = TB.y + TB.h + 6 + (rows + 1) * ROW_H;
+  // Com projetores a mais para a tabela, sobra uma linha por baixo dela para o «+ N não listados», acima da nota de rodapé.
+  const tableTop = TB.y + TB.h + 6 + (plan.projectors.length > rows ? ROW_H : 0) + (rows + 1) * ROW_H;
   // Em cima ficam o título, a legenda e até duas linhas de avisos (18 mm); o desenho começa por baixo.
   const box = { x: FRAME.x0 + 22, y: tableTop + 22, w: FRAME.x1 - FRAME.x0 - 44, h: FRAME.y1 - 20 - (tableTop + 22) };
   return { rows, tableTop, box };
@@ -107,9 +109,11 @@ export function drawProjectionSheet(s: Sheet, plan: ProjectionPlan, project: Pro
   s.text(`Sem cobertura (${(plan.uncovered * 100).toFixed(1).replace('.', ',')} %)`, FRAME.x1 - 68, ly - 1, 5.5);
 
   // Avisos do plano (por exemplo, panorama reduzido pelo limite de 100 Mpx), no máximo duas linhas.
-  plan.warnings.slice(0, 2).forEach((w, i) => s.text(s.fit(w, 5.5, FRAME.x1 - FRAME.x0 - 10), FRAME.x0 + 5, FRAME.y1 - 12 - i * 3.6, 5.5, { color: GREY }));
+  const power = projectorPower(project, cat);
+  [...plan.warnings, ...power.warnings].slice(0, 2).forEach((w, i) => s.text(s.fit(w, 5.5, FRAME.x1 - FRAME.x0 - 10), FRAME.x0 + 5, FRAME.y1 - 12 - i * 3.6, 5.5, { color: GREY }));
 
   // Tabela dos projetores.
+  const pw = new Map(power.circuits.map((c) => [c.id, c]));
   const cols: [string, number, (r: ProjRow, it: ProjectorItem | undefined) => string][] = [
     ['Projetor', 22, (r) => r.name],
     ['Modelo', 52, (_r, it) => { const pm = it && cat.projector(it.model); return pm ? `${pm.brand} ${pm.model}` : '—'; }],
@@ -120,6 +124,7 @@ export function drawProjectionSheet(s: Sheet, plan: ProjectionPlan, project: Pro
     ['Píxel', 16, (r) => (r.pixelMm === null ? '—' : `${num(r.pixelMm, 1)} mm`)],
     ['Raster', 24, (r) => `${r.res[0]} × ${r.res[1]}`],
     ['No panorama (x, y, l × a)', 52, (r) => r.rectPx.map((v) => int(v)).join(', ')],
+    ['Alimentação', 26, (r) => { const c = pw.get(r.id); return c ? `${c.steck} A · L${c.phase} · ${num(c.amps, 1)} A` : '—'; }],
     ['Overlap', 100, (r) => plan.overlaps.filter((o) => o.a === r.id || o.b === r.id).map((o) => {
       const mine = o.a === r.id, other = mine ? o.bName : o.aName, px = mine ? o.pxA : o.pxB;
       return o.dir === 'H' ? `${other}: ${num(o.m[0])} m · ${px[0]} px` : `${other}: ${num(o.m[1])} m · ${px[1]} px`;
@@ -139,5 +144,4 @@ export function drawProjectionSheet(s: Sheet, plan: ProjectionPlan, project: Pro
   });
   if (plan.projectors.length > rows) s.text(`+ ${plan.projectors.length - rows} projetores não listados`, tx, y - ROW_H - 3.5, 5.5, { color: GREY });
   s.text('Raster nativo de cada projetor, antes do warp interno (como no MPCDI).', tx, TB.y + TB.h + 1.5, 5.5, { color: GREY });
-  void BLACK;
 }

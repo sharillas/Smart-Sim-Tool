@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { Catalog, EquipmentDb } from '../src/core/db';
 import { defaultVenue, emptyProject, ProjectorItem, SurfaceItem } from '../src/core/model';
 import { mpcdiData, surfaceBuffer } from '../src/core/mpcdi';
-import { fitBuffer, gridModel, projectionSig, scalePlan, type GridOpts, type ProjectionPlan, projectionManifest, projectionPlan, projFileName, setThrowDistance, sliceProjector, type RgbaImage } from '../src/core/projplan';
+import { fitBuffer, gridModel, projectionSig, scalePlan, type GridOpts, type ProjectionPlan, projectionManifest, projectionPlan, projFileName, uniqueProjFiles, setThrowDistance, sliceProjector, type RgbaImage } from '../src/core/projplan';
 import { overlaps } from '../src/core/measure';
 import { defaultWarp } from '../src/core/warp';
 import { analyzeProjector } from '../src/core/coverage';
@@ -224,10 +224,9 @@ test('plano: retrato — o raster mantém o tamanho nativo e a fatia gira com a 
   assert.ok(Math.abs(R(0, 18) - R(63, 18)) < 5, `horizontal: ${R(0, 18)} vs ${R(63, 18)}`);
 });
 
-test('plano: warp interno gera aviso e warpOn', () => {
+test('plano: warp interno gera aviso', () => {
   const p = projectOf(screen(), proj({ warp: { ...defaultWarp(), on: true, kV: 10 } }));
   const plan = projectionPlan(p, cat, 's')!;
-  assert.equal(plan.projectors[0].warpOn, true);
   assert.ok(plan.warnings.some((w) => /warp/i.test(w)), plan.warnings.join('|'));
 });
 
@@ -367,4 +366,21 @@ test('revisão #5: a pré-visualização reduzida etiqueta e espaça a grelha em
   const xs = g.lines.filter((l) => l.x0 === l.x1).map((l) => l.x0);
   assert.equal(xs[1] - xs[0], 10, 'passo de 100 px reais = 10 px na pré-visualização');
   assert.ok(g.labels.some((l) => l.text === '500'), g.labels.map((l) => l.text).join(','));
+});
+
+test('ficheiros: nomes que só diferem nas maiúsculas ou que colidem com os reservados ficam distintos (Windows não distingue)', () => {
+  const out = uniqueProjFiles(['Proj A', 'proj a', 'PROJ A', 'Panorama'], 'png', ['panorama.png', 'projecao.json']);
+  assert.equal(new Set(out.map((x) => x.toLowerCase())).size, 4);
+  assert.ok(!out.some((x) => x.toLowerCase() === 'panorama.png'));
+});
+
+test('ficheiros: o nome de um projetor muito comprido é cortado', () => {
+  assert.ok(projFileName('x'.repeat(500), 'png').length <= 90);
+});
+
+test('grelha: as etiquetas em metros usam vírgula decimal, como o resto da interface e o PDF', () => {
+  const plan = emptyPlan(20, 12, [2000, 1200]);
+  const g = gridModel(plan, gridOpts({ stepM: 0.5 }));
+  assert.ok(g.labels.some((l) => l.text === '2,5 m'), g.labels.map((l) => l.text).join(','));
+  assert.ok(!g.labels.some((l) => /\d\.\d/.test(l.text)));
 });

@@ -253,7 +253,14 @@ export interface StageItem extends Base {
   stair?: { kind?: 'module' | 'deck'; width?: number; tread?: number; rise?: number; deck?: string; offset?: number; /** Corrimões dos dois lados (ausente = com corrimões). */ handrail?: boolean };
 }
 
-export type Item = SurfaceItem | ProjectorItem | LedWallItem | TrussItem | StageItem | TrussPartItem | StructureItem;
+/** Ecrã de LED de forma livre (triângulos, quartos de círculo…): mostra no 3D os polígonos de um ecrã do LED Project. */
+export interface LedShapeItem extends Base {
+  type: 'ledshape';
+  /** Ecrã do LED Project que desenha. */
+  screen: string;
+}
+
+export type Item = SurfaceItem | ProjectorItem | LedWallItem | TrussItem | StageItem | TrussPartItem | StructureItem | LedShapeItem;
 
 /** Distância medida com a régua (pontos em metros). */
 export interface Measure { id: string; a: Vec3; b: Vec3 }

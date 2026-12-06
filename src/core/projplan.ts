@@ -79,7 +79,6 @@ export interface ProjRow {
   imageH: number | null;
   pixelMm: number | null;
   luxAvg: number;
-  warpOn: boolean;
 }
 
 export interface ProjectionPlan {
@@ -151,7 +150,7 @@ export function projectionPlan(project: Project, cat: Catalog, surfaceId: string
       rectPx: [region.x * buffer.res[0], region.y * buffer.res[1], region.w * buffer.res[0], region.h * buffer.res[1]].map(Math.round) as ProjRow['rectPx'],
       outline: outlineOf(region, size.w, size.h),
       res: region.res, tr: r.tr, throwDistance: r.throwDistance, imageW: r.imageWidth, imageH: r.imageHeight,
-      pixelMm: r.pixelMm ? r.pixelMm.avg : null, luxAvg: r.luxAvg, warpOn: !!item.warp?.on,
+      pixelMm: r.pixelMm ? r.pixelMm.avg : null, luxAvg: r.luxAvg,
     };
   });
   const ids = new Set(rows.map((r) => r.id));
@@ -189,10 +188,23 @@ export function setThrowDistance(item: ProjectorItem, project: Project, cat: Cat
   return true;
 }
 
+const MAX_STEM = 80;
+
 /** Nome de ficheiro seguro: só letras, dígitos, espaços e `. _ -`; nunca vazio. */
 export function projFileName(name: string, ext: string): string {
-  const stem = name.replace(/[^\p{L}\p{N} ._-]/gu, '_').replace(/[ _]*_[ _]*/g, '_').replace(/ {2,}/g, ' ').replace(/^[ ._-]+|[ ._-]+$/g, '');
+  const stem = name.replace(/[^\p{L}\p{N} ._-]/gu, '_').replace(/[ _]*_[ _]*/g, '_').replace(/ {2,}/g, ' ').replace(/^[ ._-]+|[ ._-]+$/g, '').slice(0, MAX_STEM).replace(/[ ._-]+$/g, '');
   return `${stem || 'projetor'}.${ext.replace(/[^A-Za-z0-9]/g, '') || 'png'}`;
+}
+
+/** Nomes de ficheiro distintos mesmo sem distinguir maiúsculas (Windows, macOS), sem tocar nos `reserved` (ex.: `panorama.png`). */
+export function uniqueProjFiles(names: string[], ext: string, reserved: string[] = []): string[] {
+  const used = new Set(reserved.map((x) => x.toLowerCase()));
+  return names.map((raw) => {
+    let name = projFileName(raw, ext);
+    for (let n = 2; used.has(name.toLowerCase()); n++) name = projFileName(`${raw} ${n}`, ext);
+    used.add(name.toLowerCase());
+    return name;
+  });
 }
 
 /** `projecao.json`: o que há no ZIP e onde cada projetor cai no panorama. */
@@ -237,7 +249,7 @@ export function gridModel(plan: ProjectionPlan, opts: GridOpts): GridModel {
   const widen = Math.max(1, Math.ceil(Math.max(W / sx, H / sy) / MAX_LINES_PER_AXIS));
   const stepX = sx * widen, stepY = sy * widen;
   const lines: GridModel['lines'] = [], labels: GridModel['labels'] = [];
-  const label = (px: number, total: number, meters: number) => (byPx ? `${Math.round(px / f)}` : `${Number(((px / total) * meters).toFixed(2))} m`);
+  const label = (px: number, total: number, meters: number) => (byPx ? `${Math.round(px / f)}` : `${String(Number(((px / total) * meters).toFixed(2))).replace('.', ',')} m`);
   const nx = Math.floor(W / stepX + 1e-9), ny = Math.floor(H / stepY + 1e-9);
   for (let i = 0; i <= nx; i++) {
     const x = Math.round(i * stepX);

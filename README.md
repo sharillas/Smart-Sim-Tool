@@ -1,6 +1,6 @@
 # Smart Sim Tool
 
-[![versão 1.6.0](https://img.shields.io/badge/vers%C3%A3o-1.6.0-ffb020)](https://github.com/sharillas/Smart-Sim-Tool/releases/latest)
+[![versão 1.7.0](https://img.shields.io/badge/vers%C3%A3o-1.7.0-ffb020)](https://github.com/sharillas/Smart-Sim-Tool/releases/latest)
 [![licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-2ea44f)](LICENSE)
 ![Windows](https://img.shields.io/badge/Windows-instalador-0078D4)
 
@@ -182,6 +182,15 @@ Abre **`dist/SmartSim.html`** com duplo clique (Chrome ou Edge). Não precisa de
   - **Material e pesos:** cantos, bases, attachments e ligações (CCS6-600, CCS6-603, CCS6-605) na lista de material; peso próprio, carga pendurada e estimativa de carga no chão por perna.
   - **Truss:** X30V nova; visto «Vertical» para pernas; os ledwalls e o ajuste automático de projetores aceitam as vigas das estruturas.
   - **Sala / pavilhão:** chão, paredes e teto recebem projeção.
+- **1.7.0 — portas, sinal, importação e Show Live:**
+  - **Portas RJ45:** cada controladora do LED Project mostra as suas portas como tomadas (principal, backup e livres, com contagem usadas/total), na aba Signal e nas folhas do PDF, e um resumo do ecrã (cabinets ligados, máximo por porta, portas usadas, acima da capacidade).
+  - **Alimentação dos projetores:** um steck de 16 ou 32 A por projetor, repartidos por L1/L2/L3, com o quadro mínimo (16/32/63/125 A, fase a ≤ 95 %), na aba Projeção e na folha de PDF.
+  - **Aba «Sinal»:** timings CTA-861 e CVT com blanking reduzido, carga por cabo (DVI, HDMI 1.4/2.0/2.1, DisplayPort, SDI) e EDID de 128 bytes em `.bin` ou `.txt`.
+  - **Modelos 3D:** além de OBJ, importa glTF/GLB, FBX, STL, PLY e Collada (DAE) como superfície de projeção.
+  - **DXF:** planta, alçado e corte em DXF (R12, metros, uma camada por tipo de objeto).
+  - **Do 3D para o LED Project:** «Importar do 3D» cria um ecrã por ledwall da cena; ecrãs que não são grelhas (triângulos, quartos de círculo) vão para o 3D como «forma LED».
+  - **Chão LED:** MG Dance Floor 4.8 e 5.9 (estimativas) além dos 2.9 e 3.9.
+  - **Show Live:** vista no LED Project com a maqueta do canvas a correr um vídeo ou imagem, e exportação de um único HTML para o cliente, com o vídeo embebido e sem ligação à rede.
 - **1.6.0 — página de Projeção:**
   - **Aba «Projeção»:** superfície desenvolvida em 2D, tabela de projetores com distância de projeção, panorama com grelha, PNG do panorama, PNG de cada projetor (raster nativo, com ou sem blend) e ZIP com `projecao.json`.
   - **Saída em ecrã inteiro** do panorama ou de cada projetor, à resolução nativa.

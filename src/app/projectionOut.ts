@@ -2,13 +2,23 @@
 // píxel a partir do canto superior esquerdo, para ligar a um projetor ou processador por uma saída de vídeo.
 import type { DisplayInfo } from './ledOutput';
 
-export function openImageOutput(img: HTMLCanvasElement, title: string, display?: DisplayInfo): Window | null {
+/** Abre (ou reaproveita) a janela de saída. Chama-se logo no clique, antes de qualquer espera, senão o browser bloqueia o pop-up. */
+export function openOutputWindow(): Window | null {
+  return window.open('', 'ssout-projection', 'width=1280,height=760');
+}
+
+/** Desenha a imagem na janela de saída; substitui o que lá estava (sem acumular estilos nem listeners) e leva-a para o ecrã indicado. */
+export function paintImageOutput(w: Window, img: HTMLCanvasElement, title: string, display?: DisplayInfo): void {
   const b = display?.bounds;
-  const w = window.open('', 'ssout-projection', b ? `left=${b.x},top=${b.y},width=${b.width},height=${b.height}` : 'width=1280,height=760');
-  if (!w) return null;
+  if (b) { try { w.moveTo(b.x, b.y); w.resizeTo(b.width, b.height); } catch { /* o browser pode recusar */ } }
   const d = w.document;
+  const prev = (w as unknown as { __ssAbort?: AbortController }).__ssAbort;
+  prev?.abort();
+  const abort = new AbortController(), on = { signal: abort.signal };
+  (w as unknown as { __ssAbort?: AbortController }).__ssAbort = abort;
   d.title = `Saída de projeção — ${title}`;
   d.body.replaceChildren();
+  d.head.querySelectorAll('style').forEach((x) => x.remove());
   const css = d.createElement('style');
   css.textContent = `html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:none}
 canvas{position:absolute;left:0;top:0;image-rendering:pixelated}
@@ -37,13 +47,12 @@ canvas{position:absolute;left:0;top:0;image-rendering:pixelated}
     hideT = setTimeout(() => (hint.style.display = 'none'), 4000);
   };
   layout(); say();
-  w.addEventListener('resize', layout);
-  d.addEventListener('click', () => { if (!d.fullscreenElement) void d.documentElement.requestFullscreen?.(); });
-  d.addEventListener('mousemove', say);
+  w.addEventListener('resize', layout, on);
+  d.addEventListener('click', () => { if (!d.fullscreenElement) void d.documentElement.requestFullscreen?.(); }, on);
+  d.addEventListener('mousemove', say, on);
   d.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !d.fullscreenElement) w.close();
     if (e.key === 'a' || e.key === 'A') { fit = !fit; layout(); say(); }
-  });
+  }, on);
   w.focus();
-  return w;
 }

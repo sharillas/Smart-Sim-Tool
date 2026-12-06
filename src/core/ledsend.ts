@@ -1,8 +1,9 @@
 // Enviar um ecrã do LED Project para o 3D: só a geometria (painel e grelha de cabinets). Cablagem, portas e circuitos ficam no LED Project.
 import type { Catalog } from './db';
-import type { LedWallItem, Project } from './model';
+import type { LedShapeItem, LedWallItem, Project } from './model';
 import { newLedWall } from './model';
 import { CabinetDef, LedScreen, cabinetList, ledProjectOf, pieceBox } from './ledproject';
+import { shapeGeometry } from './ledshape3d';
 
 export type GridResult = { ok: true; panel: string; cols: number; rows: number } | { ok: false; reason: string };
 
@@ -51,15 +52,18 @@ export function sendScreen(project: Project, cat: Catalog, screenId: string, pie
     return { ok: true, item: existing, created: false };
   }
   const cab = cabs.find((c) => c.id === g.panel)!, wM = (g.cols * cab.w) / 1000, hM = (g.rows * cab.h) / 1000;
+  // Um ecrã só aparece no 3D uma vez: se já foi enviado como forma LED, o ledwall ocupa o lugar dela (posição e rotação).
+  const shape = project.items.find((i): i is LedShapeItem => i.type === 'ledshape' && i.screen === screenId);
   let right = -Infinity;
   for (const it of project.items) {
-    if (it.type !== 'ledwall') continue;
-    const p = cat.led(it.panel);
-    right = Math.max(right, it.pos[0] + (p ? (it.cols * p.panel.w) / 2000 : 0));
+    if (it === shape) continue;
+    if (it.type === 'ledwall') { const p = cat.led(it.panel); right = Math.max(right, it.pos[0] + (p ? (it.cols * p.panel.w) / 2000 : 0)); }
+    else if (it.type === 'ledshape') right = Math.max(right, it.pos[0] + (shapeGeometry(project, cat, it.screen, pieces)?.widthM ?? 1) / 2);
   }
   const item = newLedWall(project.items.filter((i) => i.type === 'ledwall').length + 1, g.panel);
   item.name = scr.name; item.cols = g.cols; item.rows = g.rows; item.source = { screen: screenId };
   item.pos = [Number.isFinite(right) ? right + 0.5 + wM / 2 : 0, hM / 2 + 0.5, 0];
+  if (shape) { item.pos = [shape.pos[0], shape.pos[1] + hM / 2, shape.pos[2]]; item.rot = [...shape.rot]; project.items.splice(project.items.indexOf(shape), 1); }
   project.items.push(item);
   return { ok: true, item, created: true };
 }

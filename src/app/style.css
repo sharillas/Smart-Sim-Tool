@@ -90,6 +90,15 @@ input[type=color] { width: 100%; height: 26px; padding: 0; border: 1px solid var
 #app[data-tab=wiring] #wiring, #app[data-tab=ledproject] #ledproject { grid-template-columns: 250px minmax(0, 1fr) 316px; }
 #app[data-tab=ledproject] #ledproject { display: grid; }
 #app[data-tab=projection] #projection { display: grid; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: minmax(0, 1fr) auto; }
+#app[data-tab=signal] #signal { display: grid; grid-template-columns: 300px minmax(0, 1fr); }
+#signal { overflow: auto; }
+#signal .sg-side, #signal .sg-main { padding: 12px; }
+#signal .sg-box { padding: 6px 8px; border: 1px solid var(--line, #2a3340); border-radius: 4px; margin-bottom: 10px; }
+#signal .sg-link { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 3px 0; font-size: 12px; }
+#signal .sg-link b { font-family: var(--mono); }
+#signal .sg-link.ok b { color: #2f9e44; }
+#signal .sg-link.no b { color: #e03131; }
+#signal .sg-link em { grid-column: 1 / -1; font-style: normal; font-size: 11px; color: var(--dim); }
 #app:not([data-tab=scene]) :is(#left, #right, #viewport, .only3d) { display: none; }
 .side { border-right: 1px solid var(--line); }
 .side.right { border-right: 0; border-left: 1px solid var(--line); }
@@ -145,7 +154,7 @@ svg.graph .linklabel { font: 9.5px var(--mono); fill: #c8cfda; text-anchor: midd
 
 @media (max-width: 900px) {
   #app:not([data-tab=scene]) { grid-template: auto auto auto / minmax(0, 1fr); grid-template-areas: "bar" "tab" "status"; }
-  #app[data-tab=wiring] #wiring, #app[data-tab=ledproject] #ledproject, #app[data-tab=diagram] #diagram, #app[data-tab=projection] #projection { grid-template-columns: minmax(0, 1fr); grid-area: tab; }
+  #app[data-tab=wiring] #wiring, #app[data-tab=ledproject] #ledproject, #app[data-tab=diagram] #diagram, #app[data-tab=projection] #projection, #app[data-tab=signal] #signal { grid-template-columns: minmax(0, 1fr); grid-area: tab; }
   .tabview .stage { height: 60vh; order: -1; }
   .side, .side.right { border: 0; border-top: 1px solid var(--line); }
   body { overflow: auto; }
@@ -426,6 +435,14 @@ svg.graph .seghandle { fill: #fff; stroke: #14171c; stroke-width: 1.5; }
 #ledproject .lp-piece.fixed { cursor: default; }
 #ledproject .lp-piece.fixed:hover polygon { fill-opacity: 0.28; }
 #ledproject .lp-path { pointer-events: none; stroke-linecap: round; }
+#ledproject .lp-sum { margin: 6px 0; padding: 4px 8px; border: 1px solid var(--line, #2a3340); border-radius: 4px; }
+#ledproject .lp-ports { margin: 6px 0; padding: 4px 6px 6px; border: 1px solid var(--line, #2a3340); border-radius: 4px; }
+#ledproject .lp-ports-t { display: flex; justify-content: space-between; font-size: 11px; color: var(--dim); margin-bottom: 4px; }
+#ledproject .lp-jacks { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; }
+#ledproject .lp-jack { position: relative; height: 18px; border-radius: 2px 2px 3px 3px; background: #1b222c; border: 1px solid #3a4452; color: #fff; font: 600 10px/16px var(--mono); text-align: center; }
+#ledproject .lp-jack::before { content: ''; position: absolute; left: 30%; right: 30%; top: -1px; height: 3px; background: var(--bg, #0e1218); }
+#ledproject .lp-jack-free { color: var(--dim); }
+#ledproject .lp-jack-backup { outline: 1px dashed #fff8; outline-offset: -3px; }
 #ledproject .lp-chainlbl { fill: #10141a; font-family: var(--mono); font-weight: 700; pointer-events: none; }
 #ledproject .lp-chain { display: grid; grid-template-columns: 10px 1fr auto; column-gap: 8px; align-items: center; padding: 3px 0; font-size: 12px; }
 #ledproject .lp-chain i { width: 10px; height: 10px; border-radius: 2px; }
@@ -484,3 +501,7 @@ select.outlet { max-width: 100%; margin: 0 0 4px; }
 #projection .proj-table select { max-width: 150px; }
 #projection .proj-table td.ro { color: var(--dim); font-family: var(--mono); }
 #projection .proj-table .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; }
+
+.pw-row { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; font-size: 12px; }
+.pw-row span { color: var(--dim); }
+.pw-row b { font-family: var(--mono); font-weight: 600; text-align: right; }

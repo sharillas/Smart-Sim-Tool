@@ -6,11 +6,12 @@ import { clampShift } from '../core/optics';
 import { surfaceSize } from '../core/surface';
 import { ORIENT_LABELS, type Orient } from '../core/orient';
 import { projectorsOf, surfacesOf } from '../core/coverage';
+import { projectorPower } from '../core/projpower';
 import { projFileName, projectionPlan, projectionSig, setThrowDistance, type GridOpts, type ProjRow, type ProjectionPlan } from '../core/projplan';
 import { arrayPanel } from './arrayPanel';
 import { AppCtx, Tab, h, labelled, n, pick, s } from './dom';
 import { exportProjection, renderPanorama, scalePlan, sliceCanvas } from './projectionGrid';
-import { openImageOutput } from './projectionOut';
+import { openOutputWindow, paintImageOutput } from './projectionOut';
 import { host as sys } from './system';
 import { canvasPng } from './pattern';
 
@@ -20,7 +21,8 @@ const MIN_GAP_MS = 200;
 /** Largura do alpha de blend no plano do ecrã: o blend a sério (480) custa segundos por recálculo e só a exportação o usa. */
 const SCREEN_ALPHA_W = 16;
 
-export function createProjectionTab(host: HTMLElement, ctx: AppCtx): Tab {
+/** `defProjector`: o modelo de projetor «para os novos» das definições (o mesmo do diálogo do 3D). */
+export function createProjectionTab(host: HTMLElement, ctx: AppCtx, defProjector: () => string = () => ''): Tab {
   let surfaceId: string | null = null;
   let view: 'plan' | 'pano' = 'plan';
   let resMode: 'auto' | 'manual' = 'auto';
@@ -206,7 +208,7 @@ export function createProjectionTab(host: HTMLElement, ctx: AppCtx): Tab {
     if (lastProject !== ctx.project()) { lastProject = ctx.project(); projectToken++; }
     const sig = `${projectToken}|${surfaceId}|${ids}|${plan?.projectors.map((r) => ctx.project().items.find((i) => i.id === r.id) && (ctx.project().items.find((i) => i.id === r.id) as ProjectorItem).model).join(',')}`;
     if (sig === rowsSig && rowRefresh.size) { rowRefresh.forEach((f) => f()); return; }
-    rowsSig = sig; rowRefresh = new Map();
+    rowsSig = sig; rowRefresh = new Map(); editing = false; // as caixas de edição antigas desaparecem: a próxima edição abre um novo passo de anular
     if (!plan || !plan.projectors.length) { tableBox.replaceChildren(); tableBox.hidden = true; return; }
     tableBox.hidden = false;
     const head = ['Lig.', 'Nome', 'Modelo', 'Lente', 'Zoom %', 'Shift V', 'Shift H', 'Dist. (m)', 'X', 'Y', 'Z', 'Yaw', 'Pitch', 'Roll', 'Orientação', 'TR', 'Imagem', 'Píxel', 'Lux'];
@@ -230,10 +232,13 @@ export function createProjectionTab(host: HTMLElement, ctx: AppCtx): Tab {
     const full = fullPlan();
     if (!full || !surf) return;
     if (!full.projectors.length) return ctx.toast('Nenhum projetor ligado ilumina esta superfície.', true);
+    // A janela abre-se já, no clique: depois de esperar pelos ecrãs ou de desenhar, o browser tomava-a por um pop-up não pedido.
+    const w = openOutputWindow();
+    if (!w) return ctx.toast('O browser bloqueou a janela: autoriza pop-ups para esta página.', true);
     try {
       const pano = renderPanorama(full, grid);
       if (what === 'pano') { download(projFileName(`${surf.name} panorama`, 'png'), await canvasPng(pano), 'image/png'); return; }
-      const out = await exportProjection(full, pano, ctx.project(), ctx.cat, { blend });
+      const out = await exportProjection(full, pano, { blend });
       if (what === 'zip') { download(projFileName(`${surf.name} projecao`, 'zip'), out.zip, 'application/zip'); }
       else for (const f of out.files.filter((x) => x.name.endsWith('.png') && x.name !== 'panorama.png')) { download(f.name, f.data, 'image/png'); await new Promise((r) => setTimeout(r, 200)); }
       ctx.toast(`${out.files.length - 1} ficheiros gerados (${full.res[0]}×${full.res[1]} px).`);
@@ -254,16 +259,19 @@ export function createProjectionTab(host: HTMLElement, ctx: AppCtx): Tab {
     const full = fullPlan();
     if (!full) return;
     if (!full.projectors.length) return ctx.toast('Nenhum projetor ligado ilumina esta superfície.', true);
+    // A janela abre-se já, no clique: depois de esperar pelos ecrãs ou de desenhar, o browser tomava-a por um pop-up não pedido.
+    const w = openOutputWindow();
+    if (!w) return ctx.toast('O browser bloqueou a janela: autoriza pop-ups para esta página.', true);
     try {
       const pano = renderPanorama(full, grid);
       const row = outTarget === 'pano' ? null : full.projectors.find((r) => r.id === outTarget);
       const img = row ? sliceCanvas(pano, row, blend) : pano;
       const ds = (await sys?.displays?.().catch(() => [])) ?? [];
       const d = ds.find((x) => !x.primary);
-      const w = openImageOutput(img, row ? row.name : 'Panorama', d);
-      if (!w) ctx.toast('O browser bloqueou a janela: autoriza pop-ups para esta página.', true);
-      else if (!d) ctx.toast('Arrasta a janela para o ecrã ou projetor e clica nela para ecrã inteiro (A ajusta/1:1).');
+      paintImageOutput(w, img, row ? row.name : 'Panorama', d);
+      if (!d) ctx.toast('Arrasta a janela para o ecrã ou projetor e clica nela para ecrã inteiro (A ajusta/1:1).');
     } catch (e) {
+      w.close();
       ctx.toast(`Não foi possível abrir a saída: ${e instanceof Error ? e.message : String(e)}`, true);
     }
   }
@@ -298,7 +306,7 @@ export function createProjectionTab(host: HTMLElement, ctx: AppCtx): Tab {
       if (!arr.open) return;
       const first = arr.firstElementChild;
       arr.replaceChildren(first as Element);
-      const panel = arrayPanel(ctx, ctx.cat.db.projectors[0]?.id ?? '', surfaceId);
+      const panel = arrayPanel(ctx, defProjector() || (ctx.cat.db.projectors[0]?.id ?? ''), surfaceId);
       if (!panel) { arr.append(h('p', { class: 'note' }, 'Primeiro adiciona a superfície onde o array vai projetar.')); return; }
       arr.append(panel.body, h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => {
         const r = panel.create();
@@ -309,6 +317,16 @@ export function createProjectionTab(host: HTMLElement, ctx: AppCtx): Tab {
         arr.open = false;
       } }, 'Criar projetores')));
     });
+    const powerBox = (): HTMLElement => {
+      const pp = projectorPower(ctx.project(), ctx.cat);
+      if (!pp.circuits.length) return h('p', { class: 'note' }, 'Sem projetores ligados com potência no catálogo.');
+      const row = (k: string, v: string): HTMLElement => h('div', { class: 'pw-row' }, h('span', {}, k), h('b', {}, v));
+      return h('div', {},
+        row('Fases L1 / L2 / L3', pp.totalA.map((a) => `${a.toFixed(1)} A`).join(' · ')),
+        row('Quadro mínimo', `${pp.feedA} A por fase (≤ 95 %)`),
+        ...pp.circuits.map((c) => row(`${c.name} · steck ${c.steck} A`, `L${c.phase} · ${c.amps.toFixed(1)} A · ${Math.round(c.watts)} W`)),
+        ...pp.warnings.map((m) => h('p', { class: 'note' }, `⚠ ${m}`)));
+    };
     side.replaceChildren(
       h('h3', {}, 'Superfície'), surfSel, infoBox,
       h('h3', {}, 'Panorama'),
@@ -328,6 +346,8 @@ export function createProjectionTab(host: HTMLElement, ctx: AppCtx): Tab {
         h('button', { onclick: () => void doExport('pano') }, 'PNG do panorama'),
         h('button', { onclick: () => void doExport('each') }, 'PNG de cada projetor'),
         h('button', { class: 'primary', onclick: () => void doExport('zip') }, 'ZIP completo')),
+      h('h3', {}, 'Alimentação'),
+      powerBox(),
       h('h3', {}, 'Saída'),
       outBox,
       h('div', { class: 'actions wrap' }, h('button', { class: 'primary', onclick: () => void sendOut() }, 'Enviar para a saída')),

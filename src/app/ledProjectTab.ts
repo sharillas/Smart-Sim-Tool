@@ -5,6 +5,9 @@ import {
 } from '../core/ledproject';
 import { layoutCanvas } from '../core/ledprojectcanvas';
 import { gridOf, sendScreen } from '../core/ledsend';
+import { detectLedwalls, importLedwalls } from '../core/ledimport';
+import { sendShape } from '../core/ledshape3d';
+import { LIVE_RUNTIME, liveHtml, liveModel, type LiveMedia } from '../core/showlive';
 import { ledResolume, ledResolumeXml } from '../core/ledresolume';
 import { ledPixera, pixeraScript, type PixeraMode } from '../core/ledpixera';
 import { ledScr } from '../core/ledscr';
@@ -14,7 +17,9 @@ import { SYNC_FPS } from '../core/ledsyncgen';
 import { zip } from '../core/zip';
 import { encodeSyncVideo, syncPngZip } from './ledSyncVideo';
 import { piecePolygon } from '../core/ledshape';
-import { analyzeScreenIn } from '../core/ledgroup';
+import { analyzeLedProject, analyzeScreenIn } from '../core/ledgroup';
+import { PortPanel, groupAnalysisOf, portPanels, consoleSummary } from '../core/ledports';
+import { BACKUP_COLOR } from '../core/diagram';
 import { Touch, snapBox } from '../core/ledsnap';
 import { creativeScene, kindTag, pixelScene, powerScene, signalScene } from '../core/ledview';
 import { sceneLegend, sceneSvg } from './sceneSvg';
@@ -35,7 +40,7 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
   let screenId = '';
   let cabId = '';
   let sel = '';
-  let view: 'mm' | 'canvas' | 'gfx' | 'px' | 'signal' | 'power' = 'mm';
+  let view: 'mm' | 'canvas' | 'gfx' | 'px' | 'signal' | 'power' | 'live' = 'mm';
   let gfxMode: 'offsets' | 'final' = 'offsets';
   let nextRot: Piece['rot'] = 0;   // orientação das peças novas
   let nextMirror = false;
@@ -54,7 +59,14 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
   /** Envia o ecrã para o 3D (só geometria); o que não for uma grelha completa fica por enviar, com o motivo. */
   const sendToScene = (scr: LedScreen): void => {
     const g = gridOf(scr, cabs(), ctx.cat);
-    if (!g.ok) { ctx.toast(`Não enviado — ${scr.name}: ${g.reason}.`, true); return; }
+    if (!g.ok) {
+      // Não é uma grelha de um só modelo: vai como forma LED, com os polígonos reais das peças.
+      ctx.commit();
+      const sh = sendShape(ctx.project(), ctx.cat, scr.id, pieces);
+      ctx.changed();
+      ctx.toast(sh.ok ? `${sh.created ? 'Enviado' : 'Atualizado'} como forma LED (${g.reason}): ${scr.name}.` : `Não enviado — ${sh.reason}.`, !sh.ok);
+      return;
+    }
     ctx.commit();
     const r = sendScreen(ctx.project(), ctx.cat, scr.id, pieces);
     ctx.changed();
@@ -189,7 +201,15 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
             const sc = l.screens.find((x) => x.id === scr.id)!;
             const copy = duplicateScreen(sc, `${sc.name} (cópia)`);
             l.screens.push(copy); screenId = copy.id; sel = '';
-          }) }, 'Duplicar')),
+          }) }, 'Duplicar'),
+          h('button', { disabled: !detectLedwalls(ctx.project(), ctx.cat, pieces).length, title: 'Cria um ecrã para cada ledwall da cena 3D que ainda não está no LED Project', onclick: () => {
+            ctx.commit();
+            const r = importLedwalls(ctx.project(), ctx.cat, pieces);
+            if (r.added) screenId = ledProjectOf(ctx.project()).screens.at(-1)!.id;
+            sel = '';
+            ctx.changed();
+            ctx.toast(`${r.added} ecrã(s) importado(s) do 3D.${r.skipped.length ? ` ${r.skipped.join(' ')}` : ''}${r.notes.length ? ` ${r.notes.join(' ')}` : ''}`, !r.added);
+          } }, `Importar do 3D (${detectLedwalls(ctx.project(), ctx.cat, pieces).length})`)),
         scr && labelled('Nome do ecrã', h('input', { type: 'text', value: scr.name, onchange: (e: Event) => edit((l) => { l.screens.find((x) => x.id === scr.id)!.name = (e.target as HTMLInputElement).value.trim() || scr.name; }) })),
         scr && h('button', { onclick: () => edit((l) => { l.screens = l.screens.filter((x) => x.id !== scr.id); screenId = ''; sel = ''; }) }, 'Apagar ecrã'),
         !lp.screens.length && h('p', { class: 'note' }, 'Cria um ecrã e clica no desenho para ir colocando cabinets.')),
@@ -280,11 +300,11 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
   // ───────────────────────── centro: desenho em mm e canvas em px
   function stage(lp: LedProject, all: CabinetDef[], scr?: LedScreen): HTMLElement {
     const head = h('div', { class: 'lp-head' },
-      toggle([['mm', 'Design'], ['canvas', 'Canvas'], ['gfx', 'Criativos'], ['signal', 'Signal'], ['power', 'Power'], ['px', 'Pixel map']], view, (v) => { view = v as typeof view; render(); }),
+      toggle([['mm', 'Design'], ['canvas', 'Canvas'], ['gfx', 'Criativos'], ['signal', 'Signal'], ['power', 'Power'], ['px', 'Pixel map'], ['live', 'Show Live']], view, (v) => { view = v as typeof view; render(); }),
       view === 'gfx' ? toggle([['offsets', 'Com offsets'], ['final', 'Formato final']], gfxMode, (v) => { gfxMode = v as typeof gfxMode; render(); }) : null,
       h('span', { class: 'spacer' }),
       scr && scr.pieces.length ? h('button', {
-        title: 'Cria (ou atualiza) um ledwall na cena 3D com o painel e a grelha deste ecrã. Posição, rotação e estrutura trabalham-se no 3D; reenviar não as altera.',
+        title: 'Cria (ou atualiza) um ledwall na cena 3D com o painel e a grelha deste ecrã; se não for uma grelha de um só modelo, vai como forma LED com os polígonos das peças. Posição e rotação trabalham-se no 3D; reenviar não as altera.',
         onclick: () => sendToScene(scr),
       }, 'Enviar para o 3D') : null,
       scr && scr.pieces.length ? h('button', {
@@ -296,6 +316,7 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
       scr && view === 'mm' && !scr.patternOn && h('button', { disabled: !sel, onclick: () => deleteSel() }, 'Apagar peça'));
     if (scr?.patternOn && scr.pieces.length) return h('div', { class: 'stage lp-stage' }, head, patternBody(scr, all));
     if (view === 'mm') return h('div', { class: 'stage lp-stage' }, head, drawMm(lp, all, scr));
+    if (view === 'live') return h('div', { class: 'stage lp-stage' }, head, liveBody(lp, all));
     const set = ctx.project().settings;
     const sc = view === 'gfx' ? creativeScene(lp, all, gfxMode)
       : view === 'px' || view === 'canvas' ? pixelScene(lp, all, ctx.cat, set, view === 'canvas' ? 'canvas' : 'dist')
@@ -304,6 +325,65 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
     return h('div', { class: 'stage lp-stage' }, head, sc
       ? h('div', { class: 'lp-scene' }, h('div', { class: 'lp-wrap' }, sceneSvg(sc)), sceneLegend(sc.legend))
       : h('div', { class: 'blank' }, blank));
+  }
+
+  // ── Show Live: maqueta com um vídeo/imagem a correr, para mostrar ao cliente ──────────────
+  const MAX_LIVE_MB = 60;
+  let liveFile: { file: File; kind: LiveMedia['kind']; el: HTMLVideoElement | HTMLImageElement; url: string } | null = null;
+  const liveDraw = new Function(`${LIVE_RUNTIME}; return liveDraw;`)() as (g: CanvasRenderingContext2D, m: unknown, media: unknown, t: number) => void;
+
+  /** Larga a média atual: pára o vídeo (senão continua a descodificar em segundo plano) e liberta o URL. */
+  function dropLive(): void {
+    if (!liveFile) return;
+    if (liveFile.el instanceof HTMLVideoElement) { liveFile.el.pause(); liveFile.el.removeAttribute('src'); liveFile.el.load(); }
+    URL.revokeObjectURL(liveFile.url);
+    liveFile = null;
+  }
+
+  function loadLive(file: File): void {
+    dropLive();
+    const url = URL.createObjectURL(file), isVideo = file.type.startsWith('video/') || (!file.type.startsWith('image/') && /\.(mp4|m4v|mov|mkv|webm|ogv|avi)$/i.test(file.name));
+    const el = isVideo ? Object.assign(document.createElement('video'), { muted: true, loop: true, playsInline: true, src: url }) : Object.assign(new Image(), { src: url });
+    if (isVideo) void (el as HTMLVideoElement).play().catch(() => undefined);
+    liveFile = { file, kind: isVideo ? 'video' : 'image', el, url };
+    render();
+  }
+
+  function liveBody(lp: LedProject, all: CabinetDef[]): HTMLElement {
+    const model = liveModel(ctx.project(), ctx.cat, pieces);
+    if (!model.screens.length) return h('div', { class: 'blank' }, 'Acrescenta cabinets a um ecrã para ver a maqueta.');
+    const canvas = h('canvas', { width: model.w, height: model.h, class: 'lp-pat' });
+    const g = canvas.getContext('2d')!;
+    const paint = (t: number): void => {
+      const f = liveFile, el = f?.el;
+      const w = el instanceof HTMLVideoElement ? el.videoWidth : el?.naturalWidth, hh = el instanceof HTMLVideoElement ? el.videoHeight : el?.naturalHeight;
+      liveDraw(g, model, f && w && hh ? { el, w, h: hh } : null, t / 1000);
+    };
+    const tick = (t: number): void => {
+      if (!canvas.isConnected) return;
+      paint(t);
+      requestAnimationFrame(tick);
+    };
+    paint(0);   // o primeiro fotograma não espera pelo requestAnimationFrame
+    requestAnimationFrame(tick);
+    const input = h('input', { type: 'file', accept: 'video/*,image/*', hidden: true, onchange: (e: Event) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) loadLive(f); } });
+    const exportHtml = async (): Promise<void> => {
+      let media: LiveMedia | null = null;
+      if (liveFile) {
+        if (liveFile.file.size > MAX_LIVE_MB * 1024 * 1024) return ctx.toast(`O ficheiro tem mais de ${MAX_LIVE_MB} MB: reduz o vídeo antes de o embeber.`, true);
+        const dataUrl = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(liveFile!.file); });
+        media = { kind: liveFile.kind, dataUrl };
+      }
+      const name = safe(ctx.project().meta.name || 'Smart Sim');
+      ctx.download(`${name}_show_live.html`, liveHtml(model, media, `${ctx.project().meta.name || 'Smart Sim'} — Show Live`), 'text/html');
+      ctx.toast(media ? 'HTML do cliente exportado com o vídeo embebido.' : 'HTML do cliente exportado (sem média: mostra um padrão de teste).');
+    };
+    return h('div', { class: 'lp-wrap lp-patwrap' }, canvas,
+      h('div', { class: 'actions wrap' },
+        h('button', { onclick: () => (input as HTMLInputElement).click() }, liveFile ? 'Trocar vídeo / imagem…' : 'Carregar vídeo / imagem…'),
+        liveFile ? h('button', { onclick: () => { dropLive(); render(); } }, 'Remover') : null,
+        h('button', { class: 'primary', onclick: () => void exportHtml() }, 'Exportar HTML do cliente'), input),
+      h('small', { class: 'note' }, `${big(model.w)} × ${big(model.h)} px — o conteúdo cobre o canvas todo e cada ecrã mostra a sua parte. O HTML é um só ficheiro, sem ligação à rede, que repete o vídeo e abre em ecrã inteiro com duplo clique.`));
   }
 
   /** Centro com o pattern ligado: só o pattern, à resolução do ecrã, ajustado à área. */
@@ -536,16 +616,30 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
   }
 
   function wiringPanels(scr: LedScreen, all: CabinetDef[]): HTMLElement[] {
-    const w = screenWiringOf(scr), an = analyzeScreenIn(lpOf(), scr, all, ctx.cat, ctx.project().settings), sid = scr.id;
+    const w = screenWiringOf(scr), sid = scr.id;
+    const analyses = analyzeLedProject(lpOf(), all, ctx.cat, ctx.project().settings);
+    const an = analyses.get(sid) ?? analyzeScreenIn(lpOf(), scr, all, ctx.cat, ctx.project().settings);
+    const grp = analyses.has(sid) ? groupAnalysisOf(analyses, sid) : { merged: an, members: 1 };
     const row = (k: string, v: string): HTMLElement => h('div', { class: 'lp-row' }, h('span', {}, k), h('b', {}, v));
     const procs = ctx.cat.db.devices.filter((d) => d.led).sort((a, b) => `${a.brand} ${a.model}`.localeCompare(`${b.brand} ${b.model}`));
     const procOpts = (first: string): [string, string][] => [['', first], ...procs.map((d): [string, string] => [d.id, `${d.brand} ${d.model}`])];
     const chainRow = (i: number, label: string, text: string, usage: number): HTMLElement =>
       h('div', { class: 'lp-chain' }, h('i', { style: `background:${CHAIN_COLORS[i % CHAIN_COLORS.length]}` }), h('span', {}, `${label}${i + 1} · ${text}`), h('b', {}, `${Math.round(usage * 100)} %`), bar(usage));
     const span = (a: number[]): string => (a.length ? (a.length === 1 || a[a.length - 1] - a[0] !== a.length - 1 ? a.map((x) => x + 1).join(', ') : `${a[0] + 1}–${a[a.length - 1] + 1}`) : '—');
-    const units = an.units.map((u) => row(`Controladora #${u.index + 1}`, u.pieces ? `${big(u.w)} × ${big(u.h)} px · portas ${span(u.chains)}` : 'sem portas'));
-    const backup = an.backup.mode === 'ports' ? row('Backup', `portas ${span(an.backup.ports.filter((p) => p >= 0))}`)
-      : an.backup.mode === 'processor' ? row('Backup', `${an.backup.processors} × ${an.backup.processor?.model ?? '—'}`) : null;
+    const sum = consoleSummary(an, scr, grp.merged);
+    const summary = h('div', { class: 'lp-sum' },
+      row('Cabinets', `${sum.connected}/${sum.cabinets} ligados${sum.unconnected ? ` · ${sum.unconnected} sem ligação` : ''}`),
+      row('Máx. por porta', String(sum.maxPerPort)),
+      row('Portas', `${sum.portsUsed}${sum.portsTotal ? `/${sum.portsTotal}` : ' (sem controladora)'}${sum.overflowPorts ? ` · ${sum.overflowPorts} acima da capacidade` : ''}`),
+      row('Resolução', `${big(sum.resX)} × ${big(sum.resY)} px`));
+    const panelEl = (p: PortPanel): HTMLElement => h('div', { class: `lp-ports lp-ports-${p.kind}` },
+      h('div', { class: 'lp-ports-t' }, h('span', {}, p.title), h('b', {}, p.kind === 'spare' ? 'reserva' : `${p.usedPrimary + p.usedBackup}/${p.ports.length}`)),
+      h('div', { class: 'lp-jacks' }, ...p.ports.map((q) => {
+        const col = q.role === 'primary' ? CHAIN_COLORS[(q.chain ?? 0) % CHAIN_COLORS.length] : q.role === 'backup' ? BACKUP_COLOR : '';
+        const tip = q.role === 'primary' ? `Porta ${q.n} · cadeia S${(q.chain ?? 0) + 1} · ${q.pieces} peças · ${big(q.load)} px` : q.role === 'backup' ? `Porta ${q.n} · backup da cadeia S${(q.chain ?? 0) + 1}` : `Porta ${q.n} · livre`;
+        return h('span', { class: `lp-jack lp-jack-${q.role}`, title: tip, style: col ? `background:${col}` : '' }, String(q.n));
+      })));
+    const units = portPanels(grp.merged).map(panelEl);
     const signal = h('div', { class: 'pad' },
       labelled('Controladora', pick(procOpts('— por escolher —'), w.processor, (v) => wedit(sid, (x) => { x.processor = v; if (!inputChoices(ctx.cat.device(v) ?? null).some((c) => c.id === x.input)) x.input = 'std4k'; }))),
       labelled('Controladoras (mínimo)', numIn(w.controllers, 0, (v) => wedit(sid, (x) => { x.controllers = Math.max(0, Math.round(v)); }))),
@@ -564,7 +658,7 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
       row('Capacidade por porta', `${big(an.pxPerPort)} px`),
       row('Controladoras', an.processorsNeeded ? String(an.processorsNeeded) : '—'),
       ...an.data.map((c, i) => (c.pieces.length ? chainRow(i, 'S', `${c.pieces.length} peças · ${big(c.load)} px`, c.usage) : null)),
-      ...units, backup,
+      summary, ...(grp.members > 1 ? [h('p', { class: 'note' }, `Controladoras partilhadas com ${grp.members - 1} ecrã(s) do mesmo grupo de sinal.`)] : []), ...units,
       ...an.warnings.map((m) => h('p', { class: 'note lp-warn' }, `⚠ ${m}`)));
     const power = h('div', { class: 'pad' },
       labelled('Disjuntor do circuito', pick([['10', '10 A'], ['16', '16 A'], ['20', '20 A'], ['32', '32 A'], ['63', '63 A']], String(w.circuitA), (v) => wedit(sid, (x) => { x.circuitA = +v; }))),
@@ -577,5 +671,5 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
     return [h('h2', {}, 'Sinal'), signal, h('h2', {}, 'Power'), power, h('h2', {}, 'Quadros elétricos'), h('div', { class: 'pad' }, boardsPanel(ctx, render))];
   }
 
-  return { render, deleteSelected: deleteSel };
+  return { render, deleteSelected: deleteSel, reset: dropLive };
 }
