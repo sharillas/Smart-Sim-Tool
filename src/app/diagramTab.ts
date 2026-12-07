@@ -197,32 +197,41 @@ export function createDiagramTab(host: HTMLElement, ctx: AppCtx): Tab {
     const root = s('g', { transform: `translate(${view.x},${view.y}) scale(${view.k})` });
     const rowsOf = new Map(d.nodes.map((nd) => [nd.id, nodeRows(nd, d, project, ctx.cat)]));
 
-    for (const link of d.links) {
-      const a = d.nodes.find((x) => x.id === link.from.node), b = d.nodes.find((x) => x.id === link.to.node);
-      const p1 = a && portPosition(a, rowsOf.get(a.id)!, link.from), p2 = b && portPosition(b, rowsOf.get(b.id)!, link.to);
-      if (!p1 || !p2) continue;
-      const sig = linkSignal(link, d, project, ctx.cat);
-      const pts = routePoints(p1, p2, link.route);
-      const path = pts.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' ');
-      const sel = link.id === selLink;
-      root.append(s('path', { d: path, fill: 'none', stroke: linkColor(link, d, project, ctx.cat), 'stroke-width': sel ? 4 : 2, 'stroke-dasharray': sig.mismatch ? '6 4' : '', 'stroke-linejoin': 'round', 'data-link': link.id }));
-      // Um alvo por troço: clicar escolhe a ligação; arrastar um troço do meio move-o; duplo clique acrescenta uma dobra.
-      for (let k = 0; k + 1 < pts.length; k++) {
-        const a = pts[k], b = pts[k + 1];
-        const movable = k >= 1 && k + 1 < pts.length - 1;
-        const vertical = Math.abs(a.x - b.x) < 1e-6;
-        root.append(s('path', {
-          d: `M${a.x},${a.y} L${b.x},${b.y}`, fill: 'none', stroke: 'transparent', 'stroke-width': 12, 'data-link': link.id,
-          class: `hit${sel && movable ? (vertical ? ' segx' : ' segy') : ''}`,
-          onpointerdown: (e: PointerEvent) => startSegment(e, link, k, movable, p1, p2),
-        }));
-        if (sel && movable) root.append(s('circle', { cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, r: 3.5, class: 'seghandle', 'pointer-events': 'none' }));
+    // Ligações numa camada própria: ao arrastar um nó ou um troço só ela é refeita (o resto do ecrã não se reconstrói).
+    const linkLayer = s('g', { class: 'links' });
+    const nodeEls = new Map<string, SVGGElement>();
+    const fillLinks = (): void => {
+      for (const link of d.links) {
+        const a = d.nodes.find((x) => x.id === link.from.node), b = d.nodes.find((x) => x.id === link.to.node);
+        const p1 = a && portPosition(a, rowsOf.get(a.id)!, link.from), p2 = b && portPosition(b, rowsOf.get(b.id)!, link.to);
+        if (!p1 || !p2) continue;
+        const sig = linkSignal(link, d, project, ctx.cat);
+        const pts = routePoints(p1, p2, link.route);
+        const path = pts.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' ');
+        const sel = link.id === selLink;
+        linkLayer.append(s('path', { d: path, fill: 'none', stroke: linkColor(link, d, project, ctx.cat), 'stroke-width': sel ? 4 : 2, 'stroke-dasharray': sig.mismatch ? '6 4' : '', 'stroke-linejoin': 'round', 'data-link': link.id }));
+        // Um alvo por troço: clicar escolhe a ligação; arrastar um troço do meio move-o; duplo clique acrescenta uma dobra.
+        for (let k = 0; k + 1 < pts.length; k++) {
+          const a = pts[k], b = pts[k + 1];
+          const movable = k >= 1 && k + 1 < pts.length - 1;
+          const vertical = Math.abs(a.x - b.x) < 1e-6;
+          linkLayer.append(s('path', {
+            d: `M${a.x},${a.y} L${b.x},${b.y}`, fill: 'none', stroke: 'transparent', 'stroke-width': 12, 'data-link': link.id,
+            class: `hit${sel && movable ? (vertical ? ' segx' : ' segy') : ''}`,
+            onpointerdown: (e: PointerEvent) => startSegment(e, link, k, movable, p1, p2),
+          }));
+          if (sel && movable) linkLayer.append(s('circle', { cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, r: 3.5, class: 'seghandle', 'pointer-events': 'none' }));
+        }
+        if (link.label) {
+          const lp = linkLabelPos(pts, link.label);
+          linkLayer.append(s('text', { x: lp.x, y: lp.y, class: 'linklabel', 'text-anchor': lp.anchor === 'l' ? 'start' : lp.anchor === 'r' ? 'end' : 'middle' }, link.label));
+        }
       }
-      if (link.label) {
-        const lp = linkLabelPos(pts, link.label);
-        root.append(s('text', { x: lp.x, y: lp.y, class: 'linklabel', 'text-anchor': lp.anchor === 'l' ? 'start' : lp.anchor === 'r' ? 'end' : 'middle' }, link.label));
-      }
-    }
+    };
+    fillLinks();
+    refreshLinks = (): void => { linkLayer.replaceChildren(); fillLinks(); };
+    moveNodeEl = (node: DiagNode): void => { nodeEls.get(node.id)?.setAttribute('transform', `translate(${node.x},${node.y})`); };
+    root.append(linkLayer);
 
     for (const node of d.nodes) {
       const rows = rowsOf.get(node.id)!, hgt = nodeHeight(rows);
@@ -254,6 +263,7 @@ export function createDiagramTab(host: HTMLElement, ctx: AppCtx): Tab {
       };
       rows.inputs.forEach((r, i) => port(r, i, false));
       rows.outputs.forEach((r, i) => port(r, i, true));
+      nodeEls.set(node.id, g);
       root.append(g);
     }
     svg.append(root);
@@ -278,6 +288,9 @@ export function createDiagramTab(host: HTMLElement, ctx: AppCtx): Tab {
     return svg;
   }
 
+  let refreshLinks: () => void = () => undefined;
+  let moveNodeEl: (node: DiagNode) => void = () => undefined;
+
   function startDrag(e: PointerEvent, node: DiagNode): void {
     e.stopPropagation();
     const sx = e.clientX, sy = e.clientY, ox = node.x, oy = node.y;
@@ -286,7 +299,8 @@ export function createDiagramTab(host: HTMLElement, ctx: AppCtx): Tab {
       if (!moved) { if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 3) return; moved = true; ctx.commit(); }
       node.x = Math.round((ox + (ev.clientX - sx) / view.k) / 10) * 10;
       node.y = Math.round((oy + (ev.clientY - sy) / view.k) / 10) * 10;
-      render();
+      moveNodeEl(node);   // só o nó e as suas ligações: reconstruir o ecrã inteiro a cada movimento é que o tornava lento
+      refreshLinks();
     };
     const up = () => {
       window.removeEventListener('pointermove', move);
@@ -320,7 +334,7 @@ export function createDiagramTab(host: HTMLElement, ctx: AppCtx): Tab {
       r[idx] = Math.round((base[idx] + (vertical ? ev.clientX - sx : ev.clientY - sy) / view.k) / 10) * 10;
       link.route = r;
       selLink = link.id; selNode = null;
-      render();
+      refreshLinks();
     };
     const up = () => {
       window.removeEventListener('pointermove', move);

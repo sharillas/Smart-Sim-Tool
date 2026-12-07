@@ -4,7 +4,9 @@ import type { Settings } from '../core/model';
 import { CabinetDef, LedScreen, pieceBox } from '../core/ledproject';
 import { layoutCanvas } from '../core/ledprojectcanvas';
 import { ScreenAnalysis, SigItem, analyzeScreen } from '../core/ledsignal';
-import { COLOR_BARS, checkerIndex, fitScale, ledPatternOf } from '../core/ledpattern';
+import { COLOR_BARS, LedPattern, checkerIndex, fitScale, isAnimated, ledPatternOf, phaseAt } from '../core/ledpattern';
+import { screenWiringOf } from '../core/ledwiring';
+import { drawClock, drawSweep } from './ledPattern';
 import { colorIndexes, gridPositions, pieceLabel } from '../core/ledscreenpattern';
 import { CHAIN_COLORS } from '../core/wiring';
 
@@ -175,4 +177,47 @@ export function renderScreenPattern(s: LedScreen, cabs: CabinetDef[], cat: Catal
     g.font = `600 ${fs * 0.5}px ${FONT}`; g.fillText(sub, W / 2, H / 2 + fs * 0.6);
   }
   return { canvas: c, resX: W, resY: H, scale: sc };
+}
+
+/**
+ * Pattern do ecrã com sinais dinâmicos (radar, círculo, barras, hue, relógio): a imagem estática desenha-se uma vez e,
+ * a cada frame, é copiada e coberta pelo varrimento, que só aparece onde há peças (não nos vazios entre elas).
+ * O tempo vem do relógio do sistema, como nos ledwalls do 3D.
+ */
+export class ScreenAnimator {
+  readonly P: LedPattern;
+  readonly base: ScreenRender | null;
+  readonly fps: number;
+  private readonly outline = new Path2D();
+
+  constructor(s: LedScreen, cabs: CabinetDef[], cat: Catalog, settings: Settings, maxSide?: number, analysis?: ScreenAnalysis) {
+    this.P = ledPatternOf(s);
+    this.base = renderScreenPattern(s, cabs, cat, settings, maxSide, analysis);
+    this.fps = screenWiringOf(s).fps || 60;
+    const L = layoutCanvas([s], cabs, 0).screens[0];
+    for (const p of L?.pieces ?? []) { p.poly.forEach(([x, y], i) => (i ? this.outline.lineTo(x, y) : this.outline.moveTo(x, y))); this.outline.closePath(); }
+  }
+
+  get animated(): boolean { return isAnimated(this.P.anim); }
+
+  draw(dst: HTMLCanvasElement, now = Date.now()): void {
+    const b = this.base;
+    if (!b) return;
+    if (dst.width !== b.canvas.width || dst.height !== b.canvas.height) { dst.width = b.canvas.width; dst.height = b.canvas.height; }
+    const g = dst.getContext('2d')!, A = this.P.anim, t = now / 1000;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, dst.width, dst.height);
+    g.filter = A.hue ? `hue-rotate(${Math.round(phaseAt(t, A.period * 2) * 360)}deg)` : 'none';
+    g.drawImage(b.canvas, 0, 0);
+    g.filter = 'none';
+    g.setTransform(b.scale, 0, 0, b.scale, 0, 0);
+    if (A.sweep !== 'none') {
+      g.save();
+      g.clip(this.outline);
+      drawSweep(g, A, phaseAt(t, A.period), b.resX, b.resY, b.scale);
+      g.restore();
+    }
+    if (A.clock) drawClock(g, A, now, this.fps, b.resX, b.resY, b.scale);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+  }
 }

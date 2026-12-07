@@ -1,8 +1,10 @@
 // Aba "LED Project": ecrãs LED desenhados em 2D com cabinets, canvas e totais ao vivo.
 // Independente da cena 3D: lê e escreve só `project.ledProject`.
 import {
-  CabinetDef, LedProject, LedScreen, Piece, cabinetList, duplicateScreen, findCabinet, ledProjectOf, newPiece, newScreen, pieceBox, screenTotals,
+  CabinetDef, LedProject, LedScreen, Piece, cabinetList, duplicateScreen, findCabinet, ledProjectOf, newPiece, newScreen, pieceBox, pieceRes, screenTotals, snapMm,
 } from '../core/ledproject';
+import { ChainField, addChain, appendToChain, chainOfPiece, clearChains, removeChain, removePiece, reverseChain, startManual } from '../core/ledmanual';
+import { fillGrid, gridForCabinets, gridForMetres, moveScreen, placeScreenAt, screenBox } from '../core/ledscreenedit';
 import { layoutCanvas } from '../core/ledprojectcanvas';
 import { gridOf, sendScreen } from '../core/ledsend';
 import { detectLedwalls, importLedwalls } from '../core/ledimport';
@@ -24,8 +26,8 @@ import { Touch, snapBox } from '../core/ledsnap';
 import { creativeScene, kindTag, pixelScene, powerScene, signalScene } from '../core/ledview';
 import { sceneLegend, sceneSvg } from './sceneSvg';
 import { ScreenWiring, screenWiringOf } from '../core/ledwiring';
-import { LED_PATTERN_MODES, LedPattern, SOLID_PRESETS, ledPatternOf } from '../core/ledpattern';
-import { renderScreenPattern } from './ledScreenPattern';
+import { LED_PATTERN_MODES, LedAnim, LedPattern, SOLID_PRESETS, SWEEP_MODES, ledPatternOf } from '../core/ledpattern';
+import { ScreenAnimator, renderScreenPattern } from './ledScreenPattern';
 import { boardsPanel, outletPick } from './boardsPanel';
 import { CHAIN_COLORS, inputChoices } from '../core/wiring';
 import { cabinetsFromJson, cabinetsToJson, deriveRes, newCustomCabinet, validateCabinet } from '../core/ledcabinet';
@@ -40,11 +42,16 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
   let screenId = '';
   let cabId = '';
   let sel = '';
-  let view: 'mm' | 'canvas' | 'gfx' | 'px' | 'signal' | 'power' | 'live' = 'mm';
+  let view: 'mm' | 'canvas' | 'gfx' | 'px' | 'signal' | 'power' | 'ports' | 'live' = 'mm';
+  let portField: ChainField = 'data';   // vista Portas: sinal (S) ou power (CE)
+  const activePort: Record<ChainField, number> = { data: 0, power: 0 };   // porta que recebe as peças clicadas
   let gfxMode: 'offsets' | 'final' = 'offsets';
   let nextRot: Piece['rot'] = 0;   // orientação das peças novas
   let nextMirror = false;
   let editing = '';   // id do cabinet genérico em edição
+  let moveAll = false;   // arrastar no desenho move o ecrã inteiro (Shift faz o mesmo, sem ligar o modo)
+  let buildBy: 'm' | 'c' = 'c';   // bloco de cabinets: por medidas (m) ou por colunas × linhas
+  let buildW = 4, buildH = 2, buildCols = 4, buildRows = 2;
 
   const lpOf = (): LedProject => ledProjectOf(ctx.project());
   const cabs = (): CabinetDef[] => cabinetList(ctx.project(), ctx.cat, pieces);
@@ -161,6 +168,36 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
       h('p', { class: 'note' }, any ? `Canvas ${base.w} × ${base.h} px.` : 'Sem ecrãs com peças.'));
   }
 
+  // ── Secções recolhíveis dos menus laterais (o estado fica guardado entre sessões) ──
+  const COLLAPSE_KEY = 'ssim.ledproject.collapsed';
+  const DEFAULT_CLOSED = ['Exportar', 'Cabinets genéricos', 'Quadros elétricos', 'Canvas total', 'Test pattern', 'Power'];
+  const closedSet = (): Set<string> => {
+    try { const v = JSON.parse(localStorage.getItem(COLLAPSE_KEY) ?? 'null'); if (Array.isArray(v)) return new Set(v.filter((x): x is string => typeof x === 'string')); } catch { /* sem armazenamento */ }
+    return new Set(DEFAULT_CLOSED);
+  };
+  const saveClosed = (c: Set<string>): void => { try { localStorage.setItem(COLLAPSE_KEY, JSON.stringify([...c])); } catch { /* sem armazenamento */ } };
+  /** Cada título (h2) do menu passa a abrir/fechar o conteúdo até ao título seguinte. */
+  function collapsible(aside: HTMLElement): HTMLElement {
+    const closed = closedSet();
+    const heads = Array.from(aside.querySelectorAll(':scope > h2')) as HTMLElement[];
+    const apply: (() => void)[] = [];
+    for (const hd of heads) {
+      const key = hd.dataset.key ?? hd.textContent ?? '';
+      const body: HTMLElement[] = [];
+      for (let el = hd.nextElementSibling as HTMLElement | null; el && el.tagName !== 'H2'; el = el.nextElementSibling as HTMLElement | null) body.push(el);
+      const paint = (): void => { const c = closed.has(key); hd.classList.toggle('closed', c); hd.setAttribute('aria-expanded', String(!c)); for (const b of body) b.hidden = c; };
+      const flip = (): void => { if (closed.has(key)) closed.delete(key); else closed.add(key); saveClosed(closed); paint(); };
+      hd.tabIndex = 0; hd.setAttribute('role', 'button');
+      hd.addEventListener('click', flip);
+      hd.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } });
+      apply.push(paint);
+      paint();
+    }
+    const all = (open: boolean): void => { for (const hd of heads) { const k = hd.dataset.key ?? hd.textContent ?? ''; if (open) closed.delete(k); else closed.add(k); } saveClosed(closed); apply.forEach((f) => f()); };
+    aside.prepend(h('div', { class: 'lp-fold' }, h('button', { class: 'mini', onclick: () => all(false) }, 'Recolher tudo'), h('button', { class: 'mini', onclick: () => all(true) }, 'Expandir tudo')));
+    return aside;
+  }
+
   const activeScreen = (lp: LedProject): LedScreen | undefined => lp.screens.find((x) => x.id === screenId) ?? lp.screens[0];
 
   function render(): void {
@@ -169,7 +206,7 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
     const scr = activeScreen(lp);
     screenId = scr?.id ?? '';
     if (!cabId || !findCabinet(all, cabId)) cabId = all.find((c) => c.kind === 'rect' && c.category === 'wall')?.id ?? '';
-    host.append(left(lp, all, scr), stage(lp, all, scr), right(lp, all, scr));
+    host.append(collapsible(left(lp, all, scr)), stage(lp, all, scr), collapsible(right(lp, all, scr)));
   }
 
   // ───────────────────────── esquerda: ecrãs e cabinets
@@ -223,10 +260,41 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
         h('div', { class: 'inline' },
           h('button', { onclick: () => { nextRot = ((nextRot + 90) % 360) as Piece['rot']; render(); } }, `Rodar · ${nextRot}°`),
           h('button', { class: nextMirror ? 'on' : '', onclick: () => { nextMirror = !nextMirror; render(); } }, nextMirror ? 'Espelhado' : 'Espelhar')),
+        ...(cab ? buildPanel(all, scr, cab) : []),
         cab?.floor && h('p', { class: 'note' }, `Chão: ${cab.floor.loadKg ? `${big(cab.floor.loadKg)} kg de carga (dado do fabricante). ` : ''}${cab.floor.note ?? ''}`)),
       h('h2', {}, 'Cabinets genéricos'),
       h('div', { class: 'pad' }, genericPanel(lp, all, cab)),
       );
+  }
+
+  /** Bloco de cabinets de uma vez: por medidas em metros ou por colunas × linhas; «Adicionar» junta-o ao ecrã ativo. */
+  function buildPanel(all: CabinetDef[], scr: LedScreen | undefined, cab: CabinetDef): HTMLElement[] {
+    const g = buildBy === 'm' ? gridForMetres(cab, buildW, buildH, nextRot) : gridForCabinets(cab, buildCols, buildRows, nextRot);
+    const [rx, ry] = pieceRes({ rot: nextRot } as Piece, cab);
+    const field = (label: string, value: number, step: number, set: (v: number) => void): HTMLElement =>
+      labelled(label, h('input', { type: 'number', min: 0, step, value, onchange: (e: Event) => { const v = +(e.target as HTMLInputElement).value; set(Number.isFinite(v) && v > 0 ? v : step); render(); } }));
+    const add = (): void => {
+      if (g.cols * g.rows > 5000) { ctx.toast(`Há demasiados cabinets (${g.cols * g.rows}); confirma as medidas.`, true); return; }
+      let id = scr?.id ?? '';
+      edit((l) => {
+        let sc = l.screens.find((x) => x.id === id);
+        if (!sc) { sc = newScreen(`Ecrã ${l.screens.length + 1}`); l.screens.push(sc); id = sc.id; }
+        fillGrid(sc, cab, g.cols, g.rows, { rot: nextRot, mirror: nextMirror, cabs: all });
+      });
+      screenId = id; sel = '';
+      render();
+    };
+    return [
+      h('h3', {}, 'Construir bloco'),
+      toggle([['c', 'Cabinets'], ['m', 'Metros']], buildBy, (v) => { buildBy = v as typeof buildBy; render(); }),
+      h('div', { class: 'inline' },
+        ...(buildBy === 'm'
+          ? [field('Largura (m)', buildW, 0.1, (v) => { buildW = v; }), field('Altura (m)', buildH, 0.1, (v) => { buildH = v; })]
+          : [field('Colunas', buildCols, 1, (v) => { buildCols = Math.round(v); }), field('Linhas', buildRows, 1, (v) => { buildRows = Math.round(v); })])),
+      h('p', { class: 'note' }, `${g.cols} × ${g.rows} cabinets (${g.cols * g.rows}) · ${mfmt(g.widthMm)} × ${mfmt(g.heightMm)} · ${big(g.cols * rx)} × ${big(g.rows * ry)} px`
+        + (buildBy === 'm' ? ' — arredondado ao cabinet inteiro mais próximo' : '')),
+      h('button', { class: 'primary', onclick: add }, scr ? `Adicionar a «${scr.name}»` : 'Adicionar (cria o ecrã)'),
+    ];
   }
 
   function genericPanel(lp: LedProject, all: CabinetDef[], cab?: CabinetDef): HTMLElement {
@@ -300,8 +368,8 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
   // ───────────────────────── centro: desenho em mm e canvas em px
   function stage(lp: LedProject, all: CabinetDef[], scr?: LedScreen): HTMLElement {
     const head = h('div', { class: 'lp-head' },
-      toggle([['mm', 'Design'], ['canvas', 'Canvas'], ['gfx', 'Criativos'], ['signal', 'Signal'], ['power', 'Power'], ['px', 'Pixel map'], ['live', 'Show Live']], view, (v) => { view = v as typeof view; render(); }),
-      view === 'gfx' ? toggle([['offsets', 'Com offsets'], ['final', 'Formato final']], gfxMode, (v) => { gfxMode = v as typeof gfxMode; render(); }) : null,
+      h('div', { class: 'lp-views' }, toggle([['mm', 'Design'], ['canvas', 'Canvas'], ['gfx', 'Criativos'], ['signal', 'Signal'], ['power', 'Power'], ['ports', 'Portas'], ['px', 'Pixel map'], ['live', 'Show Live']], view, (v) => { view = v as typeof view; render(); }),
+      view === 'gfx' ? toggle([['offsets', 'Com offsets'], ['final', 'Formato final']], gfxMode, (v) => { gfxMode = v as typeof gfxMode; render(); }) : null),
       h('span', { class: 'spacer' }),
       scr && scr.pieces.length ? h('button', {
         title: 'Cria (ou atualiza) um ledwall na cena 3D com o painel e a grelha deste ecrã; se não for uma grelha de um só modelo, vai como forma LED com os polígonos das peças. Posição e rotação trabalham-se no 3D; reenviar não as altera.',
@@ -311,12 +379,17 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
         class: scr.patternOn ? 'primary' : '', title: 'Mostra no centro só o test pattern deste ecrã, nas formas das peças',
         onclick: () => edit((l) => { const x = l.screens.find((q) => q.id === scr.id); if (x) { if (x.patternOn) delete x.patternOn; else x.patternOn = true; } }),
       }, scr.patternOn ? 'Test pattern: ligado' : 'Test pattern: desligado') : null,
+      scr && scr.pieces.length && view === 'mm' && !scr.patternOn ? h('button', {
+        class: moveAll ? 'primary' : '', title: 'Ligado: arrastar no desenho move o ecrã inteiro (também com Shift premido). Desligado: arrasta uma peça de cada vez.',
+        onclick: () => { moveAll = !moveAll; render(); },
+      }, moveAll ? 'Mover ecrã: ligado' : 'Mover ecrã') : null,
       scr && view === 'mm' && !scr.patternOn && h('button', { disabled: !sel, onclick: () => sel && edit((l) => { rot(l, scr.id, sel); }) }, 'Rodar 90°'),
       scr && view === 'mm' && !scr.patternOn && h('button', { disabled: !sel, onclick: () => sel && edit((l) => { const p = l.screens.find((x) => x.id === scr.id)?.pieces.find((q) => q.id === sel); if (p) p.mirror = !p.mirror; }) }, 'Espelhar'),
       scr && view === 'mm' && !scr.patternOn && h('button', { disabled: !sel, onclick: () => deleteSel() }, 'Apagar peça'));
     if (scr?.patternOn && scr.pieces.length) return h('div', { class: 'stage lp-stage' }, head, patternBody(scr, all));
     if (view === 'mm') return h('div', { class: 'stage lp-stage' }, head, drawMm(lp, all, scr));
     if (view === 'live') return h('div', { class: 'stage lp-stage' }, head, liveBody(lp, all));
+    if (view === 'ports') return h('div', { class: 'stage lp-stage' }, head, scr && scr.pieces.length ? portsBody(lp, all, scr) : h('div', { class: 'blank' }, 'Cria um ecrã e acrescenta cabinets para montar as portas.'));
     const set = ctx.project().settings;
     const sc = view === 'gfx' ? creativeScene(lp, all, gfxMode)
       : view === 'px' || view === 'canvas' ? pixelScene(lp, all, ctx.cat, set, view === 'canvas' ? 'canvas' : 'dist')
@@ -386,12 +459,21 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
       h('small', { class: 'note' }, `${big(model.w)} × ${big(model.h)} px — o conteúdo cobre o canvas todo e cada ecrã mostra a sua parte. O HTML é um só ficheiro, sem ligação à rede, que repete o vídeo e abre em ecrã inteiro com duplo clique.`));
   }
 
-  /** Centro com o pattern ligado: só o pattern, à resolução do ecrã, ajustado à área. */
+  /** Centro com o pattern ligado: só o pattern, à resolução do ecrã, ajustado à área; anima se houver varrimento, hue ou relógio. */
   function patternBody(scr: LedScreen, all: CabinetDef[]): HTMLElement {
-    const r = renderScreenPattern(scr, all, ctx.cat, ctx.project().settings, 1600, analyzeScreenIn(lpOf(), scr, all, ctx.cat, ctx.project().settings));
-    if (!r) return h('div', { class: 'blank' }, 'Sem peças reconhecidas neste ecrã.');
-    r.canvas.className = 'lp-pat';
-    return h('div', { class: 'lp-wrap lp-patwrap' }, r.canvas, h('small', { class: 'note' }, `${big(r.resX)} × ${big(r.resY)} px`));
+    const an = new ScreenAnimator(scr, all, ctx.cat, ctx.project().settings, 1600, analyzeScreenIn(lpOf(), scr, all, ctx.cat, ctx.project().settings));
+    if (!an.base) return h('div', { class: 'blank' }, 'Sem peças reconhecidas neste ecrã.');
+    const canvas = h('canvas', { class: 'lp-pat' });
+    an.draw(canvas);   // o primeiro fotograma não espera pelo requestAnimationFrame
+    if (an.animated) {
+      const tick = (): void => {
+        if (!canvas.isConnected) return;
+        an.draw(canvas);
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }
+    return h('div', { class: 'lp-wrap lp-patwrap' }, canvas, h('small', { class: 'note' }, `${big(an.base.resX)} × ${big(an.base.resY)} px${an.animated ? ` · ${an.fps} fps` : ''}`));
   }
 
   const rot = (l: LedProject, sid: string, pid: string): void => {
@@ -441,7 +523,9 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
         s('polygon', { points: pts, fill: col, 'fill-opacity': bad ? 0.35 : 0.28, stroke: col, 'stroke-width': fs / 6, 'stroke-linejoin': 'round' }),
         s('text', { x: lx, y: -ly + fs / 3, 'font-size': fs, 'text-anchor': 'middle', class: 'lp-label' }, bad ? '?' : String(i + 1)));
       if (c && kindTag(c)) g.append(s('text', { x: lx, y: -ly + fs * 1.5, 'font-size': fs * 0.62, 'text-anchor': 'middle', class: 'lp-kind' }, kindTag(c)));
-      g.addEventListener('pointerdown', (e: PointerEvent) => startDrag(e, svg, g, scr.id, p, b, boxes.filter((o) => o.p.id !== p.id).map((o) => o.b)));
+      g.addEventListener('pointerdown', (e: PointerEvent) => (moveAll || e.shiftKey
+        ? startMoveAll(e, svg, scr.id, minX, minY)
+        : startDrag(e, svg, g, scr.id, p, b, boxes.filter((o) => o.p.id !== p.id).map((o) => o.b))));
       svg.append(g);
     });
     // cotas
@@ -455,6 +539,7 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
     }
     svg.addEventListener('pointerdown', (e: PointerEvent) => {
       if ((e.target as Element).closest('.lp-piece')) return;
+      if (moveAll || e.shiftKey) { if (boxes.length) startMoveAll(e, svg, scr.id, minX, minY); return; }
       sel = '';
       const cab = findCabinet(all, cabId);
       if (!cab) { render(); ctx.toast('Escolhe um cabinet para colocar.', true); return; }
@@ -466,6 +551,99 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
       sel = np.id; render();
     });
     return h('div', { class: 'lp-wrap' }, svg);
+  }
+
+  // ── Portas: montar à mão as cadeias de sinal (S) e de power (CE), peça a peça ───────────────
+  /**
+   * Editor das portas. Em modo automático mostra as cadeias calculadas e oferece «Editar manualmente» (parte delas);
+   * em manual, clicar ou arrastar por cima das peças junta-as, por ordem, à porta ativa; clicar numa peça da porta ativa
+   * (ou Alt/Ctrl) tira-a. Durante o arrasto só se mexe numa cópia; o projeto grava-se uma vez, ao largar.
+   */
+  function portsBody(lp: LedProject, all: CabinetDef[], scr: LedScreen): HTMLElement {
+    const field = portField, tag = field === 'data' ? 'S' : 'CE', sid = scr.id;
+    const an = analyzeScreenIn(lp, scr, all, ctx.cat, ctx.project().settings);
+    const w0 = screenWiringOf(scr), manual = (field === 'data' ? w0.dataMode : w0.powerMode) === 'manual';
+    const auto = (field === 'data' ? an.data : an.power).map((c) => [...c.pieces]);
+    const tw: ScreenWiring = structuredClone(w0);
+    if (!manual) tw[field] = auto;
+    const stats = (field === 'data' ? an.data : an.power).map((c) => c.usage);
+    const byCab = new Map(all.map((c) => [c.id, c]));
+    const items = scr.pieces.flatMap((p) => { const c = byCab.get(p.cabinet); return c ? [{ p, poly: piecePolygon(p, c) }] : []; });
+    const act = (): number => Math.max(0, Math.min(activePort[field], Math.max(0, tw[field].length - 1)));
+    const wset = (fn: (x: ScreenWiring) => void): void => wedit(sid, (x) => { fn(x); });
+
+    const xs = items.flatMap((o) => o.poly.map((q) => q[0])), ys = items.flatMap((o) => o.poly.map((q) => q[1]));
+    const bx0 = Math.min(...xs), bx1 = Math.max(...xs), by0 = Math.min(...ys), by1 = Math.max(...ys);
+    const pad = Math.max(bx1 - bx0, by1 - by0) * 0.06 + 150, fs = Math.max(bx1 - bx0, by1 - by0) / 45;
+    const svg = s('svg', { class: 'lp-svg lp-ports-svg', viewBox: `${bx0 - pad} ${-(by1 + pad)} ${bx1 - bx0 + pad * 2} ${by1 - by0 + pad * 2}`, preserveAspectRatio: 'xMidYMid meet' });
+    const centre = (poly: [number, number][]): [number, number] => [poly.reduce((a, q) => a + q[0], 0) / poly.length, poly.reduce((a, q) => a + q[1], 0) / poly.length];
+    const status = h('p', { class: 'note' });
+    const colorOf = (ci: number): string => CHAIN_COLORS[ci % CHAIN_COLORS.length];
+
+    let mode: 'add' | 'del' | null = null, changed = false;
+    function draw(): void {
+      svg.replaceChildren();
+      const chains = tw[field], a = act();
+      for (const o of items) {
+        const ci = chainOfPiece(chains, o.p.id), pos = ci >= 0 ? chains[ci].indexOf(o.p.id) + 1 : 0;
+        const col = ci >= 0 ? colorOf(ci) : '#5b6573';
+        const g = s('g', { class: `lp-piece${ci === a && manual ? ' sel' : ''}` });
+        g.append(
+          s('polygon', { points: o.poly.map(([x, y]) => `${x},${-y}`).join(' '), fill: col, 'fill-opacity': ci >= 0 ? 0.55 : 0.18, stroke: col, 'stroke-width': fs / 6, 'stroke-linejoin': 'round' }),
+          s('text', { x: centre(o.poly)[0], y: -centre(o.poly)[1] + fs / 3, 'font-size': fs, 'text-anchor': 'middle', class: 'lp-label' }, ci >= 0 ? `${tag}${ci + 1}·${pos}` : '—'));
+        if (manual) {
+          g.style.cursor = 'pointer';
+          g.addEventListener('pointerdown', (e: PointerEvent) => {
+            e.preventDefault();
+            const was = chainOfPiece(tw[field], o.p.id);
+            mode = e.altKey || e.ctrlKey || was === act() ? 'del' : 'add';
+            apply(o.p.id);
+            window.addEventListener('pointerup', up, { once: true });
+          });
+          g.addEventListener('pointerover', () => { if (mode) apply(o.p.id); });
+        }
+        svg.append(g);
+      }
+      chains.forEach((c, ci) => {
+        const pts = c.map((id) => items.find((o) => o.p.id === id)).filter((o) => !!o).map((o) => centre(o!.poly));
+        if (pts.length > 1) svg.append(s('polyline', { points: pts.map(([x, y]) => `${x},${-y}`).join(' '), fill: 'none', stroke: '#000', 'stroke-opacity': 0.7, 'stroke-width': fs / 5, 'stroke-linejoin': 'round', 'pointer-events': 'none' }));
+        if (pts.length) svg.append(s('circle', { cx: pts[0][0], cy: -pts[0][1], r: fs * 0.55, fill: colorOf(ci), stroke: '#000', 'stroke-width': fs / 8, 'pointer-events': 'none' }));
+      });
+      const left = items.filter((o) => chainOfPiece(chains, o.p.id) < 0).length;
+      status.textContent = left ? `${left} peça(s) sem ${field === 'data' ? 'sinal' : 'corrente'}.` : `Todas as peças têm ${field === 'data' ? 'sinal' : 'corrente'}.`;
+    }
+    function apply(id: string): void {
+      const ci = chainOfPiece(tw[field], id);
+      if (mode === 'add' && ci !== act()) { appendToChain(tw, field, act(), id); changed = true; }
+      else if (mode === 'del' && ci >= 0) { removePiece(tw, field, id); changed = true; }
+      else return;
+      draw();
+    }
+    function up(): void {
+      mode = null;
+      if (changed) { changed = false; wset((x) => { x[field] = tw[field]; if (field === 'data') x.dataMode = 'manual'; else x.powerMode = 'manual'; }); }
+    }
+    draw();
+
+    const chips = tw[field].map((c, i) => h('button', {
+      class: i === act() ? 'primary' : '', style: `border-left:6px solid ${colorOf(i)}`, title: `Receber as peças clicadas na ${tag}${i + 1}`,
+      onclick: () => { activePort[field] = i; render(); },
+    }, `${tag}${i + 1} · ${c.length}${stats[i] !== undefined ? ` · ${Math.round(stats[i] * 100)} %` : ''}`));
+    const bar = h('div', { class: 'actions wrap' },
+      toggle([['data', 'Sinal (S)'], ['power', 'Power (CE)']], field, (v) => { portField = v as ChainField; render(); }),
+      manual ? h('button', { onclick: () => { const i = tw[field].length; wset((x) => { addChain(x, field); }); activePort[field] = i; } }, `+ ${field === 'data' ? 'Porta' : 'Circuito'}`) : null,
+      manual ? h('button', { disabled: !tw[field][act()]?.length, onclick: () => wset((x) => reverseChain(x, field, act())) }, 'Inverter') : null,
+      manual ? h('button', { disabled: !tw[field].length, onclick: () => { const i = act(); activePort[field] = Math.max(0, i - 1); wset((x) => removeChain(x, field, i)); } }, `Apagar ${tag}${act() + 1}`) : null,
+      manual ? h('button', { disabled: !tw[field].length, onclick: () => wset((x) => clearChains(x, field)) }, 'Limpar') : null,
+      manual ? h('button', { title: 'Volta a calcular as portas sozinho', onclick: () => wset((x) => { if (field === 'data') x.dataMode = 'auto'; else x.powerMode = 'auto'; }) }, 'Voltar ao automático')
+        : h('button', { class: 'primary', title: 'Parte das portas que o automático calculou e deixa-te mexer em cada peça', onclick: () => wset((x) => startManual(x, field, auto)) }, 'Editar manualmente'));
+    return h('div', { class: 'lp-portsed' }, bar,
+      manual ? h('div', { class: 'actions wrap' }, ...chips) : null,
+      h('div', { class: 'lp-wrap' }, svg),
+      status,
+      h('p', { class: 'note' }, manual
+        ? `Clica ou arrasta por cima das peças para as juntar, por ordem, à ${tag}${act() + 1}. Clica numa peça dessa porta (ou Alt/Ctrl+clica em qualquer uma) para a tirar.`
+        : 'Portas calculadas automaticamente. Carrega em «Editar manualmente» para as montares tu.'));
   }
 
   function toMm(svg: SVGSVGElement, e: PointerEvent): [number, number] {
@@ -481,6 +659,30 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
     for (const t of touches) svg.append(t.axis === 'x'
       ? s('line', { x1: t.at, y1: -t.from, x2: t.at, y2: -t.to, class: 'lp-snapline' })
       : s('line', { x1: t.from, y1: -t.at, x2: t.to, y2: -t.at, class: 'lp-snapline' }));
+  }
+
+  /** Arrasta o ecrã inteiro: o desenho todo anda junto (as peças ficam encostadas) e o canto da caixa cai na grelha; Alt = livre. */
+  function startMoveAll(e: PointerEvent, svg: SVGSVGElement, sid: string, x0: number, y0: number): void {
+    e.stopPropagation();
+    const inv = svg.getScreenCTM()?.inverse();
+    if (!inv) return;
+    const at = (ev: PointerEvent): [number, number] => { const pt = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(inv); return [pt.x, -pt.y]; };
+    const [sx, sy] = at(e), groups = Array.from(svg.querySelectorAll<SVGGElement>('.lp-piece'));
+    let dx = 0, dy = 0;
+    const move = (ev: PointerEvent): void => {
+      const [mx, my] = at(ev);
+      let nx = x0 + (mx - sx), ny = y0 + (my - sy);
+      if (!ev.altKey) { nx = snapMm(nx, SNAP); ny = snapMm(ny, SNAP); }
+      dx = nx - x0; dy = ny - y0;
+      for (const g of groups) g.setAttribute('transform', `translate(${dx} ${-dy})`);
+    };
+    const up = (): void => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      if (dx || dy) edit((l) => { const sc = l.screens.find((x) => x.id === sid); if (sc) moveScreen(sc, dx, dy); });
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
   }
 
   function startDrag(e: PointerEvent, svg: SVGSVGElement, g: SVGGElement, sid: string, p: Piece, b: { x: number; y: number; w: number; h: number }, others: typeof b[]): void {
@@ -511,18 +713,31 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
     window.addEventListener('pointerup', up);
   }
 
+  /** Posição do canto inferior esquerdo do ecrã no desenho (mm), editável; «Origem» leva-o a 0, 0. */
+  function positionRows(scr: LedScreen, all: CabinetDef[]): HTMLElement[] {
+    const b = screenBox(scr, all);
+    if (!b) return [];
+    const put = (x: number, y: number): void => edit((l) => { const sc = l.screens.find((q) => q.id === scr.id); if (sc) placeScreenAt(sc, all, x, y); });
+    const at = (label: string, v: number, set: (v: number) => void): HTMLElement =>
+      labelled(label, h('input', { type: 'number', step: SNAP, value: v, onchange: (e: Event) => { const x = +(e.target as HTMLInputElement).value; if (Number.isFinite(x)) set(x); } }));
+    return [h('div', { class: 'inline' },
+      at('Posição X (mm)', b.x, (v) => put(v, b.y)), at('Posição Y (mm)', b.y, (v) => put(b.x, v)),
+      h('button', { disabled: !b.x && !b.y, title: 'Leva o canto inferior esquerdo do ecrã a 0, 0', onclick: () => put(0, 0) }, 'Origem'))];
+  }
+
   // ───────────────────────── direita: totais ao vivo
   function right(lp: LedProject, all: CabinetDef[], scr?: LedScreen): HTMLElement {
     const t = scr ? screenTotals(scr, all) : undefined;
     const L = layoutCanvas(lp.screens, all, lp.canvas.gap);
     const row = (k: string, v: string): HTMLElement => h('div', { class: 'lp-row' }, h('span', {}, k), h('b', {}, v));
     return h('aside', { class: 'side right' },
-      h('h2', {}, scr ? scr.name : 'Totais'),
+      h('h2', { 'data-key': 'Totais' }, scr ? scr.name : 'Totais'),
       h('div', { class: 'pad' },
         t ? h('div', {},
           row('Tamanho', t.pieces ? `${mfmt(t.widthMm)} × ${mfmt(t.heightMm)}` : '—'),
           row('Resolução', t.pieces && !t.mixedPitch ? `${big(t.resX)} × ${big(t.resY)} px` : '—'),
           row('Cabinets', String(t.pieces)),
+          ...(scr ? positionRows(scr, all) : []),
           row('Área', `${n(t.areaM2, 2)} m²`),
           row('Peso', `${n(t.kg, 1)} kg`),
           row('Potência máx.', `${big(t.powerMaxW)} W`),
@@ -578,7 +793,7 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
     const on = h('input', { type: 'checkbox' });
     on.checked = !!scr.patternOn;
     on.addEventListener('change', () => edit((l) => { const x = l.screens.find((q) => q.id === sid); if (x) { if (on.checked) x.patternOn = true; else delete x.patternOn; } }));
-    const body: HTMLElement[] = [h('label', { class: 'check' }, on, 'Ativo (mostra só o pattern no centro)')];
+    const body: (HTMLElement | null)[] = [h('label', { class: 'check' }, on, 'Ativo (mostra só o pattern no centro)')];
     body.push(labelled('Padrão', sel(LED_PATTERN_MODES, P.mode, (p, v) => { p.mode = v as LedPattern['mode']; })));
     if (P.mode === 'checker' && P.colorBy === 'pattern') {
       body.push(labelled('Cores do xadrez', h('div', { class: 'lpcolors' },
@@ -611,8 +826,19 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
           labelled('Espessura (px)', num(P.guideWidth, 1, 32, (p, v) => { p.guideWidth = v; }))),
         chk('Nome e resolução ao centro', P.info, (p, v) => { p.info = v; }));
     }
-    body.push(h('p', { class: 'note' }, 'Sinais dinâmicos (varrimento, relógio) ficam para a vista 3D.'));
-    return [h('h2', {}, 'Test pattern'), h('div', { class: 'pad lp-pattern' }, ...body)];
+    const A: LedAnim = P.anim;
+    body.push(
+      h('h3', {}, 'Sinais dinâmicos (sync)'),
+      labelled('Varrimento', sel(SWEEP_MODES, A.sweep, (p, v) => { p.anim.sweep = v as LedAnim['sweep']; })),
+      A.sweep === 'none' ? null : h('div', { class: 'grid2' },
+        labelled('Largura (% do lado menor)', num(Math.round(A.sweepWidth * 100), 1, 60, (p, v) => { p.anim.sweepWidth = v / 100; })),
+        labelled('Cor', color(A.sweepColor, (p, v) => { p.anim.sweepColor = v; }))),
+      labelled('Período (s por volta)', num(A.period, 1, 60, (p, v) => { p.anim.period = v; })),
+      chk('Rotação de hue (as cores rodam 360°)', A.hue, (p, v) => { p.anim.hue = v; }),
+      chk('Relógio HH:MM:SS:FF e contador de frames', A.clock, (p, v) => { p.anim.clock = v; }),
+      A.clock ? labelled('Posição do relógio', sel([['br', 'Em baixo à direita'], ['bl', 'Em baixo à esquerda'], ['tr', 'Em cima à direita'], ['tl', 'Em cima à esquerda'], ['center', 'Ao centro']], A.clockPos, (p, v) => { p.anim.clockPos = v as LedAnim['clockPos']; })) : null,
+      h('p', { class: 'note' }, 'O tempo é o relógio do sistema: todas as saídas mostram o mesmo ângulo e o mesmo frame. O varrimento só passa pelas peças.'));
+    return [h('h2', {}, 'Test pattern'), h('div', { class: 'pad lp-pattern' }, ...body.filter((x): x is HTMLElement => !!x))];
   }
 
   function wiringPanels(scr: LedScreen, all: CabinetDef[]): HTMLElement[] {
@@ -646,6 +872,7 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
       labelled('Frame rate (Hz)', numIn(w.fps, 1, (v) => wedit(sid, (x) => { x.fps = v > 0 ? v : 60; }))),
       labelled('Cor', pick([['8', '8 bit'], ['10', '10 bit']], String(w.bitDepth), (v) => wedit(sid, (x) => { x.bitDepth = v === '10' ? 10 : 8; }))),
       labelled('Sinal de entrada', pick(inputChoices(an.processor).map((c): [string, string] => [c.id, c.label]), w.input, (v) => wedit(sid, (x) => { x.input = v; }))),
+      labelled('Portas de sinal', pick([['auto', 'Automáticas'], ['manual', 'Manuais (vista Portas)']], w.dataMode, (v) => wedit(sid, (x) => { if (v === 'manual') startManual(x, 'data', an.data.map((c) => c.pieces)); else x.dataMode = 'auto'; }))),
       labelled('Início da cadeia', pick(CORNER_OPTS, w.dataStart, (v) => wedit(sid, (x) => { x.dataStart = v as ScreenWiring['dataStart']; }))),
       labelled('Largura máx. do sinal (px, 0 = do sinal de entrada)', numIn(w.srcW, 0, (v) => wedit(sid, (x) => { x.srcW = Math.max(0, Math.round(v)); }))),
       labelled('Altura máx. do sinal (px, 0 = do sinal de entrada)', numIn(w.srcH, 0, (v) => wedit(sid, (x) => { x.srcH = Math.max(0, Math.round(v)); }))),
@@ -662,6 +889,7 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
       ...an.warnings.map((m) => h('p', { class: 'note lp-warn' }, `⚠ ${m}`)));
     const power = h('div', { class: 'pad' },
       labelled('Disjuntor do circuito', pick([['10', '10 A'], ['16', '16 A'], ['20', '20 A'], ['32', '32 A'], ['63', '63 A']], String(w.circuitA), (v) => wedit(sid, (x) => { x.circuitA = +v; }))),
+      labelled('Circuitos', pick([['auto', 'Automáticos'], ['manual', 'Manuais (vista Portas)']], w.powerMode, (v) => wedit(sid, (x) => { if (v === 'manual') startManual(x, 'power', an.power.map((c) => c.pieces)); else x.powerMode = 'auto'; }))),
       labelled('Início da cadeia', pick(CORNER_OPTS, w.powerStart, (v) => wedit(sid, (x) => { x.powerStart = v as ScreenWiring['powerStart']; }))),
       labelled('Percurso', pick(DIR_OPTS, w.powerDir, (v) => wedit(sid, (x) => { x.powerDir = v as 'v' | 'h'; }))),
       row('Capacidade do circuito', `${big(an.circuitW)} W`),

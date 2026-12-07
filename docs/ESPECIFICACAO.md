@@ -382,6 +382,15 @@ Núcleo de cálculo testado · base de dados · protótipo 3D · PDF A3 · shell
     - `Pixera.Projectors.Projector.setPosition`, `setRotation`, `setResolution`, `setThrowRatio`, `setHorizontalLensShift` e `setVerticalLensShift`.
   - **Segurança:** o IPC só aceita métodos `Pixera.*` e o anfitrião e a porta escritos pelo utilizador.
 
+### LED Project: ecrãs, portas manuais e menus (1.8.0)
+
+- **Mover ecrã:** `moveScreen`, `placeScreenAt` e `screenBox` (`core/ledscreenedit.ts`); o desenho move todas as peças o mesmo e o canto da caixa cai na grelha de 50 mm (Alt = livre), por isso os cabinets ficam encostados.
+- **Construir bloco:** `gridForMetres` (arredonda ao cabinet inteiro, mínimo 1 × 1), `gridForCabinets` e `fillGrid`; num ecrã com peças o bloco junta-se à direita, pela base; teto de 5000 cabinets por operação.
+- **Portas manuais:** `core/ledmanual.ts` (`startManual`, `appendToChain`, `removePiece`, `addChain`, `removeChain`, `reverseChain`, `clearChains`) sobre `ScreenWiring.data`/`power` com `dataMode`/`powerMode = 'manual'`. Uma peça só está numa cadeia de cada tipo e as portas vazias mantêm o número. A vista «Portas» trabalha numa cópia durante o arrasto e grava uma vez ao largar.
+- **Test pattern dinâmico:** `ScreenAnimator` (`app/ledScreenPattern.ts`) usa `LedPattern.anim` (varrimento h/v/ambos, radar, círculo, hue, relógio) com o tempo do relógio do sistema; o varrimento é recortado às peças.
+- **Diagrama:** durante o arrasto só se atualiza o nó e a camada de ligações (as linhas de cada nó ficam em cache); o ecrã inteiro só se refaz ao largar.
+- **Menus:** títulos recolhíveis (`localStorage` `ssim.ledproject.collapsed`) e scrollbars finas.
+
 ### Portas, sinal, importação e Show Live (1.7.0)
 
 - **Portas** (`core/ledports.ts`): `portPanels(analysis)` dá, por controladora principal, de backup e reserva, as portas como `free`, `primary` (cadeia, peças, píxeis, ocupação) ou `backup` (cadeia protegida); `screenSummary` dá cabinets ligados e sem ligação, máximo por porta, portas usadas/total e portas acima da capacidade. A aba Signal e as folhas do PDF (`unitCard` desenha cada porta como uma tomada RJ45) usam o mesmo modelo.

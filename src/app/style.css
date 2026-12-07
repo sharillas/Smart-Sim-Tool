@@ -408,6 +408,14 @@ svg.graph .seghandle { fill: #fff; stroke: #14171c; stroke-width: 1.5; }
 
 /* LED Project */
 #ledproject .side { overflow-y: auto; }
+#ledproject [hidden] { display: none !important; }
+#ledproject .side h2 { cursor: pointer; user-select: none; display: flex; align-items: center; gap: 6px; }
+#ledproject .side h2::before { content: '▾'; font-size: 10px; color: var(--dim); width: 10px; transition: transform .12s; }
+#ledproject .side h2.closed::before { transform: rotate(-90deg); }
+#ledproject .side h2:hover { color: #fff; }
+#ledproject .side h2:focus-visible { outline: 1px solid #56606f; outline-offset: -1px; }
+#ledproject .lp-fold { display: flex; gap: 6px; justify-content: flex-end; padding: 4px 8px 0; }
+#ledproject .lp-fold .mini { font-size: 10px; padding: 1px 6px; opacity: .75; }
 #ledproject .lp-screens { display: grid; gap: 4px; margin-bottom: 8px; }
 #ledproject .lp-screens button { display: grid; grid-template-columns: 10px 1fr; column-gap: 8px; align-items: center; text-align: left; }
 #ledproject .lp-screens button i { width: 10px; height: 10px; border-radius: 2px; grid-row: 1 / 3; }
@@ -415,7 +423,10 @@ svg.graph .seghandle { fill: #fff; stroke: #14171c; stroke-width: 1.5; }
 #ledproject .lp-screens button.on { background: #343c49; border-color: #56606f; }
 #ledproject .inline { margin-bottom: 8px; }
 #ledproject .lp-stage { grid-template-rows: auto minmax(0, 1fr); }
-#ledproject .lp-head { display: flex; gap: 6px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+#ledproject .lp-head { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+#ledproject .lp-head .lp-views { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+#ledproject .lp-head .seg { flex-wrap: wrap; }
+#ledproject .lp-head button { padding: 3px 9px; font-size: 12px; }
 #ledproject .lp-wrap { min-height: 0; min-width: 0; padding: 8px; display: grid; }
 #ledproject .lp-svg { width: 100%; height: 100%; touch-action: none; user-select: none; }
 #ledproject .lp-grid { stroke: #232a34; stroke-width: 1; vector-effect: non-scaling-stroke; }
@@ -443,6 +454,8 @@ svg.graph .seghandle { fill: #fff; stroke: #14171c; stroke-width: 1.5; }
 #ledproject .lp-jack::before { content: ''; position: absolute; left: 30%; right: 30%; top: -1px; height: 3px; background: var(--bg, #0e1218); }
 #ledproject .lp-jack-free { color: var(--dim); }
 #ledproject .lp-jack-backup { outline: 1px dashed #fff8; outline-offset: -3px; }
+#ledproject .lp-portsed { display: grid; grid-template-rows: auto auto 1fr auto auto; gap: 8px; min-height: 0; height: 100%; }
+#ledproject .lp-ports-svg .lp-piece:hover polygon { fill-opacity: 0.8; }
 #ledproject .lp-chainlbl { fill: #10141a; font-family: var(--mono); font-weight: 700; pointer-events: none; }
 #ledproject .lp-chain { display: grid; grid-template-columns: 10px 1fr auto; column-gap: 8px; align-items: center; padding: 3px 0; font-size: 12px; }
 #ledproject .lp-chain i { width: 10px; height: 10px; border-radius: 2px; }
@@ -505,3 +518,10 @@ select.outlet { max-width: 100%; margin: 0 0 4px; }
 .pw-row { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; font-size: 12px; }
 .pw-row span { color: var(--dim); }
 .pw-row b { font-family: var(--mono); font-weight: 600; text-align: right; }
+
+/* Barras de deslocamento finas e discretas em toda a app */
+* { scrollbar-width: thin; scrollbar-color: #3a4452 transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb { background: #3a4452; border-radius: 4px; }
+*::-webkit-scrollbar-thumb:hover { background: #56606f; }
+*::-webkit-scrollbar-track, *::-webkit-scrollbar-corner { background: transparent; }
