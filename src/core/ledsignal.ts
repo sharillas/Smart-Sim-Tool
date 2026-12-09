@@ -1,5 +1,6 @@
 // LED Project: sinal (cadeias por porta, controladoras, backup) e corrente (circuitos) de um ecrã de peças livres.
 // Independente de `wiring.ts` (3D): só reaproveita funções puras de capacidade.
+import { ampVoltage } from './powerfactor';
 import type { Catalog, DbDevice } from './db';
 import type { Corner, LedWiring, Settings } from './model';
 import { CIRCUIT_LOAD } from './led';
@@ -145,7 +146,7 @@ export function analyzeScreen(s: LedScreen, cabs: CabinetDef[], cat: Catalog, se
   if (missing) warnings.push(`${missing} peça(s) com cabinet em falta: ficam fora do sinal e da corrente.`);
   const link = { bitDepth: w.bitDepth, fps: w.fps } as LedWiring;
   const pxPerPort = portCapacity(processor, link);
-  const circuitW = settings.mainsVoltage * w.circuitA * CIRCUIT_LOAD;
+  const circuitW = ampVoltage(settings) * w.circuitA * CIRCUIT_LOAD;
   // Limite do sinal de cada controladora: o menor entre a fonte, a ficha da controladora e o que o utilizador definiu.
   const led = processor?.led;
   const lk = inputLimit(processor, w.input), hz = Math.min(1, 60 / Math.max(1, w.fps));
@@ -319,7 +320,7 @@ export function analyzeScreen(s: LedScreen, cabs: CabinetDef[], cat: Catalog, se
     : autoPieceChains(items, w.powerStart, w.powerDir, (c) => wattsOf(c) <= circuitW + 1e-6);
   const power: PowerChain[] = powerIds.map((ids) => {
     const chain = pick(ids), watts = wattsOf(chain);
-    return { pieces: ids, watts, amps: watts / settings.mainsVoltage, usage: circuitW > 0 ? watts / circuitW : 0, jumps: jumpsOf(chain) };
+    return { pieces: ids, watts, amps: watts / ampVoltage(settings), usage: circuitW > 0 ? watts / circuitW : 0, jumps: jumpsOf(chain) };
   });
   const inPower = new Set(powerIds.flat());
   const unassignedPower = items.filter((it) => !inPower.has(it.pc.id)).map((it) => it.pc.id);

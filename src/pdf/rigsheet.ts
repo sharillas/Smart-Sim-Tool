@@ -2,8 +2,13 @@
 import type { Catalog } from '../core/db';
 import type { LedWallItem, Project } from '../core/model';
 import { RIG_NOTE, RigResult, VERDICT_LABEL, rigOf } from '../core/rigging';
+import { rowEdgesM } from '../core/ledrows';
 import { SPIDER } from '../core/traulux';
 import { OX, OX_BASE_H } from '../core/prolightsox';
+import { PILLAR, pillarLayout } from '../core/pillars';
+import { curveExtent, deckBelow } from '../core/ledsupport';
+import { ledColumns } from '../core/led';
+import { trussType } from '../core/truss';
 import { BLACK, FRAME, GREY, LIGHT, Sheet, TB, hex, num } from './sheet';
 import { rgb } from 'pdf-lib';
 
@@ -14,20 +19,26 @@ export function drawRigSheet(s: Sheet, project: Project, cat: Catalog, r: RigRes
   const panel = cat.led(w.panel)!;
   const rig = rigOf(w);
   const cols = Math.round(w.cols), rows = Math.round(w.rows);
-  const pw = panel.panel.w / 1000, W = cols * pw, H = rows * (panel.panel.h / 1000);
-  const flown = r.mode === 'flown', spider = r.system === 'spider', ox = r.system === 'ox';
+  // Linhas mistas: fronteiras reais das linhas (de baixo para cima).
+  const edges = rowEdgesM(w, cat);
+  const pw = panel.panel.w / 1000, W = cols * pw, H = edges[edges.length - 1];
+  const flown = r.mode === 'flown', spider = r.system === 'spider', ox = r.system === 'ox', pillars = r.system === 'pillars', deck = r.system === 'deck';
+  const PL = pillars ? pillarLayout(w, panel, rig, edges) : null;
+  // Vista de cima (ledwall curvo ou com pilares): reserva uma faixa por baixo dos desenhos.
+  const withPlan = pillars || curveExtent(w, panel).sagM > 0.01;
+  const planH = withPlan ? 46 : 0;
 
   // Desenhos à esquerda (frente) e ao meio (lado), na mesma escala.
-  const ay = TB.y + TB.h + 14, ah = FRAME.y1 - ay - 16;
+  const ay = TB.y + TB.h + 14 + planH, ah = FRAME.y1 - ay - 16;
   const extraUp = flown ? 1.8 : spider || ox ? Math.max(0.3, r.towerTop - H) : 0.3;
-  const extraBack = flown ? 0.6 : spider ? SPIDER.legLen + 0.4 : ox ? OX.cjbLen + 0.4 : rig.baseM + rig.stackM + 0.4;
+  const extraBack = flown ? 0.6 : spider ? SPIDER.legLen + 0.4 : ox ? OX.cjbLen + 0.4 : pillars ? rig.armM + 0.9 : deck ? 1.3 : rig.baseM + rig.stackM + 0.4;
   const k = Math.min(200 / (W + 1), ah / (H + extraUp + 0.5), 110 / (extraBack + 0.6));
   const gy = ay + (flown ? 8 : 22); // chão / base
   const fx = FRAME.x0 + 10, fw = W * k;
   s.text('VISTA DE FRENTE', fx, FRAME.y1 - 8, 7.5, { bold: true });
   // Painéis.
   const wy = flown ? gy + 0.4 * k : spider ? gy + SPIDER.baseH * k : ox ? gy + OX_BASE_H * k : gy;
-  for (let c = 0; c < cols; c++) for (let j = 0; j < rows; j++) s.rect(fx + c * pw * k, wy + j * (H / rows) * k, pw * k, (H / rows) * k, 0.1, LIGHT);
+  for (let c = 0; c < cols; c++) for (let j = 0; j < rows; j++) s.rect(fx + c * pw * k, wy + edges[j] * k, pw * k, (edges[j + 1] - edges[j]) * k, 0.1, LIGHT);
   s.rect(fx, wy, fw, H * k, 0.35);
   s.text(`${num(W, 2)} m · ${cols} painéis`, fx + fw / 2, flown ? wy - 5 : gy - 17, 6.5, { anchor: 'c' });
   s.text(`${num(H, 2)} m`, fx - 2, wy + (H * k) / 2, 6.5, { anchor: 'r' });
@@ -60,6 +71,24 @@ export function drawRigSheet(s: Sheet, project: Project, cat: Catalog, r: RigRes
       s.text(`S${i + 1}`, x, gy - 6.5, 5.5, { anchor: 'c', bold: true });
     });
     s.text(`Traulux Spider: ${r.stacks} stacks (pé + torre + pesos) a ${num(r.spanM, 2)} m · ${r.modules} módulo(s) de 1040 mm`, fx + fw / 2, gy - 11.5, 6.5, { anchor: 'c', color: GREY });
+  } else if (pillars && PL) {
+    s.line(fx - 4, gy, fx + fw + 4, gy, 0.3, GREY);
+    const tw0 = trussType(PL.truss).size * k;
+    PL.cols.forEach((c, i) => {
+      const x = fx + (c + 0.5) * pw * k;
+      s.rect(x - tw0 / 2, gy, tw0, Math.min(PL.heightM * k, ah), 0.2, hex('#b9c0c9'));
+      s.text(`P${i + 1}`, x, gy - 6.5, 5.5, { anchor: 'c', bold: true });
+    });
+    if (PL.bumperM > 0) s.line(fx, gy + 0.6, fx + fw, gy + 0.6, 1, hex('#6b7280'));
+    s.text(`${r.stacks} pilares de truss ${trussType(PL.truss).brand} ${trussType(PL.truss).model} de ${num(PL.heightM, 2)} m · a ${num(r.spanM, 2)} m${PL.bumperM > 0 ? ' · bumper no chão' : ''}`, fx + fw / 2, gy - 11.5, 6.5, { anchor: 'c', color: GREY });
+  } else if (deck) {
+    s.line(fx - 4, gy, fx + fw + 4, gy, 0.3, GREY);
+    for (let i = 0; i < r.stacks; i++) {
+      const x = fx + (W * i * k) / Math.max(1, r.stacks - 1);
+      s.line(x, gy, x, gy + H * k * 0.8, 0.8, hex('#6b7280'));
+      s.text(`E${i + 1}`, x, gy - 6.5, 5.5, { anchor: 'c', bold: true });
+    }
+    s.text(`${r.stacks} escoras Ø50 com diagonal ao tampo do estrado · a ${num(r.spanM, 2)} m`, fx + fw / 2, gy - 11.5, 6.5, { anchor: 'c', color: GREY });
   } else {
     s.line(fx - 4, gy, fx + fw + 4, gy, 0.3, GREY);
     for (let i = 0; i < r.stacks; i++) {
@@ -95,7 +124,7 @@ export function drawRigSheet(s: Sheet, project: Project, cat: Catalog, r: RigRes
       s.text(`OXBS${f}`, b + 1.5, y + fh / 2, 5.5, { color: GREY });
       y += fh;
     }
-    for (let j = 0; j < rows; j++) { const yy = wy + M((j + 0.5) * (panel.panel.h / 1000)); s.line(sx + sd, yy, a, yy, 0.6, st); }
+    for (let j = 0; j < rows; j++) { const yy = wy + M((edges[j] + edges[j + 1]) / 2); s.line(sx + sd, yy, a, yy, 0.6, st); }
     if (r.discs) {
       const dx = zF + M(OX.ballastAt), dy = gy + M(OX.cjbTop);
       s.rect(dx - M(0.15), dy, M(0.3), Math.max(1, M(r.discs * 0.025)), 0.2, hex('#4d5158'));
@@ -123,7 +152,7 @@ export function drawRigSheet(s: Sheet, project: Project, cat: Catalog, r: RigRes
       for (const ry of SPIDER.rungs) s.line(bx + M(SPIDER.front), y0 + M(ry), bx + M(SPIDER.rear), y0 + M(ry), 0.5, al);
     }
     // Braços: um por linha.
-    for (let j = 1; j <= rows; j++) { const y = wy + M(j * (panel.panel.h / 1000) + SPIDER.armDy); s.line(sx + sd, y, bx + M(SPIDER.front), y, 0.5, st); }
+    for (let j = 1; j <= rows; j++) { const y = wy + M(edges[j] + SPIDER.armDy); s.line(sx + sd, y, bx + M(SPIDER.front), y, 0.5, st); }
     // Cotas.
     const dy = gy - 4;
     s.line(bx, dy, bx + M(SPIDER.legLen), dy, 0.15, GREY);
@@ -133,6 +162,27 @@ export function drawRigSheet(s: Sheet, project: Project, cat: Catalog, r: RigRes
     const perFoot = r.stacks ? r.ballastKg / r.stacks : 0;
     if (r.discs) { const dy = gy + M(SPIDER.legY + SPIDER.tube / 2); s.rect(bx + M(SPIDER.footAt - 0.15), dy, M(0.3), Math.max(1, M(r.discs * 0.025)), 0.2, hex('#4d5158')); s.text(`${r.discs} × 10 kg`, bx + M(SPIDER.footAt), dy + M(r.discs * 0.025) + 2.5, 6, { anchor: 'c' }); }
     else if (perFoot > 0) { s.rect(bx + M(SPIDER.footAt) - 4, gy + M(SPIDER.legY + SPIDER.tube / 2), 6, 3, 0.2, hex('#c9b458')); s.text(`${num(perFoot, 0)} kg`, bx + M(SPIDER.footAt) - 1, gy + M(SPIDER.legY) + 6.5, 6, { anchor: 'c' }); }
+    s.line(sx - 14, wy + (H * k) / 2, sx - 2, wy + (H * k) / 2, 0.5, RED);
+    s.text(`${rig.hLoadKgM2} kg/m² × 1,5`, sx - 15, wy + (H * k) / 2 + 2, 6, { anchor: 'r', color: RED });
+  } else if (pillars && PL) {
+    const tt = trussType(PL.truss), M = (m: number) => m * k, ax = sx + sd + M(PL.armM);
+    s.line(sx - 6, gy, ax + M(0.6), gy, 0.3, GREY);
+    s.rect(ax - M(0.3), gy, M(0.6), 0.8, 0.2, hex('#3a3f47'));
+    s.rect(ax - M(tt.size / 2), gy, M(tt.size), Math.min(M(PL.heightM), ah), 0.25, hex('#b9c0c9'));
+    for (const ah2 of PL.armHeights) s.line(sx + sd, wy + M(ah2), ax - M(tt.size / 2), wy + M(ah2), 1, hex('#6b7280'));
+    if (PL.bumperM > 0) s.rect(ax - M(0.3), gy + 0.8, M(0.6), 1.2, 0.2, hex('#6b7280'));
+    if (r.discs) { s.rect(ax + M(0.1), gy + 0.8, M(0.3), Math.max(1, M(r.discs * 0.025)), 0.2, hex('#4d5158')); s.text(`${r.discs} × 10 kg`, ax + M(0.25), gy + 0.8 + M(r.discs * 0.025) + 2.5, 6, { anchor: 'c' }); }
+    s.text(`${tt.brand} ${tt.model} · ${num(PL.heightM, 2)} m`, ax, gy - 4, 5.5, { anchor: 'c', color: GREY });
+    s.text(`${num(PL.armM, 2)} m`, (sx + sd + ax) / 2, gy + M(PL.armHeights[0]) + 2, 5.5, { anchor: 'c', color: GREY });
+    s.line(sx - 14, wy + (H * k) / 2, sx - 2, wy + (H * k) / 2, 0.5, RED);
+    s.text(`${rig.hLoadKgM2} kg/m² × 1,5`, sx - 15, wy + (H * k) / 2 + 2, 6, { anchor: 'r', color: RED });
+  } else if (deck) {
+    const M = (m: number) => m * k, bx = sx + sd, found = deckBelow(project, w, H, panel.panel.d / 1000, 5), tubeH = H * 0.8;
+    s.line(sx - 6, gy, bx + M(1.2), gy, 0.3, GREY);
+    if (found) { s.rect(sx - M(0.6), gy - 1.5, M(0.6) + M(Math.min(1.2, found.rearM)), 1.5, 0.2, hex('#8a6a3a')); s.text(found.stage.name, sx - M(0.6), gy - 5, 5.5, { color: GREY }); }
+    s.line(bx + M(0.04), gy, bx + M(0.04), gy + M(tubeH), 1, hex('#6b7280'));
+    s.line(bx + M(0.04), gy + M(tubeH), bx + M(0.84), gy, 1, hex('#6b7280'));
+    s.text('Ø50 · H × 0,8', bx + M(0.1), gy + M(tubeH) + 2, 5.5, { color: GREY });
     s.line(sx - 14, wy + (H * k) / 2, sx - 2, wy + (H * k) / 2, 0.5, RED);
     s.text(`${rig.hLoadKgM2} kg/m² × 1,5`, sx - 15, wy + (H * k) / 2 + 2, 6, { anchor: 'r', color: RED });
   } else {
@@ -156,7 +206,7 @@ export function drawRigSheet(s: Sheet, project: Project, cat: Catalog, r: RigRes
   s.text(VERDICT_LABEL[r.verdict].toUpperCase(), tx + tw / 2, y - 7, 9, { anchor: 'c', bold: true, color: col });
   y -= 15;
   const rowsT: [string, string][] = [
-    ['Montagem', flown ? `Suspensa${r.trussName ? ` na ${r.trussName}` : ' (pontos livres)'}` : spider ? 'No chão — Traulux Spider' : ox ? 'No chão — Prolights OXHGB / OXCJB / OXBS' : 'No chão (ground stack)'],
+    ['Montagem', flown ? `Suspensa${r.trussName ? ` na ${r.trussName}` : ' (pontos livres)'}` : spider ? 'No chão — Traulux Spider' : ox ? 'No chão — Prolights OXHGB / OXCJB / OXBS' : pillars ? 'No chão — Pilares de truss' : deck ? 'No chão — Estrado' : 'No chão (ground stack)'],
     ['Painel', `${panel.brand} ${panel.model} · ${num(panel.kg, 1)} kg`],
     ['Peso do LED', `${num(r.ledKg, 0)} kg (${num(r.columnKg, 1)} kg/coluna)`],
     ['Ferragens', `${num(r.hardwareKg, 1)} kg`],
@@ -165,7 +215,7 @@ export function drawRigSheet(s: Sheet, project: Project, cat: Catalog, r: RigRes
       ['Motores', `${r.motors} × ${rig.motorWLL} kg · ~${num(r.motorKg, 0)} kg cada (× 1,2)`],
       ['Máx. suspensos', panel.maxHang ? `${panel.maxHang} painéis` : rig.maxHang ? `${rig.maxHang} (manual)` : 'desconhecido'],
     ] as [string, string][] : [
-      ['Lastro', `${num(r.ballastKg, 0)} kg${r.discs ? ` (${r.discs} discos/pé)` : ''} · mín. ${r.ballastNeedKg} kg/${spider || ox ? 'pé' : 'stack'}`],
+      ['Lastro', `${num(r.ballastKg, 0)} kg${r.discs ? ` (${r.discs} discos/pé)` : ''} · mín. ${r.ballastNeedKg} kg/${spider || ox ? 'pé' : pillars ? 'pilar' : 'stack'}`],
       ['Derrube × 1,5', `${num(r.overturnKgm, 0)} kg·m`],
       ['Estabilizador', `${num(r.restoreKgm, 0)} kg·m`],
       ['Carga por pé', `${num(r.footKg, 0)} kg · ${num(r.floorKgM2, 0)} kg/m²`],
@@ -189,6 +239,33 @@ export function drawRigSheet(s: Sheet, project: Project, cat: Catalog, r: RigRes
   y -= 7;
   for (const l of r.bom) { if (y < TB.y + TB.h + 6) break; s.text(s.fit(`${l.qty} × ${l.name}`, 6.2, tw), tx, y - 3, 6.2); y -= 4.2; }
 
+  // Vista de cima: cabinets (seguem a curva) e, com pilares, a posição de cada um numerada e o bumper.
+  if (withPlan) {
+    const px0 = FRAME.x0 + 10, py0 = TB.y + TB.h + 6, pwid = 230, phei = planH - 12;
+    s.text('VISTA DE CIMA', px0, py0 + phei + 6, 7.5, { bold: true });
+    const fr = ledColumns({ ...w, cols }, panel), pd = panel.panel.d / 1000;
+    const quad = (cx: number, cz: number, yawDeg: number, a: number, b: number): [number, number][] => {
+      const t = (yawDeg * Math.PI) / 180, u = [Math.cos(t), -Math.sin(t)], n = [Math.sin(t), Math.cos(t)];
+      return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [cx + u[0] * i * a / 2 + n[0] * j * b / 2, cz + u[1] * i * a / 2 + n[1] * j * b / 2]);
+    };
+    const cab = fr.map((f) => quad(f.center[0], f.center[2], f.yawDeg, pw, pd));
+    const pil = PL ? PL.frames.map((f) => quad(f.x, f.z, f.yawDeg, 0.3, 0.3)) : [];
+    const all = [...cab, ...pil].flat();
+    const xs = all.map((p) => p[0]), zs = all.map((p) => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+    const kp = Math.min(pwid / Math.max(0.5, x1 - x0), phei / Math.max(0.3, z1 - z0), 40);
+    // z para a frente (público) desenha-se para baixo.
+    const P = (p: [number, number]): [number, number] => [px0 + (p[0] - x0) * kp, py0 + (z1 - p[1]) * kp - (phei - (z1 - z0) * kp) / 2 * 0];
+    const poly = (q: [number, number][], lw: number, c = BLACK) => q.forEach((a, i) => { const A = P(a), B = P(q[(i + 1) % q.length]); s.line(A[0], A[1], B[0], B[1], lw, c); });
+    cab.forEach((q) => poly(q, 0.25));
+    if (PL) {
+      PL.bumperRuns.forEach((b) => { const A = P([b.x0, b.z0]), B = P([b.x1, b.z1]); s.line(A[0], A[1], B[0], B[1], 0.9, hex('#6b7280')); });
+      pil.forEach((q, i) => { poly(q, 0.6, RED); const c = P([PL.frames[i].x, PL.frames[i].z]); s.text(`P${i + 1}`, c[0], c[1] - 5, 5.5, { anchor: 'c', bold: true }); });
+    }
+    const e = curveExtent(w, panel);
+    s.text(`corda ${num(e.chordM, 2)} m · flecha ${num(e.sagM, 2)} m · arco ${num(e.arcM, 2)} m · público em baixo`, px0 + 60, py0 + phei + 6, 6, { color: GREY });
+  }
+
   // Legenda à esquerda do carimbo.
   const lx = FRAME.x0, ly = FRAME.y0, lw = TB.x - FRAME.x0;
   s.rect(lx, ly, lw, TB.h, 0.35);
@@ -196,6 +273,8 @@ export function drawRigSheet(s: Sheet, project: Project, cat: Catalog, r: RigRes
   wrap(s, RIG_NOTE, 6.5, lw - 8).forEach((l, i) => s.text(l, lx + 4, ly + TB.h - 13 - i * 4.6, 6.5, { color: BLACK }));
   s.text(ox ? 'Prolights OXHGB / OXCJB / OXBS: medidas dos desenhos do fabricante; pesos estimados. Lastro: discos de 10 kg no suporte da casa.'
     : spider ? 'Spider: medidas dos desenhos CAD da Traulux; pesos das ferragens estimados. Derrube com a carga horizontal × 1,5.'
+    : pillars ? 'Pilares de truss atrás do ledwall (um a cada coluna escolhida, com a rotação da coluna), braços Ø50 e bumper; pesos estimados. Derrube × 1,5.'
+    : deck ? 'Escoras Ø50 sobre o estrado; o estrado conta como contrapeso (assumido ancorado). Derrube com a carga horizontal × 1,5.'
     : 'Fator dinâmico 1,2 nos pontos e motores; derrube com a carga horizontal × 1,5; troço máximo sem stack 2 m; lastro >= peso do LED.', lx + 4, ly + 6, 6, { color: GREY });
 }
 

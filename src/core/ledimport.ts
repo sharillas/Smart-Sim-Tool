@@ -1,4 +1,6 @@
 // Do 3D para o LED Project: cada ledwall da cena ainda sem ecrã vira um ecrã com a mesma grelha de cabinets.
+import { isCurved, curveSummary } from './ledcurve';
+import { rowSpecs } from './ledrows';
 import type { Catalog } from './db';
 import type { LedWallItem, Project } from './model';
 import type { ScreenWiring } from './ledwiring';
@@ -36,7 +38,11 @@ export function importLedwalls(project: Project, cat: Catalog, pieces?: CabinetD
     if (!cab) { out.skipped.push(`${wall.name}: o painel ${wall.panel} não existe no catálogo.`); continue; }
     const cols = Math.max(1, Math.round(wall.cols)), rows = Math.max(1, Math.round(wall.rows));
     const scr = newScreen(wall.name);
-    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) scr.pieces.push(newPiece(cab.id, c * cab.w, r * cab.h));
+    const rowList = rowSpecs({ ...wall, rows }, cat);
+    rowList.forEach((row, r) => {
+      const rc = cabs.find((c) => c.id === row.panel.id) ?? cab;
+      for (let c = 0; c < cols; c++) scr.pieces.push(newPiece(rc.id, c * cab.w, Math.round(row.y0 * 1000)));
+    });
     if (wall.wiring) {
       scr.wiring = wiringOfWall(wall.wiring);
       if (wall.wiring.dataMode === 'manual' || wall.wiring.powerMode === 'manual') out.notes.push(`${wall.name}: as cadeias manuais de sinal/corrente não passam (o ecrã começa em encaminhamento automático).`);
@@ -44,7 +50,7 @@ export function importLedwalls(project: Project, cat: Catalog, pieces?: CabinetD
     lp.screens.push(scr);
     wall.source = { screen: scr.id };
     out.added++;
-    if (wall.curveDeg) out.notes.push(`${wall.name}: a curvatura de ${wall.curveDeg}° fica só no 3D; o LED Project desenha o ecrã plano.`);
+    if (isCurved(wall)) out.notes.push(`${wall.name}: a curvatura (${curveSummary(wall)}) fica só no 3D; o LED Project desenha o ecrã plano.`);
   }
   if (out.added) project.ledProject = lp;
   return out;

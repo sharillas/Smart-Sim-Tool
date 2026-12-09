@@ -3,6 +3,7 @@
 import type { Catalog } from '../core/db';
 import { h, labelled } from './dom';
 import type { Quality, Units, Viewport } from './viewport';
+import type { Look } from '../core/visualstyle';
 
 declare const __APP_VERSION__: string;
 export const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev';
@@ -16,6 +17,8 @@ export interface AppSettings {
   monitor: boolean;
   showSys: boolean;
   quality: Quality;
+  /** Aspeto da vista 3D: realista (ambiente, gradiente, sombras) ou técnico (o de sempre). */
+  look: Look;
   shadowRes: number;
   fpsLimit: number;
   beamGain: number;
@@ -31,7 +34,7 @@ export interface AppSettings {
 
 export const SETTINGS_DEFAULTS: AppSettings = {
   gpuPref: 'high', angle: 'auto', hwAccel: true, monitor: true, showSys: true,
-  quality: 'med', shadowRes: 768, fpsLimit: 0, beamGain: 100, units: 'm',
+  quality: 'med', look: 'realista', shadowRes: 768, fpsLimit: 0, beamGain: 100, units: 'm',
   defProjector: 'pt-rq25k', defAmbientLux: 5, defMainsV: 230, autosave: true, nudgeStep: 0.05,
 };
 const RESTART: (keyof AppSettings)[] = ['gpuPref', 'angle', 'hwAccel'];
@@ -107,6 +110,7 @@ export class SystemPanel {
   private apply(): void {
     const s = this.settings;
     this.view.setQuality(s.quality);
+    this.view.setLook(s.look);
     this.view.setFpsLimit(s.fpsLimit);
     this.view.setShadowRes(s.shadowRes);
     this.view.setBeamGain(s.beamGain / 100);
@@ -198,6 +202,7 @@ export class SystemPanel {
           labelled('Placa gráfica usada', sel('gpuPref', [['high', 'Alto desempenho (dedicada) — recomendado'], ['low', 'Baixo consumo (integrada)'], ['auto', 'Automático (o Windows decide)']]), host ? '' : 'Só na app instalada'),
           labelled('Backend gráfico', sel('angle', [['auto', 'Automático'], ['d3d11', 'Direct3D 11'], ['d3d9', 'Direct3D 9 (compatibilidade)'], ['gl', 'OpenGL'], ['vulkan', 'Vulkan (experimental)']]), 'Muda se houver falhas da gráfica'),
           labelled('Qualidade do viewport', sel('quality', [['low', 'Baixa (portáteis)'], ['med', 'Média'], ['high', 'Alta (resolução total)']])),
+          labelled('Aspeto da vista 3D', sel('look', [['realista', 'Realista (ambiente, sombras e detalhe)'], ['tecnico', 'Técnico (o de sempre)']])),
           labelled('Resolução das sombras (por projetor)', sel('shadowRes', [['512', '512 px'], ['768', '768 px (equilíbrio)'], ['1024', '1024 px'], ['2048', '2048 px (GPU forte)']], (v) => +v)),
           labelled('Limite de FPS', sel('fpsLimit', [['0', 'Sem limite (sincroniza com o monitor)'], ['30', '30 FPS (poupa energia)'], ['60', '60 FPS']], (v) => +v)),
           h('div', {}, chk('hwAccel', 'Aceleração por hardware', !host))),

@@ -1,4 +1,5 @@
 // Vistas ortográficas (planta, alçado, corte) como primitivas 2D em metros, para o PDF técnico.
+import { rowSpecs } from './ledrows';
 import { Vec3, add, mulMV, rotYXZ } from './math';
 import { frameOf } from './db';
 import type { Catalog } from './db';
@@ -156,8 +157,9 @@ export function buildView(project: Project, analysis: Analysis, cat: Catalog, vi
       const panel = cat.led(w.panel);
       if (!panel) continue;
       const R = rotYXZ(w.rot[0], w.rot[1], w.rot[2]);
-      const pw = panel.panel.w / 1000, ph = panel.panel.h / 1000, pd = panel.panel.d / 1000;
-      const H = Math.round(w.rows) * ph;
+      const pw = panel.panel.w / 1000, pd = panel.panel.d / 1000;
+      const rowList = rowSpecs(w, cat);
+      const H = rowList.reduce((a, x) => a + x.h, 0);
       const all: P2[] = [];
       for (const f of ledColumns({ ...w, cols: Math.max(1, Math.round(w.cols)) }, panel)) {
         const Rc = rotYXZ(f.yawDeg, 0, 0);
@@ -172,8 +174,8 @@ export function buildView(project: Project, analysis: Analysis, cat: Catalog, vi
           prims.push({ k: 'poly', pts: [pa, pb], closed: false, layer: 'led' });
         }
         if (view !== 'plan')
-          for (let r = 1; r < Math.round(w.rows); r++) {
-            const y = -H / 2 + r * ph;
+          for (const row of rowList.slice(1)) {
+            const y = -H / 2 + row.y0;
             prims.push({ k: 'poly', pts: [pr(corner(-pw / 2, y, 0)), pr(corner(pw / 2, y, 0))], closed: false, layer: 'ledgrid' });
           }
       }

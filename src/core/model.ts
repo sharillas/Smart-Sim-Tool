@@ -24,6 +24,8 @@ export interface Meta {
 export interface Settings {
   /** Tensão da rede usada nos cálculos de corrente (V). */
   mainsVoltage: number;
+  /** cos φ da carga (0,1 a 1): corrente = W ÷ (V · cos φ). Sem o campo (projetos antigos) vale 1. */
+  powerFactor?: number;
   /** Luz ambiente estimada na superfície (lux), para o contraste. */
   ambientLux: number;
   /** Queda de luz nas bordas da lente (vinheta); ausente = ligada. */
@@ -136,6 +138,14 @@ export interface LedWallItem extends Base {
   rows: number;
   /** Ângulo entre colunas (graus); positivo = côncavo para o público. */
   curveDeg: number;
+  /** Curvatura: um ângulo fixo entre todas as colunas (por omissão) ou um ângulo por junta. */
+  curveMode?: 'fixed' | 'joint';
+  /** Modo por junta: ângulo de cada junta (graus, da esquerda para a direita; onde falta vale `curveDeg`). */
+  joints?: number[];
+  /** Modo por junta: a metade direita espelha a esquerda. */
+  mirror?: boolean;
+  /** Cabinet de cada linha (linha 0 = a de baixo); onde falta vale `panel`. Mesma largura e pitch. */
+  rowPanels?: string[];
   /** Brilho de operação em % do máximo. */
   brightnessPct: number;
   wiring?: LedWiring;
@@ -357,7 +367,7 @@ export function emptyProject(): Project {
   return {
     format: 'smartsim', version: 1,
     meta: { name: 'Novo projeto', client: '', venue: '', author: '', date: new Date().toISOString().slice(0, 10), revision: 'A', notes: '' },
-    settings: { mainsVoltage: 230, ambientLux: 5 },
+    settings: { mainsVoltage: 230, powerFactor: 0.9, ambientLux: 5 },
     items: [],
     diagram: { nodes: [], links: [] },
   };

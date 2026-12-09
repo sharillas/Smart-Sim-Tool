@@ -2,6 +2,7 @@
 // Cada circuito (monofásico, 16 A) liga a uma saída de 16 A de um quadro: CE e Schuko dão um circuito, o Socapex dá
 // 6 canais (2 por fase, no polvo L1-CH1 … L3-CH6). Os circuitos ligam-se às saídas livres equilibrando as fases,
 // salvo os escolhidos à mão; usa-se o menor número de quadros que chega.
+import { ampVoltage } from './powerfactor';
 import type { Project } from './model';
 
 /** Fração da corrente nominal de um quadro que cada fase pode levar (5 % de folga). */
@@ -92,7 +93,7 @@ export interface PowerPlan { circuits: CircuitPlan[]; boards: BoardLoad[]; warni
 export interface CircuitLoad { key: string; wall: string; wallName: string; index: number; watts: number }
 
 export function powerPlan(project: Project, loads: CircuitLoad[]): PowerPlan {
-  const cfg = powerOf(project), V = project.settings.mainsVoltage;
+  const cfg = powerOf(project), V = ampVoltage(project.settings);
   const slots = cfg.boards.flatMap(slotsOf), byId = new Map(slots.map((s) => [s.id, s]));
   const circuits: CircuitPlan[] = [];
   for (const e of loads) circuits.push({ ...e, amps: e.watts / V, slot: null, pinned: false });

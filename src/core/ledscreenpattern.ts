@@ -1,5 +1,5 @@
 // Test pattern de um ecrã do LED Project: regras sem desenho (cores por peça, posições, etiquetas).
-import type { LedPattern } from './ledpattern';
+import { controllerLabel, type LedPattern } from './ledpattern';
 import { SigItem, boxesAdjacent } from './ledsignal';
 
 const EPS = 1e-6;
@@ -43,6 +43,7 @@ export function pieceLabel(
   chain?: { chain: number; index: number }, colorBy: LedPattern['colorBy'] = 'pattern',
 ): string {
   if (kind === 'none') return '';
+  if (kind === 'port' && colorBy === 'controller') return chain && chain.chain >= 0 ? controllerLabel(chain.chain) : '—';
   if (kind === 'port') return chain && chain.chain >= 0 ? `${colorBy === 'circuit' ? 'CE' : 'S'}${chain.chain + 1}·${chain.index + 1}` : '—';
   if (kind === 'colrowUp') return `${g.col + 1}.${g.row + 1}`;
   return `${g.col + 1},${rows - g.row}`;

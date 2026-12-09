@@ -1,5 +1,6 @@
 // Diagrama de Power: árvore gerada da cena. Rede → quadros → (Socapex com o polvo de 6 canais) → circuitos LED, mais um nó
 // com o equipamento e os seus consumos. Não se guarda nem se edita: desenha-se de novo a partir do projeto.
+import { ampVoltage } from './powerfactor';
 import type { Catalog } from './db';
 import type { Project } from './model';
 import { cabinetList, ledProjectOf } from './ledproject';
@@ -58,7 +59,7 @@ const fmtA = (a: number): string => `${a.toFixed(1)} A`;
 /** Controladoras e restante equipamento que consome, com a quantidade (mesmo critério do relatório). */
 function equipment(project: Project, cat: Catalog, analysis: Analysis): PowerRow[] {
   const rows: PowerRow[] = [];
-  const V = project.settings.mainsVoltage;
+  const V = ampVoltage(project.settings);
   const push = (label: string, watts: number) => { if (watts > 0) rows.push({ label, watts, amps: watts / V }); };
   for (const p of analysis.projectors) push(`${p.name} · ${p.model}`, p.powerW);
   for (const [id, qty] of ledDevices(project, cat)) {
@@ -86,7 +87,7 @@ export function buildPowerGraph(project: Project, cat: Catalog, analysis: Analys
 
   const mains = add({
     id: 'mains', kind: 'mains', x: COL[0], y: PGAP, w: PNODE_W, h: 0, title: 'Rede', watts: totalW, subtitle: `${V} V`,
-    lines: [`Total ${fmtW(totalW)} · ${fmtA(totalW / V)}`, ...(plan.boards.length && plan.circuits.length ? [`LED por fase: ${plan.totalA.map((a, i) => `L${i + 1} ${fmtA(a)}`).join(' · ')}`] : [])],
+    lines: [`Total ${fmtW(totalW)} · ${fmtA(totalW / ampVoltage(project.settings))}`, ...(plan.boards.length && plan.circuits.length ? [`LED por fase: ${plan.totalA.map((a, i) => `L${i + 1} ${fmtA(a)}`).join(' · ')}`] : [])],
   });
   mains.h = PHEAD + mains.lines.length * PROW + PPAD;
 

@@ -1,5 +1,6 @@
 // Canvas LED: os ledwalls do projeto montadas num único raster (como no media server), com sinais
 // dinâmicos que atravessam o canvas inteiro e exportação das slices para o Advanced Output do Resolume.
+import { rowSpecs, wallHeightM } from './ledrows';
 import type { Catalog } from './db';
 import type { LedWallItem, Project } from './model';
 import { LedAnim, defaultLedPattern } from './ledpattern';
@@ -46,7 +47,7 @@ export function canvasWalls(p: Project, cat: Catalog, cfg: LedCanvasCfg): Canvas
     const w = it as LedWallItem, panel = cat.led(w.panel);
     if (!panel) continue;
     const cols = Math.max(1, Math.round(w.cols)), rows = Math.max(1, Math.round(w.rows));
-    out.push({ id: w.id, name: w.name, w: cols * panel.res[0], h: rows * panel.res[1], cx: w.pos[0], cy: w.pos[1], hm: (rows * panel.panel.h) / 1000 });
+    out.push({ id: w.id, name: w.name, w: cols * panel.res[0], h: rowSpecs(w, cat).reduce((a, x) => a + x.panel.res[1], 0), cx: w.pos[0], cy: w.pos[1], hm: wallHeightM(w, cat) });
   }
   return out;
 }

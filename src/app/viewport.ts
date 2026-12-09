@@ -2,6 +2,7 @@
 // No modo «Luz» cada projetor projeta o seu test pattern nas superfícies (com sombras e blend), como na obra.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { frameOf } from '../core/db';
 import type { Catalog, DbLed } from '../core/db';
@@ -11,10 +12,12 @@ import { partColor, segmentColor, trussRuns, chordOffsets, trussLocal, trussPath
 import { SERIES, findJoints, trussPart } from '../core/trussparts';
 import { allPieces, allTrusses, structureLocalPieces } from '../core/structure';
 import trussModels from './trussModels.json';
-import { DISC, discsPerFoot, rigOf, usesDiscs, usesOx, usesSpider, usesSpiderFly } from '../core/rigging';
+import { DISC, discsPerFoot, rigOf, usesDeck, usesDiscs, usesOx, usesPillars, usesSpider, usesSpiderFly } from '../core/rigging';
+import { PILLAR, pillarLayout } from '../core/pillars';
+import { deckBelow } from '../core/ledsupport';
 import { OX, OX_BASE_H, columnJoints, oxLayout } from '../core/prolightsox';
 import { LEG, RAIL, stageSize, stairLayout } from '../core/stagedex';
-import { SPIDER, spiderLayout } from '../core/traulux';
+import { SPIDER, spiderLayout, stackColumns } from '../core/traulux';
 import type { Analysis } from '../core/report';
 import { LuxMap, castRay, imageToRaster, surfacesOf } from '../core/coverage';
 import { isVenueId, venueSurfaces } from '../core/presets';
@@ -28,6 +31,10 @@ import type { MeshData } from '../core/mesh';
 import { buildProjectorModel, ProjectorMesh } from './projectorModel';
 import { renderAlignGrid, renderPattern } from './pattern';
 import { LedAnimator } from './ledPattern';
+import { resolveStyle } from '../core/visualstyle';
+import { cabinetLinePositions, gridOpacity, pixelGridRepeat, rowLinePositions } from '../core/ledgrid';
+import { rowEdgesM, rowSpecs, wallHeightM } from '../core/ledrows';
+import type { Look, RenderStyle } from '../core/visualstyle';
 
 export type ViewMode = 'persp' | 'plan' | 'front' | 'side';
 export type MapMode = 'cor' | 'lux' | 'luz' | 'foco';
@@ -333,6 +340,16 @@ export class Viewport {
   private lastFrame = 0;
   private frames: number[] = [];
   private lost = false;
+  /** Aspeto realista/técnico, a qualidade e o estilo que daí resulta (ambiente, fundo, sombras). */
+  private look: Look = 'realista';
+  private quality: Quality = 'med';
+  private style: RenderStyle = resolveStyle('realista', 'med');
+  private dark = false;
+  private envTex: THREE.Texture | null = null;
+  private bgTex: THREE.Texture | null = null;
+  private catcher: THREE.Mesh | null = null;
+  /** Assinatura do detalhe das paredes LED (juntas e grelha): quando muda, reconstroem-se. */
+  private detailSig = '';
 
   // Medidas
   private measureMode: MeasureMode = 'off';
@@ -362,10 +379,12 @@ export class Viewport {
     cv.addEventListener('webglcontextrestored', () => {
       this.lost = false;
       this.depthRT = null;
+      this.envTex = null;
       this.patTex = null;
       this.patSig = [];
       for (const h of this.handles.values()) h.userData.sig = undefined;
       if (this.last) this.sync(this.last.project, this.last.analysis, this.selected, this.mapMode);
+      this.applyStyle();
       this.lightDirty = true;
       this.events.onContextLost?.(false);
     });
@@ -377,6 +396,7 @@ export class Viewport {
     this.sun = new THREE.DirectionalLight(0xffffff, 1.4);
     this.sun.position.set(6, 12, 8);
     this.scene.add(this.sun);
+    this.applyStyle();
 
     const U: Record<string, THREE.IUniform> = {
       uCount: { value: 0 }, uContent: { value: 0 }, uRef: { value: 300 }, uBlend: { value: 1 }, uTwoSided: { value: 0 }, uGain: { value: 1 },
@@ -420,6 +440,7 @@ export class Viewport {
       while (this.frames.length && this.frames[0] < t - 1000) this.frames.shift();
       this.orbit.update();
       this.animateLed(t);
+      this.updateGrids();
       if (this.lightDirty && (this.mapMode === 'luz' || this.hasMesh() || this.gridCover)) this.updateLight();
       this.tickMedia(t);
       this.hoverBox?.update();
@@ -635,6 +656,82 @@ export class Viewport {
   }
   private get gridCover(): boolean { return this.coverGrid && this.mapMode === 'cor'; }
 
+  /** Aspeto da vista: `tecnico` é o de sempre; `realista` junta ambiente, fundo em gradiente e sombras. */
+  setLook(look: Look): void {
+    this.look = look;
+    this.applyStyle();
+  }
+
+  private applyStyle(): void {
+    const st = (this.style = resolveStyle(this.look, this.quality)), r = this.renderer;
+    if (st.env && !this.envTex) {
+      const pm = new THREE.PMREMGenerator(r);
+      this.envTex = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+      pm.dispose();
+    }
+    if (st.gradientBg && !this.bgTex) {
+      const c = document.createElement('canvas');
+      c.width = 2; c.height = 256;
+      const g = c.getContext('2d')!, grad = g.createLinearGradient(0, 0, 0, 256);
+      grad.addColorStop(0, '#1d222b'); grad.addColorStop(1, '#0e1014');
+      g.fillStyle = grad; g.fillRect(0, 0, 2, 256);
+      this.bgTex = new THREE.CanvasTexture(c);
+      this.bgTex.colorSpace = THREE.SRGBColorSpace;
+    }
+    // Sombras ao vivo: o sol e uma sombra de contacto no chão.
+    r.shadowMap.enabled = st.liveShadows;
+    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.sun.castShadow = st.liveShadows;
+    if (st.liveShadows) {
+      if (this.sun.shadow.mapSize.x !== st.shadowMapSize) {
+        this.sun.shadow.mapSize.set(st.shadowMapSize, st.shadowMapSize);
+        this.sun.shadow.map?.dispose();
+        this.sun.shadow.map = null;
+      }
+      const sc = this.sun.shadow.camera as THREE.OrthographicCamera;
+      sc.left = -30; sc.right = 30; sc.top = 30; sc.bottom = -30; sc.near = 0.5; sc.far = 90; sc.updateProjectionMatrix();
+      this.sun.shadow.bias = -0.0005; this.sun.shadow.normalBias = 0.02;
+      if (!this.catcher) {
+        this.catcher = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.ShadowMaterial({ opacity: 0.35, depthWrite: false }));
+        this.catcher.rotation.x = -Math.PI / 2;
+        this.catcher.position.y = 0.001;
+        this.catcher.receiveShadow = true;
+        this.catcher.raycast = () => {};
+        this.catcher.name = 'catcher';
+      }
+      if (!this.catcher.parent) this.scene.add(this.catcher);
+    } else if (this.catcher?.parent) this.scene.remove(this.catcher);
+    this.applyBackdrop();
+    this.markCasters();
+    const detail = `${st.jointLines}|${st.pixelGrid}`;
+    if (detail !== this.detailSig) {
+      this.detailSig = detail;
+      for (const hnd of this.handles.values()) if (hnd.userData.isLed) hnd.userData.sig = undefined;
+      if (this.last) this.sync(this.last.project, this.last.analysis, this.selected, this.mapMode);
+    }
+    this.lightDirty = true;
+  }
+
+  /** Fundo e ambiente: no modo Luz seguem a luz da sala e o ambiente fica desligado. */
+  private applyBackdrop(): void {
+    const st = this.style;
+    this.scene.background = !this.dark && st.gradientBg ? this.bgTex : null;
+    this.scene.environment = !this.dark && st.env ? this.envTex : null;
+    this.scene.environmentIntensity = st.envIntensity;
+  }
+
+  /** Quem faz sombra ao vivo: as superfícies sólidas dos objetos (não as transparentes nem as dos mapas). */
+  private markCasters(): void {
+    const on = this.style.liveShadows;
+    for (const hnd of this.handles.values()) hnd.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      const mat = m.material as THREE.Material | THREE.Material[];
+      const solid = !Array.isArray(mat) && !mat.transparent && mat.visible && ((mat as THREE.MeshStandardMaterial).isMeshStandardMaterial || (mat as THREE.MeshLambertMaterial).isMeshLambertMaterial);
+      m.castShadow = on && solid;
+    });
+  }
+
   setLight(opt: Partial<LightOptions>): void {
     this.light = { ...this.light, ...opt };
     this.lightDirty = true;
@@ -642,6 +739,8 @@ export class Viewport {
 
   // ── Definições de desempenho ────────────────────────────────────────────
   setQuality(q: Quality): void {
+    this.quality = q;
+    this.applyStyle();
     const dpr = window.devicePixelRatio || 1;
     this.renderer.setPixelRatio(q === 'low' ? Math.min(1, dpr) * 0.75 : q === 'med' ? Math.min(1.5, dpr) : Math.min(2, dpr));
     this.resize();
@@ -781,7 +880,7 @@ export class Viewport {
         const panel = this.cat.led(it.panel);
         if (!panel) continue;
         const cols = Math.max(1, Math.round(it.cols)), rows = Math.max(1, Math.round(it.rows));
-        const pw = panel.panel.w / 1000, H = rows * (panel.panel.h / 1000);
+        const pw = panel.panel.w / 1000, H = wallHeightM(it, this.cat);
         const M = new THREE.Matrix4().compose(V(it.pos), new THREE.Quaternion().setFromEuler(new THREE.Euler(it.rot[1] * DEG, it.rot[0] * DEG, it.rot[2] * DEG, 'YXZ')), new THREE.Vector3(1, 1, 1));
         // Cantos dos painéis na face da frente (juntas de coluna × juntas de linha).
         const frames = ledColumns({ ...it, cols }, panel);
@@ -790,7 +889,7 @@ export class Viewport {
           const yaw = f.yawDeg * DEG;
           return new THREE.Vector3(f.center[0] + Math.cos(yaw) * side * pw / 2, y, f.center[2] - Math.sin(yaw) * side * pw / 2).applyMatrix4(M);
         };
-        const ys = Array.from({ length: rows + 1 }, (_, r) => -H / 2 + (H * r) / rows);
+        const ys = [-H / 2, ...rowSpecs(it, this.cat).map((r) => -H / 2 + r.y0 + r.h)];
         for (let c = 0; c <= cols; c++) {
           const colPts = ys.map((y) => joint(c, y));
           colPts.forEach((q, r) => pt(q, (c === 0 || c === cols) && (r === 0 || r === rows) ? 'vertex' : 'grid', it.id));
@@ -1039,6 +1138,8 @@ export class Viewport {
     // No modo Luz o fundo e a luz da sala seguem o ambiente (noite escuro, dia claro).
     const amb = dark ? Math.min(1, Math.log10(1 + this.ambLux) / 3.2) : 0;
     this.renderer.setClearColor(dark ? new THREE.Color(0x07080a).lerp(new THREE.Color(0x9aa3ad), amb) : new THREE.Color(0x14171c));
+    this.dark = dark;
+    this.applyBackdrop();
     this.hemi.intensity = dark ? 0.35 + 1.4 * amb : 1.6;
     this.sun.intensity = dark ? 0.25 : 1.4;
     (this.grid.material as THREE.Material).opacity = dark ? 0.35 : 1;
@@ -1122,6 +1223,7 @@ export class Viewport {
     }
 
     this.rebuildOverlay(project, analysis);
+    this.markCasters();
     this.lightDirty = true;
     if (!this.framed && project.items.length) { this.framed = true; this.setView(this.mode); }
   }
@@ -1298,7 +1400,7 @@ export class Viewport {
   // ── Projetores e LED ────────────────────────────────────────────────────
   private buildProjector(h: THREE.Group, p: ProjectorItem): void {
     const dbp = this.cat.projector(p.model);
-    const model = buildProjectorModel(dbp, frameOf(dbp, p));
+    const model = buildProjectorModel(dbp, frameOf(dbp, p), this.cat.lens(p.lens));
     model.setState(p.color, p.on);
     h.add(model.group);
     h.userData.model = model;
@@ -1308,7 +1410,7 @@ export class Viewport {
     const panel = this.cat.led(w.panel);
     if (!panel) return;
     const cols = Math.max(1, Math.round(w.cols)), rows = Math.max(1, Math.round(w.rows));
-    const pw = panel.panel.w / 1000, ph = panel.panel.h / 1000, pd = panel.panel.d / 1000, H = rows * ph;
+    const pw = panel.panel.w / 1000, pd = panel.panel.d / 1000, rowList = rowSpecs(w, this.cat), H = wallHeightM(w, this.cat);
     // O pixel map do ledwall (o mesmo que se exporta), reduzido; o brilho escurece a imagem.
     // Com sinais dinâmicos (varrimento, hue, relógio) a textura é redesenhada no ciclo de render.
     const anim = new LedAnimator(w, this.cat, settings, { maxSide: 2048 });
@@ -1321,11 +1423,22 @@ export class Viewport {
         ctx.fillStyle = `rgba(0,0,0,${1 - k})`;
         ctx.fillRect(0, 0, canvas.width, canvas.height);
       }
+      if (this.style.jointLines) {
+        // Juntas entre cabinets: linhas escuras finas por cima do pixel map.
+        const ctx = canvas.getContext('2d')!, { xs } = cabinetLinePositions(cols, rows, canvas.width, canvas.height);
+        const ys = rowLinePositions(rowList.map((x) => x.h).reverse(), canvas.height);
+        const t = Math.max(1, Math.round(Math.min(canvas.width / cols, canvas.height / (H / (rowList[0]?.h || 1))) / 48));
+        ctx.fillStyle = 'rgba(0,0,0,0.55)';
+        for (const x of xs) ctx.fillRect(x - t / 2, 0, t, canvas.height);
+        for (const y of ys) ctx.fillRect(0, y - t / 2, canvas.width, t);
+      }
     };
     paint();
     const tex = new THREE.CanvasTexture(canvas);
     if (anim.animated) h.userData.ledAnim = { paint, tex };
     else delete h.userData.ledAnim;
+    h.userData.isLed = true;
+    delete h.userData.grid;
     tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
     tex.colorSpace = THREE.SRGBColorSpace;
     const front = new THREE.MeshBasicMaterial({ map: tex });
@@ -1366,8 +1479,38 @@ export class Viewport {
       pivot.rotation.y = f.yawDeg * DEG;
       m.position.z = -pd / 2;
       pivot.add(m);
+      if (this.style.pixelGrid) {
+        // Grelha de pixel: um ladrilho por píxel do ecrã, visível só de perto (a opacidade segue a distância da câmara).
+        if (!h.userData.grid) {
+          const c = document.createElement('canvas');
+          c.width = 8; c.height = 8;
+          const g = c.getContext('2d')!;
+          g.fillStyle = 'rgba(0,0,0,0.6)';
+          g.fillRect(7, 0, 1, 8); g.fillRect(0, 7, 8, 1);
+          const gt = new THREE.CanvasTexture(c);
+          gt.wrapS = gt.wrapT = THREE.RepeatWrapping;
+          gt.magFilter = THREE.NearestFilter;
+          const [rx] = pixelGridRepeat(1, rows, panel.res), ry = rowList.reduce((a, x) => a + x.panel.res[1], 0);
+          gt.repeat.set(rx, ry);
+          h.userData.grid = { mat: new THREE.MeshBasicMaterial({ map: gt, transparent: true, opacity: 0, depthWrite: false }), pitch: panel.pitch, h: H };
+        }
+        const gp = new THREE.Mesh(new THREE.PlaneGeometry(pw, H), (h.userData.grid as { mat: THREE.Material }).mat);
+        gp.position.z = -pd / 2 + pd / 2 + 0.0006;
+        pivot.add(gp);
+      }
       h.add(pivot);
     });
+  }
+
+  /** A grelha de pixel de cada ledwall aparece à medida que a câmara se aproxima. */
+  private updateGrids(): void {
+    for (const hnd of this.handles.values()) {
+      const gr = hnd.userData.grid as { mat: THREE.MeshBasicMaterial; pitch: number; h: number } | undefined;
+      if (!gr) continue;
+      const d = this.camera === this.persp ? Math.max(0, this.camera.position.distanceTo(hnd.position) - gr.h / 2) : 1e6;
+      const o = gridOpacity(d, gr.pitch);
+      if (Math.abs(gr.mat.opacity - o) > 0.01) gr.mat.opacity = o;
+    }
   }
 
   /** Estrutura do ledwall: fly bars, estropos e motores, ou base plates, stacks e lastro (coordenadas locais). */
@@ -1376,8 +1519,8 @@ export class Viewport {
    * torre em escada (módulos de 1040 mm), braço por linha e tubos de travamento entre torres. O chão fica 120 mm abaixo da 1.ª linha.
    */
   private buildSpider(h: THREE.Group, w: LedWallItem, panel: DbLed, frames: ReturnType<typeof ledColumns>): void {
-    const L = spiderLayout(w, panel, rigOf(w).supportM);
-    const pw = panel.panel.w / 1000, ph = panel.panel.h / 1000, pd = panel.panel.d / 1000, H = L.rows * ph;
+    const L = spiderLayout(w, panel, rigOf(w).supportM, rowEdgesM(w, this.cat));
+    const pw = panel.panel.w / 1000, ph = panel.panel.h / 1000, pd = panel.panel.d / 1000, H = wallHeightM(w, this.cat);
     const kit = rigKit(h), nDiscs = discsPerFoot(rigOf(w), panel, H);
     const floor = -H / 2 - SPIDER.baseH, R = SPIDER.tube / 2;
     const alu = new THREE.MeshLambertMaterial({ color: 0xb9c0c9 });
@@ -1426,8 +1569,8 @@ export class Viewport {
       for (let m = 0; m < L.modules; m++)
         for (const ry of SPIDER.rungs) box(g, 0.028, 0.06, SPIDER.rear - SPIDER.front - SPIDER.tube, 0, t0 + m * SPIDER.module + ry, (zf + zr) / 2, alu);
       // Braços: um por linha, 13 mm acima de cada junta, das costas do cabinet à meia abraçadeira no tubo da frente.
-      for (let j = 1; j <= L.rows; j++) {
-        const y = -H / 2 + j * ph + SPIDER.armDy;
+      for (const ah of L.armHeights) {
+        const y = -H / 2 + ah;
         box(g, 0.03, 0.03, SPIDER.front - R, 0, y, zb - (SPIDER.front - R) / 2, steel);
         tube(g, V(0, y - 0.025, zf), V(0, y + 0.025, zf), R + 0.008, dark);
       }
@@ -1453,9 +1596,9 @@ export class Viewport {
    */
   private buildOx(h: THREE.Group, w: LedWallItem, panel: DbLed, project: Project): void {
     const rig = rigOf(w);
-    const L = oxLayout(w, panel, rig.supportM);
+    const L = oxLayout(w, panel, rig.supportM, rowEdgesM(w, this.cat));
     const kit = rigKit(h), { V, box, tube, mats } = kit;
-    const pw = panel.panel.w / 1000, ph = panel.panel.h / 1000, pd = panel.panel.d / 1000, H = L.rows * ph;
+    const pw = panel.panel.w / 1000, ph = panel.panel.h / 1000, pd = panel.panel.d / 1000, H = wallHeightM(w, this.cat);
     const frames = ledColumns({ ...w, cols: L.cols }, panel);
     const flown = rig.mode === 'flown';
     // Barras OXHGB (no topo se suspensa, por baixo se no chão).
@@ -1519,8 +1662,8 @@ export class Viewport {
         y += fh;
       }
       // OXBSC: um ligador por linha, das costas do cabinet ao montante da frente do quadro.
-      for (let r = 0; r < L.rows; r++) {
-        const yy = -H / 2 + (r + 0.5) * ph;
+      for (const rm of L.rowMids) {
+        const yy = -H / 2 + rm;
         tube(g, V(0, yy, -pd / 2), V(0, yy, zA + OX.bsTube / 2), 0.0175, mats.steel);
         tube(g, V(-0.035, yy, zA), V(0.035, yy, zA), 0.032, mats.dark);
       }
@@ -1530,12 +1673,75 @@ export class Viewport {
     void pw;
   }
 
+  /**
+   * Pilares de truss atrás do ledwall: um por coluna escolhida, com a rotação dessa coluna (seguem a curva), base plate,
+   * secção de truss com travessas e diagonais, braços Ø50 até às costas do cabinet, bumper no chão e discos de lastro.
+   */
+  private buildPillars(h: THREE.Group, w: LedWallItem, panel: DbLed): void {
+    const rig = rigOf(w), H = wallHeightM(w, this.cat);
+    const L = pillarLayout(w, panel, rig, rowEdgesM(w, this.cat));
+    const kit = rigKit(h), { V, box, tube, mats } = kit;
+    const tt = trussType(L.truss), ch = chordOffsets(tt), R = tt.tube / 2;
+    const floor = -H / 2, y0 = floor + 0.012, nDiscs = discsPerFoot(rig, panel, H);
+    for (const f of L.frames) {
+      const g = new THREE.Group();
+      g.position.set(f.x, 0, f.z);
+      g.rotation.y = f.yawDeg * DEG;
+      h.add(g);
+      box(g, 0.6, 0.012, 0.6, 0, floor + 0.006, 0, mats.dark);
+      // Banzos (tubos principais), travessas e diagonais a cada metro.
+      for (const [cx, cz] of ch) tube(g, V(cx, y0, cz), V(cx, y0 + L.heightM, cz), R, mats.alu);
+      const levels = Math.max(1, Math.round(L.heightM / 1));
+      for (let k = 0; k <= levels; k++) {
+        const y = y0 + (L.heightM * k) / levels;
+        for (let c = 0; c < ch.length; c++) {
+          const a = ch[c], b = ch[(c + 1) % ch.length];
+          tube(g, V(a[0], y, a[1]), V(b[0], y, b[1]), R * 0.4, mats.alu);
+          if (k < levels) tube(g, V(a[0], y, a[1]), V(b[0], y0 + (L.heightM * (k + 1)) / levels, b[1]), R * 0.35, mats.alu);
+        }
+      }
+      // Braços horizontais até às costas do cabinet (o +z do pilar aponta para o ledwall).
+      for (const ah of L.armHeights) {
+        const y = -H / 2 + ah;
+        tube(g, V(0, y, tt.size / 2), V(0, y, L.armM), PILLAR.armTube / 2, mats.steel);
+        box(g, 0.07, 0.07, 0.05, 0, y, L.armM, mats.dark);
+        tube(g, V(-0.04, y, tt.size / 2), V(0.04, y, tt.size / 2), 0.032, mats.dark);
+      }
+      kit.discs(g, nDiscs, 0, floor + 0.012, -0.2);
+    }
+    // Bumper: tubo Ø50 no chão entre os pés dos pilares.
+    for (const r of L.bumperRuns) tube(h, V(r.x0, floor + 0.04, r.z0), V(r.x1, floor + 0.04, r.z1), PILLAR.armTube / 2, mats.steel);
+  }
+
+  /** Escoras Ø50 atrás do ledwall com diagonal ao tampo do estrado onde assenta. */
+  private buildDeckBrace(h: THREE.Group, w: LedWallItem, panel: DbLed, project: Project): void {
+    const rig = rigOf(w), H = wallHeightM(w, this.cat), pd = panel.panel.d / 1000, pw = panel.panel.w / 1000;
+    const kit = rigKit(h), { V, box, tube, mats } = kit;
+    const found = deckBelow(project, w, H, pd, 5);
+    const floor = found ? found.topY - w.pos[1] : -H / 2;
+    const frames = ledColumns({ ...w, cols: Math.max(1, Math.round(w.cols)) }, panel);
+    const tubeH = H * 0.8, foot = 0.8, back = pd / 2 + 0.04;
+    for (const i of stackColumns(frames.length, pw, rig.supportM)) {
+      const f = frames[Math.min(i, frames.length - 1)];
+      const g = new THREE.Group();
+      g.position.set(f.center[0], 0, f.center[2]);
+      g.rotation.y = f.yawDeg * DEG;
+      h.add(g);
+      tube(g, V(0, floor + 0.01, -back), V(0, floor + tubeH, -back), PILLAR.armTube / 2, mats.steel);
+      tube(g, V(0, floor + tubeH, -back), V(0, floor + 0.01, -back - foot), PILLAR.armTube / 2, mats.steel);
+      box(g, 0.14, 0.01, 0.14, 0, floor + 0.005, -back, mats.dark);
+      box(g, 0.14, 0.01, 0.14, 0, floor + 0.005, -back - foot, mats.dark);
+      for (const y of [floor + 0.15, floor + tubeH]) tube(g, V(-0.04, y, -back), V(0.04, y, -back), 0.034, mats.dark);
+      tube(g, V(0, floor + tubeH, -back), V(0, floor + tubeH, -pd / 2), 0.012, mats.steel);
+    }
+  }
+
   private buildRig(h: THREE.Group, w: LedWallItem, project: Project): void {
     const panel = this.cat.led(w.panel);
     const rig = rigOf(w);
     if (!panel || rig.mode === 'none') return;
     const cols = Math.max(1, Math.round(w.cols)), rows = Math.max(1, Math.round(w.rows));
-    const pw = panel.panel.w / 1000, pd = panel.panel.d / 1000, H = rows * (panel.panel.h / 1000), W = cols * pw;
+    const pw = panel.panel.w / 1000, pd = panel.panel.d / 1000, H = wallHeightM(w, this.cat), W = cols * pw;
     const steel = new THREE.MeshLambertMaterial({ color: 0x9aa1ab });
     const box = (sx: number, sy: number, sz: number, x: number, y: number, z: number, mat: THREE.Material = steel, yaw = 0) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
@@ -1545,6 +1751,8 @@ export class Viewport {
     };
     const lines: THREE.Vector3[] = [];
     const frames = ledColumns({ ...w, cols }, panel);
+    if (usesPillars(rig)) return this.buildPillars(h, w, panel);
+    if (usesDeck(rig)) return this.buildDeckBrace(h, w, panel, project);
     if (usesSpider(rig, panel)) return this.buildSpider(h, w, panel, frames);
     if (usesOx(rig, panel)) return this.buildOx(h, w, panel, project);
     if (usesSpiderFly(rig, panel)) {
@@ -1582,15 +1790,16 @@ export class Viewport {
         const cx = fs.reduce((a, f) => a + f.center[0], 0) / fs.length, cz = fs.reduce((a, f) => a + f.center[2], 0) / fs.length - pd / 2;
         box(fs.length * pw * 0.96, 0.03, rig.baseM, cx, y0 - 0.015, cz, steel, fs[0].yawDeg * DEG);
       }
-      const n = Math.max(2, Math.ceil(W / 2) + 1);
-      const back = -pd / 2 - rig.baseM / 2;
+      // Escoras: ao longo das colunas (seguem a curva), cada uma na direção das costas da sua coluna.
+      const n = Math.max(2, Math.ceil(W / 2) + 1), dBack = pd / 2 + rig.baseM / 2;
       for (let i = 0; i < n; i++) {
-        const x = -W / 2 + (W * i) / (n - 1);
+        const f = frames[Math.min(frames.length - 1, Math.round((i * (frames.length - 1)) / (n - 1)))];
+        const a = f.yawDeg * DEG, at = (d: number, y: number) => new THREE.Vector3(f.center[0] - Math.sin(a) * d, y, f.center[2] - Math.cos(a) * d);
         // Escora: do topo (a 80 % da altura) até ao chão atrás, mais a barra no chão.
-        lines.push(new THREE.Vector3(x, y0 + H * 0.8, -pd), new THREE.Vector3(x, y0, back - rig.stackM),
-          new THREE.Vector3(x, y0, back), new THREE.Vector3(x, y0, back - rig.stackM));
-        if (usesDiscs(rig, panel)) rigKit(h).discs(h, discsPerFoot(rig, panel, H), x, y0, back - rig.stackM + 0.2);
-        else if (rig.ballastKg > 0) box(0.4, 0.25, 0.3, x, y0 + 0.125, back - rig.stackM + 0.15, new THREE.MeshLambertMaterial({ color: 0x8a7a2a }));
+        lines.push(at(pd, y0 + H * 0.8), at(dBack + rig.stackM, y0), at(dBack, y0), at(dBack + rig.stackM, y0));
+        const end = at(dBack + rig.stackM - 0.2, y0);
+        if (usesDiscs(rig, panel)) rigKit(h).discs(h, discsPerFoot(rig, panel, H), end.x, y0, end.z);
+        else if (rig.ballastKg > 0) box(0.4, 0.25, 0.3, end.x, y0 + 0.125, end.z, new THREE.MeshLambertMaterial({ color: 0x8a7a2a }));
       }
     }
     if (lines.length) h.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lines), new THREE.LineBasicMaterial({ color: 0xc3c9d2 })));
@@ -2114,13 +2323,17 @@ export class Viewport {
     cam.lookAt(center.x, center.y * 0.9, center.z);
     // Estado a repor no fim.
     const keep = { ratio: r.getPixelRatio(), clear: r.getClearColor(new THREE.Color()).getHex(), grid: this.grid.visible, obj: this.gizmo.object, tone: r.toneMapping, expo: r.toneMappingExposure,
-      shadows: r.shadowMap.enabled, sunCast: this.sun.castShadow, sunPos: this.sun.position.clone() };
+      shadows: r.shadowMap.enabled, sunCast: this.sun.castShadow, sunPos: this.sun.position.clone(),
+      bg: this.scene.background, env: this.scene.environment, catcher: this.catcher?.visible ?? false, mapSize: this.sun.shadow.mapSize.x };
     const touched: { m: THREE.Mesh; cast: boolean; recv: boolean }[] = [];
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(radius * 30, radius * 30), new THREE.MeshLambertMaterial({ color: 0x2b2f36 }));
     floor.rotation.x = -Math.PI / 2; floor.position.set(center.x, -0.004, center.z); floor.receiveShadow = true;
     const refresh = () => this.scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined; for (const x of Array.isArray(m) ? m : m ? [m] : []) x.needsUpdate = true; });
     try {
       this.grid.visible = false;
+      // A fotografia tem o seu próprio aspeto: sem fundo em gradiente, ambiente nem sombra de contacto.
+      this.scene.background = null; this.scene.environment = null;
+      if (this.catcher) this.catcher.visible = false;
       if (keep.obj) this.gizmo.detach();
       for (const b of this.extraBoxes) b.visible = false;
       this.scene.add(floor);
@@ -2151,6 +2364,10 @@ export class Viewport {
       r.shadowMap.enabled = keep.shadows; this.sun.castShadow = keep.sunCast; this.sun.position.copy(keep.sunPos);
       this.sun.target.position.set(0, 0, 0); this.sun.target.updateMatrixWorld();
       r.toneMapping = keep.tone; r.toneMappingExposure = keep.expo; r.setClearColor(keep.clear);
+      this.scene.background = keep.bg; this.scene.environment = keep.env;
+      if (this.catcher) this.catcher.visible = keep.catcher;
+      if (this.sun.shadow.mapSize.x !== keep.mapSize) { this.sun.shadow.mapSize.set(keep.mapSize, keep.mapSize); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
+      this.applyStyle();
       this.grid.visible = keep.grid;
       for (const b of this.extraBoxes) b.visible = true;
       if (keep.obj) this.gizmo.attach(keep.obj);

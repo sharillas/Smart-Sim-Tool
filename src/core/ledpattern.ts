@@ -1,6 +1,6 @@
 // Pixel map / test pattern de ledwalls: opções guardadas com o ledwall e geometria dos painéis em píxeis.
 // O desenho (canvas) está em app/ledPattern.ts; aqui fica o que se pode testar sem browser.
-import type { WiringResult } from './wiring';
+import { CHAIN_COLORS, type WiringResult } from './wiring';
 
 export type LedPatternMode = 'checker' | 'bars' | 'gray' | 'gradient' | 'solid';
 
@@ -16,7 +16,7 @@ export interface LedPattern {
   steps: number;
   solid: string;
   /** No xadrez: pinta os painéis pela porta de dados ou pelo circuito de corrente em vez das cores escolhidas. */
-  colorBy: 'pattern' | 'port' | 'circuit';
+  colorBy: 'pattern' | 'port' | 'circuit' | 'controller';
   /** Etiqueta de cada painel. */
   /** 'colrow' = «coluna,linha» com a linha 1 em cima; 'colrowUp' = «coluna.linha» com 1.1 em baixo à esquerda. */
   labels: 'none' | 'colrow' | 'colrowUp' | 'port';
@@ -141,6 +141,13 @@ export function tileRect(t: number, cols: number, rows: number, res: [number, nu
   return { x: col * res[0], y: (rows - 1 - row) * res[1], w: res[0], h: res[1], col, row };
 }
 
+/** Como `tileRect`, com linhas de alturas diferentes: `rowPx` é a altura de cada linha em píxeis, da linha 0 (em baixo) para cima. */
+export function tileRectRows(t: number, cols: number, rowPx: number[], resW: number): { x: number; y: number; w: number; h: number; col: number; row: number } {
+  const col = t % cols, row = Math.floor(t / cols);
+  const above = rowPx.slice(row + 1).reduce((a, b) => a + b, 0);
+  return { x: col * resW, y: above, w: resW, h: rowPx[row], col, row };
+}
+
 /** Índice de cor do xadrez: vizinhos na horizontal e na vertical têm sempre cores diferentes. */
 export const checkerIndex = (col: number, row: number, n: number): number => (n <= 2 ? (col + row) % 2 : (col + 2 * row) % n);
 
@@ -151,10 +158,23 @@ export interface TileChain {
 }
 
 /** Porta/circuito de cada painel a partir da análise da cablagem. */
-export function tileChains(w: WiringResult, kind: 'data' | 'power'): TileChain[] {
+export function tileChains(w: WiringResult, kind: 'data' | 'power' | 'controller'): TileChain[] {
   const out: TileChain[] = Array.from({ length: w.cols * w.rows }, () => ({ chain: -1, index: -1 }));
+  if (kind === 'controller') {
+    // Sending card: «chain» é o n.º da controladora (a partir de 0) e «index» a posição do tile entre os que ela leva.
+    w.units.forEach((u) => { let i = 0; for (const ci of u.chains) for (const t of w.data[ci]?.tiles ?? []) if (out[t]) out[t] = { chain: u.index, index: i++ }; });
+    return out;
+  }
   (kind === 'data' ? w.data : w.power).forEach((c, ci) => c.tiles.forEach((t, i) => { if (out[t]) out[t] = { chain: ci, index: i }; }));
   return out;
+}
+
+/** Etiqueta de uma controladora (sending card): «MCTRL 01». */
+export const controllerLabel = (index: number): string => `MCTRL ${String(index + 1).padStart(2, '0')}`;
+
+/** Legenda do mapa por controladora: uma entrada por controladora (etiqueta e cor com que o mapa a pinta). */
+export function controllerLegend(w: { units: { index: number }[] }): { label: string; color: string }[] {
+  return w.units.map((u) => ({ label: controllerLabel(u.index), color: CHAIN_COLORS[u.index % CHAIN_COLORS.length] }));
 }
 
 /** Etiqueta do painel: «coluna,linha» a contar de 1 (linha 1 em cima, como num media server) ou «P porta·n.º». */

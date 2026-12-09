@@ -45,3 +45,21 @@ export function reverseChain(w: ScreenWiring, field: ChainField, ci: number): vo
 export function clearChains(w: ScreenWiring, field: ChainField): void {
   w[field] = [];
 }
+
+/**
+ * Passa a cadeia de dados da porta `from` para a porta livre `to` (índices globais a contar de 0). Se o ecrã ainda estava em
+ * automático, `auto` traz as cadeias de agora (com as portas vazias nas suas posições) e o ecrã passa a manual.
+ * Devolve falso, sem mudar nada, se a origem está vazia, o destino está ocupado ou os índices não servem.
+ */
+export function movePrimary(w: ScreenWiring, from: number, to: number, auto?: string[][]): boolean {
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < 0 || from === to) return false;
+  const chains = w.dataMode === 'manual' ? w.data : auto;
+  if (!chains || !chains[from]?.length || chains[to]?.length) return false;
+  const next = chains.map((c) => [...c]);
+  while (next.length <= to) next.push([]);
+  next[to] = next[from];
+  next[from] = [];
+  w.dataMode = 'manual';
+  w.data = next;
+  return true;
+}

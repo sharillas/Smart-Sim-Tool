@@ -1,5 +1,6 @@
 // Oclusão da luz dos projetores: o que está no caminho entre a lente e um ponto de uma superfície.
 // Tapam a luz as superfícies de projeção (telas, salas, modelos), os ledwalls, as formas LED e os estrados.
+import { wallHeightM } from './ledrows';
 import { DEG, Vec3, add, dot, mulMV, rotYXZ } from './math';
 import type { Catalog } from './db';
 import type { LedWallItem, Project, StageItem, SurfaceItem } from './model';
@@ -35,7 +36,7 @@ export function occludersOf(project: Project, cat: Catalog): Occluders {
     const panel = cat.led((w as LedWallItem).panel);
     if (!panel) continue;
     const cols = Math.max(1, Math.round(w.cols)), rows = Math.max(1, Math.round(w.rows));
-    const pw = panel.panel.w / 1000, H = (rows * panel.panel.h) / 1000;
+    const pw = panel.panel.w / 1000, H = wallHeightM(w as LedWallItem, cat);
     const R = rotYXZ(w.rot[0], w.rot[1], w.rot[2]), up = mulMV(R, [0, 1, 0]);
     // Um retângulo por coluna, a seguir a curvatura (nos cabinets de canto, pela corda).
     for (const fr of ledColumns({ ...w, cols }, panel)) {

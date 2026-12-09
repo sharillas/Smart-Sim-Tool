@@ -1,7 +1,10 @@
 // Cálculo de ledwalls: dimensões, resolução, peso, consumos, dados e distâncias de visão.
+import { ampVoltage } from './powerfactor';
 import { DEG, Vec3 } from './math';
 import type { Catalog, DbLed } from './db';
 import type { LedWallItem, Settings } from './model';
+import { headings, jointIssues } from './ledcurve';
+import { rowIssues, rowSpecs } from './ledrows';
 
 /** Píxeis por porta Ethernet de 1 Gb a 60 Hz / 8 bit (valor típico NovaStar). */
 export const PX_PER_PORT = 650_000;
@@ -92,15 +95,14 @@ export interface ColumnFrame { center: Vec3; yawDeg: number; arcDeg?: number; ra
 export function ledColumns(item: LedWallItem, panel: DbLed): ColumnFrame[] {
   const w = panel.panel.w / 1000;
   if (panel.cornerDeg) return cornerColumns(item, panel);
+  const cols = Math.max(1, Math.round(item.cols));
   const pts: [number, number][] = [[0, 0]];
-  const head: number[] = [];
-  for (let i = 0; i < item.cols; i++) {
-    const h = (-(item.cols - 1) / 2 + i) * item.curveDeg * DEG;
-    head.push(h);
+  const head = headings({ ...item, cols });
+  for (let i = 0; i < cols; i++) {
     const [x, z] = pts[i];
-    pts.push([x + w * Math.cos(h), z + w * Math.sin(h)]);
+    pts.push([x + w * Math.cos(head[i]), z + w * Math.sin(head[i])]);
   }
-  const cx = (pts[0][0] + pts[item.cols][0]) / 2;
+  const cx = (pts[0][0] + pts[cols][0]) / 2;
   const zs = pts.map((p) => p[1]);
   const cz = (Math.min(...zs) + Math.max(...zs)) / 2;
   return head.map((h, i) => ({
@@ -148,9 +150,11 @@ export function analyzeLedWall(item: LedWallItem, cat: Catalog, settings: Settin
   if (!panel) return { ...base, warnings: [`Painel LED desconhecido: ${item.panel}`] };
 
   const cols = Math.max(1, Math.round(item.cols)), rows = Math.max(1, Math.round(item.rows));
-  const pw = panel.panel.w / 1000, ph = panel.panel.h / 1000;
+  const pw = panel.panel.w / 1000;
+  const rowList = rowSpecs({ ...item, rows }, cat);
+  const sum = (f: (p: DbLed) => number): number => rowList.reduce((a, x) => a + f(x.panel), 0);
   const panels = cols * rows;
-  const widthM = cols * pw, heightM = rows * ph;
+  const widthM = cols * pw, heightM = rowList.reduce((a, x) => a + x.h, 0);
   const frames = ledColumns({ ...item, cols }, panel);
   const first = frames[0], last = frames[frames.length - 1];
   const end = (f: ColumnFrame, sign: number): [number, number] => [
@@ -159,25 +163,21 @@ export function analyzeLedWall(item: LedWallItem, cat: Catalog, settings: Settin
   ];
   const a = end(first, -1), b = end(last, 1);
   const chordM = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  const resX = cols * panel.res[0], resY = rows * panel.res[1];
+  const resX = cols * panel.res[0], resY = sum((p) => p.res[1]);
   const k = Math.min(100, Math.max(0, item.brightnessPct)) / 100;
   // O consumo acompanha o brilho de forma aproximadamente linear acima do consumo em vazio.
-  const powerMaxW = panels * panel.power.max * (0.15 + 0.85 * k);
-  const powerAvgW = panels * panel.power.avg * (0.15 + 0.85 * k);
-  const v = settings.mainsVoltage;
+  const powerMaxW = cols * sum((p) => p.power.max) * (0.15 + 0.85 * k);
+  const powerAvgW = cols * sum((p) => p.power.avg) * (0.15 + 0.85 * k);
+  const v = ampVoltage(settings);
 
   const warnings: string[] = [];
   if (panel.verified !== 'fabricante') warnings.push(`Dados do ${panel.model} não confirmados na ficha do fabricante (${panel.verified}).`);
-  if (item.curveDeg !== 0) {
-    if (!panel.curve) warnings.push('Este painel não tem curvatura publicada.');
-    else if (item.curveDeg < panel.curve.min || item.curveDeg > panel.curve.max)
-      warnings.push(`Curvatura ${item.curveDeg}° fora da gama do painel (${panel.curve.min}° a ${panel.curve.max}°).`);
-    else if (panel.curveSteps && !panel.curveSteps.some((a) => Math.abs(Math.abs(item.curveDeg) - a) < 0.01))
-      warnings.push(`O fecho de curva do ${panel.model} só trava em ${panel.curveSteps.filter((a) => a > 0).map((a) => `±${a}°`).join(', ')}: ${item.curveDeg}° não existe.`);
-  }
-  if (panel.maxHang && rows * (panel.panel.h / 500) > panel.maxHang)
+  const cornerJoint = !!panel.cornerDeg && item.curveMode === 'joint';
+  if (cornerJoint) warnings.push('Cabinets de canto não suportam curvatura por junta: usa-se o ângulo fixo.');
+  warnings.push(...jointIssues({ ...item, cols, ...(cornerJoint ? { curveMode: 'fixed' as const } : {}) }, panel));
+  warnings.push(...rowIssues(item, cat));
+  if (panel.maxHang && sum((p) => p.panel.h / 500) > panel.maxHang)
     warnings.push(`${rows} linhas excede o máximo suspenso do fabricante (${panel.maxHang} painéis de 500 mm).`);
-  if (Math.abs(item.curveDeg) * (cols - 1) > 360) warnings.push('A curvatura total excede 360°.');
 
   return {
     ...base,
@@ -186,7 +186,7 @@ export function analyzeLedWall(item: LedWallItem, cat: Catalog, settings: Settin
     aspect: widthM / heightM,
     diagonalIn: Math.hypot(widthM, heightM) / 0.0254,
     areaM2: widthM * heightM,
-    weightKg: panels * panel.kg,
+    weightKg: cols * sum((p) => p.kg),
     nits: panel.nits * k,
     powerMaxW, powerAvgW,
     currentMaxA: powerMaxW / v, currentAvgA: powerAvgW / v,

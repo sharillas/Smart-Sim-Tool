@@ -2,10 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyProject } from '../src/core/model';
 import { PHASE_LIMIT, BOARD_TYPES, CircuitLoad, newBoard, powerPlan, slotsOf } from '../src/core/power';
+// Estes testes fixam números de corrente a cos φ = 1; o cos φ tem testes próprios em powerfactor.test.ts.
+const plainProject = () => { const p = emptyProject(); p.settings.powerFactor = 1; return p; };
 
 const circuit = (i: number, watts = 2900): CircuitLoad => ({ key: `S:${i}`, wall: 'S', wallName: 'Ecrã', index: i, watts });
 const proj = (types: string[], pins: Record<string, string> = {}) => {
-  const p = emptyProject();
+  const p = plainProject();
   p.power = { boards: types.map((t, i) => newBoard(t, i + 1)), pins };
   return p;
 };
@@ -63,7 +65,7 @@ test('Plano: escolha à mão, sem saída e aviso acima de 95 % por fase', () => 
 });
 
 test('Plano sem circuitos nem quadros não avisa nada', () => {
-  const plan = powerPlan(emptyProject(), []);
+  const plan = powerPlan(plainProject(), []);
   assert.deepEqual(plan.warnings, []);
   assert.equal(plan.circuits.length, 0);
 });

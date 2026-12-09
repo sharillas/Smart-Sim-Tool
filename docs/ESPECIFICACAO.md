@@ -382,6 +382,17 @@ Núcleo de cálculo testado · base de dados · protótipo 3D · PDF A3 · shell
     - `Pixera.Projectors.Projector.setPosition`, `setRotation`, `setResolution`, `setThrowRatio`, `setHorizontalLensShift` e `setVerticalLensShift`.
   - **Segurança:** o IPC só aceita métodos `Pixera.*` e o anfitrião e a porta escritos pelo utilizador.
 
+### Realismo, curva por junta, linhas mistas e suporte traseiro (1.9.0)
+
+- **Aspeto da vista 3D** (`core/visualstyle.ts`): «Realista» (por omissão) ou «Técnico», resolvido com a qualidade gráfica: ambiente PMREM, fundo em gradiente, sombras e sombra de contacto, linhas de junta entre cabinets e grelha de píxel por proximidade. Sem neblina nem tone mapping, para os mapas de Cobertura, Lux e Foco manterem as cores. O Técnico fica como antes.
+- **Interface por cores** (`section` em `app/dom.ts`, `core/inspector.ts`): secções recolhíveis com a cor da categoria (estado em `localStorage`) e cartão de inspetor no topo. **Catálogo** (`app/catalogTab.ts`, `core/catalogview.ts`): projetores do stock em 3D por marca, com filtro, pesquisa e visita; liberta o renderer ao sair do separador.
+- **Projetores** (`core/projectoroptics.ts`, `app/projectorModel.ts`): chassis por família e óticas pela lente (normal, UST, UST 90°, espelho).
+- **Curvatura por junta** (`core/ledcurve.ts`): modo «Mesmo ângulo» ou «Um ângulo por junta», com simetria; positivo = côncavo, negativo = convexo; o rumo de cada coluna é a soma cumulativa das juntas menos a média.
+- **Linhas com cabinets diferentes** (`core/ledrows.ts`): cada linha com o seu modelo (mesma largura, resolução horizontal e pitch); atravessa análise, cablagem, BOM, desenho, pixel map, 3D, rigging e PDF. Linha incompatível cai no cabinet base com aviso.
+- **Fator de potência** (`core/powerfactor.ts`): `ampVoltage = tensão × cos φ` em toda a conversão W→A; projetos antigos ficam com cos φ 1, novos com 0,9.
+- **Sending card**: «Pintar painéis por → Sending card», etiqueta `MCTRL nn` e legenda em quadrados de cor (`controllerLegend`, `legendChips`). **Hot Backup**: arrastar a saída primária para uma porta livre (`movePrimary`).
+- **Suporte traseiro** (`core/ledsupport.ts`, `core/pillars.ts`): seletor `system` (automático, escoras simples, pilares de truss, estrado). Spider e OX usam as alturas reais das linhas; `curveExtent` dá corda, flecha e avanço do centro de massa para a estabilidade de ledwalls curvos. **Pilares** ligados ao ledwall (série Prolyte à escolha, espaçamento, braços que seguem a curva, bumper, discos, derrube, lista de material). **Estrado** (`deckBelow`): tubos com diagonais ao estrado por baixo, com aviso se não existir. Folha de estrutura do PDF com vistas de frente e de lado e «Vista de cima». Os valores são indicativos: confirmar com o manual do fabricante e um rigger.
+
 ### LED Project: ecrãs, portas manuais e menus (1.8.0)
 
 - **Mover ecrã:** `moveScreen`, `placeScreenAt` e `screenBox` (`core/ledscreenedit.ts`); o desenho move todas as peças o mesmo e o canto da caixa cai na grelha de 50 mm (Alt = livre), por isso os cabinets ficam encostados.

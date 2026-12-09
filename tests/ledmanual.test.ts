@@ -109,3 +109,30 @@ test('chainOfPiece: índice da cadeia da peça, ou -1', () => {
   assert.equal(chainOfPiece([['a'], ['b', 'c']], 'c'), 1);
   assert.equal(chainOfPiece([['a']], 'z'), -1);
 });
+
+import { movePrimary } from '../src/core/ledmanual';
+test('movePrimary: a cadeia da porta 0 vai para a livre 3, a origem fica vazia e o ecrã passa a manual', () => {
+  const w = W();
+  const ok = movePrimary(w, 0, 3, [['a', 'b'], ['c']]);
+  assert.equal(ok, true);
+  assert.equal(w.dataMode, 'manual');
+  assert.deepEqual(w.data, [[], ['c'], [], ['a', 'b']]);
+});
+test('movePrimary: em modo manual usa as cadeias do ecrã', () => {
+  const w = W();
+  w.dataMode = 'manual'; w.data = [['a'], ['b']];
+  assert.equal(movePrimary(w, 1, 5), true);
+  assert.deepEqual(w.data, [['a'], [], [], [], [], ['b']]);
+});
+test('movePrimary: destino ocupado, origem vazia ou índices inválidos devolvem false e não mudam nada', () => {
+  const w = W();
+  w.dataMode = 'manual'; w.data = [['a'], ['b'], []];
+  const before = JSON.stringify(w);
+  assert.equal(movePrimary(w, 0, 1), false);   // ocupado
+  assert.equal(movePrimary(w, 2, 0), false);   // origem vazia
+  assert.equal(movePrimary(w, 0, 0), false);   // mesmo sítio
+  assert.equal(movePrimary(w, 0, -1), false);
+  assert.equal(movePrimary(w, 9, 3), false);
+  assert.equal(movePrimary(w, 0, 1.5), false);
+  assert.equal(JSON.stringify(w), before);
+});

@@ -7,6 +7,7 @@
 //  - OXBS21 / OXBS41: quadro vertical de 300 mm de fundo, tubos de 50 mm, com 1050 / 2050 mm de altura (empilham-se).
 //  - OXBSC: ligador do quadro às braçadeiras «aliscaf» das costas do cabinet.
 // Os pesos das ferragens NÃO vêm nos desenhos: são estimativas — confirma com a Prolights / Music & Lights.
+import { isCurved } from './ledcurve';
 import type { DbLed } from './db';
 import type { LedWallItem } from './model';
 import { ledColumns } from './led';
@@ -111,16 +112,20 @@ export interface OxLayout {
   frames: (21 | 41)[];
   /** OXBSC por apoio (um por linha). */
   connectors: number;
+  /** Altura do centro de cada linha (m): onde vai cada OXBSC. */
+  rowMids: number[];
   /** Topo dos quadros acima do chão. */
   frameTop: number;
   depth: number;
 }
 
-export function oxLayout(w: LedWallItem, panel: DbLed, spacingM: number): OxLayout {
+export function oxLayout(w: LedWallItem, panel: DbLed, spacingM: number, rowEdges?: number[]): OxLayout {
   const cols = Math.max(1, Math.round(w.cols)), rows = Math.max(1, Math.round(w.rows));
-  const pw = panel.panel.w / 1000, H = rows * (panel.panel.h / 1000);
+  const pw = panel.panel.w / 1000;
+  const edges = rowEdges && rowEdges.length > 1 ? rowEdges : Array.from({ length: rows + 1 }, (_, i) => i * (panel.panel.h / 1000));
+  const H = edges[edges.length - 1];
   // Ledwalls curvas: uma barra por coluna (a OXHGB02 é reta).
-  const curved = Math.abs(w.curveDeg) > 0.01;
+  const curved = isCurved(w);
   const bars: OxLayout['bars'] = [];
   for (let c = 0; c < cols;) {
     const n: 1 | 2 = !curved && c + 1 < cols ? 2 : 1;
@@ -129,5 +134,5 @@ export function oxLayout(w: LedWallItem, panel: DbLed, spacingM: number): OxLayo
   }
   const frames = frameStack(H);
   const frameTop = OX.cjbTop + frames.reduce((a, f) => a + (f === 41 ? OX.bs41 : OX.bs21), 0);
-  return { cols, rows, bars, supports: supportJoints(cols, pw, spacingM), frames, connectors: rows, frameTop, depth: OX.barW / 2 + OX.cjbLen + panel.panel.d / 2000 };
+  return { cols, rows, bars, supports: supportJoints(cols, pw, spacingM), frames, connectors: edges.length - 1, rowMids: edges.slice(1).map((e, i) => (e + edges[i]) / 2), frameTop, depth: OX.barW / 2 + OX.cjbLen + panel.panel.d / 2000 };
 }

@@ -59,6 +59,8 @@ export interface SpiderLayout {
   modules: number;
   /** Braços por coluna (um por linha). */
   arms: number;
+  /** Altura de cada braço acima da 1.ª linha (m): 13 mm acima de cada junta entre linhas e do topo. */
+  armHeights: number[];
   /** Tubos de travamento: um por módulo entre cada par de torres vizinhas. */
   braces: number;
   /** Comprimento de cada tubo de travamento (m), entre torres vizinhas. */
@@ -79,9 +81,11 @@ export function stackColumns(cols: number, pw: number, spacingM: number): number
   return Array.from({ length: n + 1 }, (_, i) => Math.round((i * (cols - 1)) / n));
 }
 
-export function spiderLayout(w: LedWallItem, panel: DbLed, spacingM = 2): SpiderLayout {
+/** `rowEdges` = fronteiras das linhas (linhas mistas); sem elas, linhas todas iguais ao cabinet. */
+export function spiderLayout(w: LedWallItem, panel: DbLed, spacingM = 2, rowEdges?: number[]): SpiderLayout {
   const cols = Math.max(1, Math.round(w.cols)), rows = Math.max(1, Math.round(w.rows));
-  const H = rows * (panel.panel.h / 1000), pd = panel.panel.d / 1000;
+  const edges = rowEdges && rowEdges.length > 1 ? rowEdges : Array.from({ length: rows + 1 }, (_, i) => i * (panel.panel.h / 1000));
+  const H = edges[edges.length - 1], pd = panel.panel.d / 1000;
   // A torre tem de chegar ao topo do ledwall (o último braço fica 13 mm acima).
   const need = SPIDER.baseH + H + SPIDER.armDy + 0.02 - SPIDER.towerY;
   const modules = Math.max(1, Math.ceil(need / SPIDER.module - 1e-6));
@@ -99,7 +103,7 @@ export function spiderLayout(w: LedWallItem, panel: DbLed, spacingM = 2): Spider
     braceLen.push(Math.hypot(b[0] - a[0], b[1] - a[1]));
   }
   return {
-    cols, rows, towers, modules, arms: rows, braces: (towers.length - 1) * modules, braceLen,
+    cols, rows: edges.length - 1, towers, modules, arms: edges.length - 1, armHeights: edges.slice(1).map((e) => e + SPIDER.armDy), braces: (towers.length - 1) * modules, braceLen,
     towerTop: SPIDER.towerY + modules * SPIDER.module, baseH: SPIDER.baseH, depth: pd + SPIDER.legLen,
   };
 }

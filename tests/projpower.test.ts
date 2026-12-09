@@ -4,18 +4,20 @@ import { readFileSync } from 'node:fs';
 import { Catalog, EquipmentDb } from '../src/core/db';
 import { emptyProject, newProjector } from '../src/core/model';
 import { projectorPower, STECK_LIMIT } from '../src/core/projpower';
+// Estes testes fixam números de corrente a cos φ = 1; o cos φ tem testes próprios em powerfactor.test.ts.
+const plainProject = () => { const p = emptyProject(); p.settings.powerFactor = 1; return p; };
 
 const db = JSON.parse(readFileSync(new URL('../data/equipment.json', import.meta.url), 'utf8')) as EquipmentDb;
 const cat = new Catalog(db);
 const withPower = db.projectors.filter((p) => (p.power?.max ?? 0) > 0);
 const mk = (n: number, model = withPower[0].id) => {
-  const p = emptyProject();
+  const p = plainProject();
   for (let i = 0; i < n; i++) { const it = newProjector(i + 1, model, ''); p.items.push(it); }
   return p;
 };
 
 test('stecks: sem projetores não há circuitos', () => {
-  const r = projectorPower(emptyProject(), cat);
+  const r = projectorPower(plainProject(), cat);
   assert.deepEqual([r.circuits.length, r.totalA, r.feedA], [0, [0, 0, 0], 0]);
 });
 

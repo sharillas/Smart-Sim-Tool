@@ -1,4 +1,5 @@
 // PDF técnico vetorial em A3: implantação (planta, alçado, corte) + mapas de equipamento.
+import { voltageLabel } from '../core/powerfactor';
 import { PDFDocument, PDFFont, PDFImage, PDFPage, RGB, StandardFonts, degrees, rgb, pushGraphicsState, popGraphicsState, rectangle, clip, endPath } from 'pdf-lib';
 import type { Catalog } from '../core/db';
 import type { Project } from '../core/model';
@@ -319,7 +320,7 @@ function drawLegend(s: Sheet, project: Project, a: Analysis, side: 'summary' | '
     ['Projetores', String(t.projectors)],
     ['Painéis LED', `${t.ledPanels}  (${num(t.ledAreaM2, 1)} m2)`],
     ['Potência máxima', `${num(t.powerMaxW / 1000, 2)} kW`],
-    [`Corrente a ${project.settings.mainsVoltage} V`, `${num(t.currentA, 1)} A`],
+    [`Corrente a ${voltageLabel(project.settings)}`, `${num(t.currentA, 1)} A`],
     ['Por fase (trifásico)', `${num(t.perPhaseA, 1)} A`],
     ['Peso do equipamento', `${int(t.weightKg)} kg`],
     ['Dissipação térmica', `${int(t.btuH)} BTU/h`],
@@ -554,7 +555,7 @@ export async function buildPdf(project: Project, cat: Catalog, analysis?: Analys
 
   const t = a.totals;
   table('QUADRO ELÉTRICO — RESUMO', [{ h: 'Grandeza', w: 80 }, { h: 'Valor', w: 50, a: R }], [
-    ['Tensão de cálculo', `${project.settings.mainsVoltage} V`],
+    ['Tensão de cálculo', voltageLabel(project.settings)],
     ['Potência máxima total', `${num(t.powerMaxW / 1000, 2)} kW`],
     ['Corrente total (monofásico)', `${num(t.currentA, 1)} A`],
     ['Corrente por fase (trifásico equilibrado)', `${num(t.perPhaseA, 1)} A`],

@@ -1,11 +1,13 @@
 // Análise completa do projeto: resultados por equipamento, totais elétricos e lista de material.
+import { ampVoltage } from './powerfactor';
 import { frameOf, projectorKg } from './db';
-import type { Catalog } from './db';
+import type { Catalog, DbLed } from './db';
 import type { LedWallItem, Project, StructureItem, SurfaceItem, TrussItem } from './model';
 import { LuxMap, ProjectorResult, analyzeProjector, projectorsOf, surfaceLuxMap, surfacesOf } from './coverage';
 import { occludersOf } from './occlusion';
 import { LedSpacing, LedWallResult, analyzeLedWall, ledSpacing } from './led';
 import { surfaceArea, surfaceSize } from './surface';
+import { rowSpecs } from './ledrows';
 import { BOARD_TYPES, PowerPlan, powerPlan } from './power';
 import { ledDevices, screenCircuits } from './ledpower';
 import { cabinetList, ledProjectOf, screenTotals } from './ledproject';
@@ -153,7 +155,7 @@ export function analyzeProject(project: Project, cat: Catalog, mapRes: [number, 
   }
 
   const rigs = project.items.filter((i): i is LedWallItem => i.type === 'ledwall')
-    .map((w) => analyzeRig(w, cat.led(w.panel), project, (id) => { const p = project.items.find((i) => i.id === id) as { model?: string; frame?: boolean } | undefined; return projectorKg(cat.projector(p?.model ?? ''), p ?? {}); }));
+    .map((w) => analyzeRig(w, cat.led(w.panel), project, (id) => { const p = project.items.find((i) => i.id === id) as { model?: string; frame?: boolean } | undefined; return projectorKg(cat.projector(p?.model ?? ''), p ?? {}); }, rowSpecs(w, cat)));
   // Ledwalls penduradas numa truss somam-se à carga dessa truss.
   for (const r of rigs) {
     const w = project.items.find((i) => i.id === r.id) as LedWallItem;
@@ -209,7 +211,7 @@ export function analyzeProject(project: Project, cat: Catalog, mapRes: [number, 
 
   const powerMaxW =
     projectors.reduce((a, p) => a + p.powerW, 0) + own.reduce((a, l) => a + l.powerMaxW, 0) + devicePowerW + lpPowerW;
-  const currentA = powerMaxW / project.settings.mainsVoltage;
+  const currentA = powerMaxW / ampVoltage(project.settings);
   const totals: Totals = {
     projectors: projectors.length,
     ledPanels: own.reduce((a, l) => a + l.panels, 0) + lpPanels,
@@ -237,7 +239,11 @@ export function analyzeProject(project: Project, cat: Catalog, mapRes: [number, 
       if (p && f && !f.integrated) push('Frame de rigging', p.brand, f.order ? `${f.name} (${f.order})` : f.name, 1);
     } else if (item.type === 'ledwall') {
       const d = cat.led(item.panel);
-      if (d && !fromScreen(item)) push('Painel LED', d.brand, d.model, Math.round(item.cols) * Math.round(item.rows));
+      if (d && !fromScreen(item)) {
+        const perModel = new Map<DbLed, number>();
+        for (const r of rowSpecs(item, cat)) perModel.set(r.panel, (perModel.get(r.panel) ?? 0) + Math.round(item.cols));
+        for (const [pn, qty] of perModel) push('Painel LED', pn.brand, pn.model, qty);
+      }
     }
   }
 
@@ -259,7 +265,12 @@ export function analyzeProject(project: Project, cat: Catalog, mapRes: [number, 
     push('Truss', 'Prolyte', 'CCS6-605 — freio (R-spring)', full * 8 + half * 4);
   }
 
-  for (const r of rigs) for (const l of r.bom) push('Estrutura LED', '—', l.name, l.qty);
+  // Os pilares de truss entram na lista «Truss» (por marca); o resto da estrutura fica em «Estrutura LED».
+  for (const r of rigs) for (const l of r.bom) {
+    const tr = /^Truss (Prolyte|Global Truss) (.+) \(pilar\)$/.exec(l.name);
+    if (tr) push('Truss', tr[1], `${tr[2]} (pilar)`, l.qty);
+    else push('Estrutura LED', '—', l.name, l.qty);
+  }
   for (const st of stages) for (const l of st.bom) push('Estrado', 'Prolyte', l.name, l.qty);
 
   // Tiles do LED Project por modelo.

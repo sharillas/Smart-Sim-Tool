@@ -4,7 +4,9 @@
 // A origem é o centro ótico da lente; o corpo fica atrás (+Z). Formas às medidas oficiais, sem pretensão de CAD exato.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import type { DbFrame, DbProjector } from '../core/db';
+import type { DbFrame, DbLens, DbProjector } from '../core/db';
+import { chassisOf, lensOptics } from '../core/projectoroptics';
+import type { LensOptics } from '../core/projectoroptics';
 
 /** Cores de chassis por marca (aproximadas). */
 const SHELL: Record<string, number> = { Barco: 0x2b2e33, Christie: 0x24262a, Panasonic: 0x1c1d20, Epson: 0xe6e7e9, Sony: 0xd9dbde };
@@ -169,6 +171,61 @@ function hdx(k: Kit): void {
   k.box(k.w * 0.4, k.h * 0.22, 0.006, 0, k.h * 0.2, k.front + k.d + 0.002, k.dark);
 }
 
+/** Christie Griffyn: corpo alto, grandes entradas de ar na frente e pegas de transporte nos lados. */
+function griffyn(k: Kit): void {
+  const rows = 7;
+  for (const sx of [-1, 1])
+    for (let i = 0; i < rows; i++)
+      k.box(k.w * 0.3, 0.008, 0.01, sx * k.w * 0.3, -k.h * 0.34 + (i * k.h * 0.68) / (rows - 1), k.front - 0.007, k.metal);
+  sideVents(k, 0.18, 0.82, 0.18, 0.82);
+  for (const sx of [-1, 1]) {
+    const x = sx * (k.w / 2 + 0.014);
+    k.tube([x, -k.h * 0.2, k.front + k.d * 0.2], [x, k.h * 0.2, k.front + k.d * 0.2], 0.012, k.chrome);
+    k.tube([x, -k.h * 0.2, k.front + k.d * 0.8], [x, k.h * 0.2, k.front + k.d * 0.8], 0.012, k.chrome);
+  }
+  k.box(k.w * 0.8, k.h * 0.5, 0.006, 0, 0, k.front + k.d + 0.002, k.dark);
+}
+
+/** Epson PU/PQ série 2200: baixo e largo, grelha de ar lateral e pegas de transporte nas extremidades. */
+function epsonpu(k: Kit): void {
+  sideVents(k, 0.25, 0.8, 0.22, 0.78);
+  for (const sx of [-1, 1]) {
+    const x = sx * (k.w / 2 + 0.01);
+    k.tube([x, 0, k.front + k.d * 0.12], [x, 0, k.front + k.d * 0.28], 0.012, k.chrome);
+    k.tube([x, 0, k.front + k.d * 0.72], [x, 0, k.front + k.d * 0.88], 0.012, k.chrome);
+  }
+  // Tampa superior com rebaixo e saída de ar atrás.
+  k.box(k.w * 0.5, 0.005, k.d * 0.35, 0, k.h / 2 + 0.0015, k.front + k.d * 0.55, k.dark);
+  k.box(k.w * 0.6, k.h * 0.45, 0.006, 0, 0, k.front + k.d + 0.002, k.dark);
+}
+
+/** Panasonic RQ/RZ: grelha frontal em duas metades, ventilação lateral e painel traseiro com pegas. */
+function panrq(k: Kit): void {
+  for (const sx of [-1, 1])
+    for (let i = 0; i < 5; i++)
+      k.box(k.w * 0.22, 0.007, 0.008, sx * k.w * 0.34, -k.h * 0.3 + (i * k.h * 0.6) / 4, k.front - 0.006, k.metal);
+  sideVents(k, 0.2, 0.85, 0.2, 0.8);
+  topHandle(k, -k.w * 0.3, 0.3, 0.7, 0.04, 0.012);
+  topHandle(k, k.w * 0.3, 0.3, 0.7, 0.04, 0.012);
+  k.box(k.w * 0.7, k.h * 0.5, 0.006, 0, 0, k.front + k.d + 0.002, k.dark);
+}
+
+/** Sony série L (FHZ, FH, GTZ): carcaça média, ventilação lateral e porta de lente intercambiável rebaixada. */
+function sonyl(k: Kit): void {
+  sideVents(k, 0.22, 0.82, 0.22, 0.78);
+  k.box(k.w * 0.34, k.h * 0.62, 0.01, 0, 0, k.front - 0.006, k.metal);
+  for (const sx of [-1, 1]) k.box(k.w * 0.12, k.h * 0.5, 0.006, sx * k.w * 0.36, 0, k.front - 0.005, k.dark);
+  k.box(k.w * 0.5, 0.005, k.d * 0.4, 0, k.h / 2 + 0.0015, k.front + k.d * 0.6, k.dark);
+  k.box(k.w * 0.55, k.h * 0.4, 0.006, 0, 0, k.front + k.d + 0.002, k.dark);
+}
+
+/** Sony série P e compactos: corpo baixo com lente fixa embutida e grelha lateral curta. */
+function sonyp(k: Kit): void {
+  sideVents(k, 0.35, 0.8, 0.3, 0.7);
+  k.box(k.w * 0.22, k.h * 0.5, 0.006, -k.w * 0.28, 0, k.front - 0.004, k.metal);
+  k.box(k.w * 0.4, 0.004, k.d * 0.3, 0, k.h / 2 + 0.001, k.front + k.d * 0.6, k.dark);
+}
+
 /** Sem chassis definido: grelhas simples e, nos projetores pesados, pegas de transporte. */
 function generic(k: Kit, kg: number): void {
   const slats = Math.max(4, Math.round(k.d / 0.06));
@@ -202,10 +259,11 @@ function rigFrame(k: Kit, f: DbFrame): void {
     k.tube([sx * k.w * 0.3, -f.h / 2 + r, cz + z * f.d], [sx * k.w * 0.3, -k.h / 2, cz + z * f.d], 0.012, k.metal);
 }
 
-export function buildProjectorModel(p: DbProjector | undefined, frame?: DbFrame): ProjectorMesh {
+export function buildProjectorModel(p: DbProjector | undefined, frame?: DbFrame, lens?: DbLens): ProjectorMesh {
   const body = p?.body ?? { w: 0.5, h: 0.2, d: 0.5 };
   const brand = p?.brand ?? '';
-  const chassis = p?.chassis;
+  const chassis = p ? chassisOf(p) : undefined;
+  const optics: LensOptics = lensOptics(lens?.type ?? '');
   const shellColor = (chassis && CHASSIS_SHELL[chassis]) ?? SHELL[brand] ?? 0x2b2e33;
   const light = new THREE.Color(shellColor).getHSL({ h: 0, s: 0, l: 0 }).l > 0.5;
   const { w, h, d } = body;
@@ -230,11 +288,18 @@ export function buildProjectorModel(p: DbProjector | undefined, frame?: DbFrame)
   else if (chassis === 'flm') flm(k);
   else if (chassis === 'rlm') rlm(k);
   else if (chassis === 'hdx') hdx(k);
+  else if (chassis === 'griffyn') griffyn(k);
+  else if (chassis === 'epsonpu') epsonpu(k);
+  else if (chassis === 'panrq') panrq(k);
+  else if (chassis === 'sonyl') sonyl(k);
+  else if (chassis === 'sonyp') sonyp(k);
   else generic(k, p?.kg ?? 0);
 
-  // Lente: perfil torneado com anéis, saindo para a frente (−Z).
+  // Lente: perfil torneado com anéis, saindo para a frente (−Z). As óticas ultra-curtas (UST) são mais curtas,
+  // a UST 90° desvia a luz para cima num cotovelo e a de espelho tem a caixa do espelho aberta à frente.
   const R = Math.min(h * 0.36, w * 0.18);
-  const L = Math.max(0.08, Math.min(0.3, R * 1.6));
+  const Lfull = Math.max(0.08, Math.min(0.3, R * 1.6));
+  const L = optics === 'standard' ? Lfull : optics === 'ust90' ? Lfull * 0.45 : Lfull * 0.55;
   const prof = [
     [R * 1.05, 0], [R * 1.05, L * 0.12], [R * 0.95, L * 0.16], [R * 0.95, L * 0.55], [R * 1.02, L * 0.58],
     [R * 1.02, L * 0.78], [R * 0.92, L * 0.82], [R * 0.92, L], [R * 0.7, L],
@@ -248,14 +313,48 @@ export function buildProjectorModel(p: DbProjector | undefined, frame?: DbFrame)
   g.add(zoomRing);
 
   const glassMat = new THREE.MeshStandardMaterial({ color: 0x0a1220, roughness: 0.05, metalness: 0.4, emissive: 0x000000 });
-  const glass = new THREE.Mesh(new THREE.CircleGeometry(R * 0.72, 40), glassMat);
-  glass.rotation.y = Math.PI;
-  glass.position.z = front - L + 0.002;
-  g.add(glass);
   const accentMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const glass = new THREE.Mesh(new THREE.CircleGeometry(R * 0.72, 40), glassMat);
   const accent = new THREE.Mesh(new THREE.TorusGeometry(R * 0.78, R * 0.035, 8, 40), accentMat);
-  accent.position.z = front - L + 0.004;
-  g.add(accent);
+  if (optics === 'ust90') {
+    // Cotovelo e tubo vertical: o vidro fica virado para cima.
+    const zE = front - L, rise = Lfull * 0.9;
+    const elbow = new THREE.Mesh(new RoundedBoxGeometry(R * 2.1, R * 2.1, R * 2.1, 2, R * 0.3), k.metal);
+    elbow.position.set(0, 0, zE - R);
+    g.add(elbow);
+    const up = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.92, R * 1.02, rise, 32), k.metal);
+    up.position.set(0, R * 1.05 + rise / 2, zE - R);
+    g.add(up);
+    glass.rotation.x = -Math.PI / 2;
+    glass.position.set(0, R * 1.05 + rise + 0.002, zE - R);
+    accent.rotation.x = -Math.PI / 2;
+    accent.position.set(0, R * 1.05 + rise + 0.004, zE - R);
+  } else {
+    if (optics === 'mirror') {
+      // Caixa do espelho: duas chapas laterais e o espelho inclinado à frente da lente.
+      const zM = front - L - R * 0.9;
+      for (const sx of [-1, 1]) {
+        k.box(0.012, R * 2.3, R * 1.9, sx * R * 1.15, R * 0.35, zM, k.frame);
+      }
+      const mirror = new THREE.Mesh(new THREE.PlaneGeometry(R * 2.3, R * 2.2), new THREE.MeshStandardMaterial({ color: 0xc8d2de, roughness: 0.08, metalness: 1, side: THREE.DoubleSide }));
+      mirror.position.set(0, R * 0.55, zM);
+      mirror.rotation.x = -Math.PI / 4;
+      g.add(mirror);
+      k.tube([-R * 1.15, -R * 0.75, zM + R * 0.9], [R * 1.15, -R * 0.75, zM + R * 0.9], 0.01, k.frame);
+    }
+    glass.rotation.y = Math.PI;
+    glass.position.z = front - L + 0.002;
+    accent.position.z = front - L + 0.004;
+    if (optics === 'ust') {
+      // Ótica de ultra-curta distância: aro largo e vidro inclinado para cima (a luz sai em ângulo).
+      const bezel = new THREE.Mesh(new THREE.TorusGeometry(R * 1.12, R * 0.09, 8, 40), k.chrome);
+      bezel.position.z = front - L;
+      g.add(bezel);
+      glass.rotation.x = -0.35;
+      accent.rotation.x = -0.35;
+    }
+  }
+  g.add(glass, accent);
 
   // Faixa de estado (LED) no topo e etiqueta da marca.
   const ledMat = new THREE.MeshBasicMaterial({ color: 0xffffff });

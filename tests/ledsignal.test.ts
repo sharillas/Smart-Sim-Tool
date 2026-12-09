@@ -8,13 +8,15 @@ import { CabinetDef, LedScreen, Piece, cabinetList, newScreen, pieceBox } from '
 import type { ScreenWiring } from '../src/core/ledwiring';
 import { SigItem, analyzeScreen, autoPieceChains, boxesAdjacent, chainPath } from '../src/core/ledsignal';
 import { autoChains } from '../src/core/wiring';
+// Estes testes fixam números de corrente a cos φ = 1; o cos φ tem testes próprios em powerfactor.test.ts.
+const plainProject = () => { const p = emptyProject(); p.settings.powerFactor = 1; return p; };
 
 const db = JSON.parse(readFileSync(new URL('../data/equipment.json', import.meta.url), 'utf8')) as EquipmentDb;
 const cat = new Catalog(db);
 const special = piecesOf(JSON.parse(readFileSync(new URL('../data/ledpieces.json', import.meta.url), 'utf8')));
-const cabs: CabinetDef[] = cabinetList(emptyProject(), cat, special);
+const cabs: CabinetDef[] = cabinetList(plainProject(), cat, special);
 const byId = new Map(cabs.map((c) => [c.id, c]));
-const settings = emptyProject().settings;
+const settings = plainProject().settings;
 
 const MG = 'yestech-mg10-19';
 const piece = (id: string, cabinet: string, x: number, y: number, rot: Piece['rot'] = 0): Piece => ({ id, cabinet, x, y, rot, mirror: false });

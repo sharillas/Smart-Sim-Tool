@@ -1,4 +1,5 @@
 // Alimentação dos projetores: um steck (CEE 16 A ou 32 A) por projetor, repartidos por L1/L2/L3, e o quadro mínimo.
+import { powerFactor } from './powerfactor';
 import type { Catalog } from './db';
 import type { Project } from './model';
 import { projectorsOf } from './coverage';
@@ -35,7 +36,7 @@ export function projectorPower(project: Project, cat: Catalog): ProjectorPowerPl
   const raw = projectorsOf(project).filter((p) => p.on).map((p) => {
     const watts = cat.projector(p.model)?.power?.max ?? 0;
     if (!watts) warnings.push(`${p.name}: sem potência no catálogo — não entra no cálculo.`);
-    return { id: p.id, name: p.name, watts, amps: v > 0 ? watts / v : 0 };
+    return { id: p.id, name: p.name, watts, amps: v > 0 ? watts / (v * powerFactor(project.settings)) : 0 };
   }).filter((c) => c.watts > 0);
 
   const totalA: [number, number, number] = [0, 0, 0];

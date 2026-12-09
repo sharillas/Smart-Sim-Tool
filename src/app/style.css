@@ -91,6 +91,7 @@ input[type=color] { width: 100%; height: 26px; padding: 0; border: 1px solid var
 #app[data-tab=ledproject] #ledproject { display: grid; }
 #app[data-tab=projection] #projection { display: grid; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: minmax(0, 1fr) auto; }
 #app[data-tab=signal] #signal { display: grid; grid-template-columns: 300px minmax(0, 1fr); }
+#app[data-tab=catalog] #catalog { display: grid; grid-template-columns: 300px minmax(0, 1fr); }
 #signal { overflow: auto; }
 #signal .sg-side, #signal .sg-main { padding: 12px; }
 #signal .sg-box { padding: 6px 8px; border: 1px solid var(--line, #2a3340); border-radius: 4px; margin-bottom: 10px; }
@@ -154,8 +155,8 @@ svg.graph .linklabel { font: 9.5px var(--mono); fill: #c8cfda; text-anchor: midd
 
 @media (max-width: 900px) {
   #app:not([data-tab=scene]) { grid-template: auto auto auto / minmax(0, 1fr); grid-template-areas: "bar" "tab" "status"; }
-  #app[data-tab=wiring] #wiring, #app[data-tab=ledproject] #ledproject, #app[data-tab=diagram] #diagram, #app[data-tab=projection] #projection, #app[data-tab=signal] #signal { grid-template-columns: minmax(0, 1fr); grid-area: tab; }
-  .tabview .stage { height: 60vh; order: -1; }
+  #app[data-tab=wiring] #wiring, #app[data-tab=ledproject] #ledproject, #app[data-tab=diagram] #diagram, #app[data-tab=projection] #projection, #app[data-tab=signal] #signal, #app[data-tab=catalog] #catalog { grid-template-columns: minmax(0, 1fr); grid-area: tab; }
+  .tabview .stage, #catalog .cg-stage { height: 60vh; order: -1; }
   .side, .side.right { border: 0; border-top: 1px solid var(--line); }
   body { overflow: auto; }
   #app { height: auto; grid-template: auto 56vh auto auto auto / minmax(0, 1fr); grid-template-areas: "bar" "view" "left" "right" "status"; }
@@ -266,6 +267,9 @@ small.note { display: block; color: var(--dim); margin: -4px 0 8px; }
 .modal .lpopts { display: grid; gap: 4px; }
 .modal .lpopts .check { margin-top: 2px; margin-bottom: 0; }
 .modal .lpview { display: grid; gap: 6px; position: sticky; top: 0; }
+.legend-chips { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 2px 0 6px; font-size: 11px; color: var(--muted, #9aa3b2); }
+.legend-chips .chip { display: inline-flex; align-items: center; gap: 4px; }
+.legend-chips .chip i { width: 10px; height: 10px; border-radius: 2px; border: 1px solid rgba(255,255,255,.25); display: inline-block; }
 .lpcolors { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
 .lpcolors input[type=color] { width: 34px; height: 24px; padding: 0; border: 1px solid var(--line); background: none; }
 .lpcolors .swatch { width: 22px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 3px; }
@@ -525,3 +529,36 @@ select.outlet { max-width: 100%; margin: 0 0 4px; }
 *::-webkit-scrollbar-thumb { background: #3a4452; border-radius: 4px; }
 *::-webkit-scrollbar-thumb:hover { background: #56606f; }
 *::-webkit-scrollbar-track, *::-webkit-scrollbar-corner { background: transparent; }
+
+/* Secções coloridas do painel de definições e cartão do objeto selecionado */
+.sec { margin: 0 0 10px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.sec-h { display: flex; align-items: center; justify-content: space-between; width: 100%; margin: 0; padding: 5px 10px; border: 0; border-radius: 0; background: var(--sec); color: #10131a; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; cursor: pointer; }
+.sec-h:hover { filter: brightness(1.08); }
+.sec-c { transition: transform 0.12s; }
+.sec.shut .sec-c { transform: rotate(-90deg); }
+.sec.shut .sec-b { display: none; }
+.sec-b { padding: 8px 10px 2px; }
+.insp { margin: 0 0 10px; padding: 8px 10px; border: 1px solid var(--line); border-left: 4px solid var(--sec); border-radius: 6px; background: rgba(255,255,255,0.03); }
+.insp .it { font-weight: 700; font-size: 13px; }
+.insp .is { color: var(--dim); font-size: 11px; margin-top: 1px; }
+.insp .ist { display: flex; gap: 14px; margin-top: 6px; flex-wrap: wrap; }
+.insp .ist div { display: flex; flex-direction: column; }
+.insp .ist b { font-size: 12px; }
+.insp .ist span { color: var(--dim); font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; }
+
+/* Catálogo de projetores */
+#catalog .cg-side { display: flex; flex-direction: column; gap: 8px; padding: 12px; min-height: 0; border-right: 1px solid var(--line); border-top: 3px solid var(--sec); }
+#catalog .cg-list { display: flex; flex-direction: column; gap: 3px; overflow: auto; min-height: 0; }
+#catalog .cg-item { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; padding: 5px 8px; }
+#catalog .cg-item small { color: var(--dim); }
+#catalog .cg-stage { position: relative; min-height: 0; min-width: 0; overflow: hidden; }
+#catalog .cg-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#catalog .cg-label { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; padding: 6px 16px; background: rgba(20, 23, 28, 0.85); border: 1px solid var(--line); border-left: 4px solid var(--sec); border-radius: 6px; pointer-events: none; }
+#catalog .cg-label span { color: var(--dim); font-size: 11px; }
+#catalog .cg-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--dim); }
+#catalog { --sec: #f472b6; }
+#catalog [hidden] { display: none; }
+
+.joints { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; margin: 6px 0; max-height: 220px; overflow: auto; }
+.rows { margin: 6px 0; } .rows summary { cursor: pointer; font-size: 12px; opacity: 0.85; margin-bottom: 6px; } .note.warn { color: #fbbf24; }
+.lp-jack[draggable=true] { cursor: grab; } .lp-jack.drop { outline: 2px solid #38bdf8; outline-offset: 1px; }

@@ -1,5 +1,6 @@
 // Folhas do PDF com as ligações do LED Project: por ecrã, uma folha de sinal (portas, controladoras, backup) e uma de corrente
 // (circuitos CE, saída do quadro e fase). O desenho vem de `screenArt`, o mesmo do Diagrama.
+import { voltageLabel } from '../core/powerfactor';
 import type { Catalog } from '../core/db';
 import type { Project } from '../core/model';
 import { LedScreen, cabinetList, ledProjectOf } from '../core/ledproject';
@@ -176,14 +177,14 @@ function outletBox(s: Sheet, x: number, top: number, title: string, rows: { labe
 }
 
 /** Uma folha com a corrente de todos os ecrãs: desenho dos circuitos e, por quadro elétrico, as saídas usadas (Socapex com polvo, CE, Schuko). */
-function powerSheetAll(s: Sheet, items: ScreenScenes[], plan: PowerPlan, roles: Map<string, string>, numbers: Map<string, number>): void {
+function powerSheetAll(s: Sheet, items: ScreenScenes[], plan: PowerPlan, roles: Map<string, string>, numbers: Map<string, number>, volt = ''): void {
   const wall = (c: { wall: string; wallName: string }): string => roles.get(c.wall) ?? c.wallName, ce = (c: { key: string; index: number }): string => `CE${numbers.get(c.key) ?? c.index + 1}`, ids = outletIds(plan);
   const A = art(), TOP = tablesTop(), BOTTOM = TB.y + TB.h + 3, W = FRAME.x1 - FRAME.x0 - 16;
   s.text(s.fit('LED Project — corrente (todos os ecrãs)', 11, A.w, true), A.x, FRAME.y1 - 9, 11, { bold: true });
   // só os quadros que levam circuitos (o plano usa o menor número que chega); sem circuitos nenhum, mostram-se todos
   const inUse = plan.boards.filter((bl) => bl.used > 0), shownBoards = inUse.length ? inUse : plan.boards;
   const totalW = items.reduce((n, i) => n + i.an.power.reduce((m, c) => m + c.watts, 0), 0), circuits = items.reduce((n, i) => n + i.an.power.filter((c) => c.pieces.length).length, 0);
-  s.text(`${items.length} ecrã(s) · ${circuits} circuito(s) · ${int(totalW)} W · L1 ${num(plan.totalA[0], 1)} A · L2 ${num(plan.totalA[1], 1)} A · L3 ${num(plan.totalA[2], 1)} A${plan.boards.length ? ` · ${shownBoards.length} de ${plan.boards.length} quadro(s) em uso` : ''}`, A.x, FRAME.y1 - 13.5, 7, { color: GREY });
+  s.text(`${items.length} ecrã(s) · ${circuits} circuito(s) · ${int(totalW)} W${volt ? ` · ${volt}` : ''} · L1 ${num(plan.totalA[0], 1)} A · L2 ${num(plan.totalA[1], 1)} A · L3 ${num(plan.totalA[2], 1)} A${plan.boards.length ? ` · ${shownBoards.length} de ${plan.boards.length} quadro(s) em uso` : ''}`, A.x, FRAME.y1 - 13.5, 7, { color: GREY });
   const all = combineScenes(items.map((i) => ({ title: `${roles.get(i.scr.id) ?? i.scr.name} · ${int(i.an.power.reduce((n, c) => n + c.watts, 0))} W`, scene: i.pow })), A.w / (A.top - A.bottom));
   if (all) { drawScene(s, all, { x: A.x, y: A.bottom, w: A.w, h: A.top - A.bottom }); drawLegend(s, all.legend, FRAME.x1 - 8, FRAME.y1 - 10.3); }
   const warn = [...new Set([...plan.warnings, ...items.flatMap((i) => i.an.powerWarnings)])].slice(0, 3);
@@ -277,5 +278,5 @@ export function drawLedProjectSheets(newSheet: (title: string) => Sheet, project
   // uma folha com o sinal de todos os ecrãs e outra com a corrente de todos
   const roles = screenRoles(lpAll, cabs);
   signalSheetAll(newSheet('LED Project — sinal'), scenes, roles);
-  powerSheetAll(newSheet('LED Project — corrente'), scenes, plan, roles, cn);
+  powerSheetAll(newSheet('LED Project — corrente'), scenes, plan, roles, cn, voltageLabel(project.settings));
 }

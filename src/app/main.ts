@@ -1,5 +1,9 @@
 // Smart Sim Tool — aplicação: estado do projeto, painéis e ligação à vista 3D.
 // Base de dados da aplicação: só o equipamento em stock (o catálogo completo está em data/equipment.json).
+import { curveSummary, editableJoints, jointAngles, setJoint } from '../core/ledcurve';
+import { powerFactor, voltageLabel } from '../core/powerfactor';
+import { rowCompatible, rowIssues, setRowPanel, wallHeightM } from '../core/ledrows';
+import { deckBelow } from '../core/ledsupport';
 import { buildView, itemColors, VIEW_TITLES } from '../core/drawing';
 import { viewDxf } from '../core/dxf';
 import { shapeGeometry } from '../core/ledshape3d';
@@ -15,7 +19,7 @@ import {
 import { TRUSS_NOTE, TRUSS_TYPES, partColor, segmentColor, trussArcDeg, trussRuns, trussType } from '../core/truss';
 import { SERIES, TRUSS_PARTS, WorldPort, attachAt, freePorts, partsOfSeries, piecePorts, portSnap, seriesOf, trussPart } from '../core/trussparts';
 import { allPieces, allTrusses, explodeStructure, structureDims, structurePieces } from '../core/structure';
-import { DISC, LedRig, RIG_NOTE, VERDICT_LABEL, defaultRig, discRule, rigOf, usesDiscs, usesOx, usesSpider, usesSpiderFly } from '../core/rigging';
+import { DISC, LedRig, RIG_NOTE, VERDICT_LABEL, defaultRig, discRule, rigOf, usesDeck, usesDiscs, usesOx, usesPillars, usesSpider, usesSpiderFly } from '../core/rigging';
 import { OX_BASE_H, isOx } from '../core/prolightsox';
 import { CARPETS, stairLayout, DECKS, STAGE_NOTE, stageSize } from '../core/stagedex';
 import { SPIDER, isSpider } from '../core/traulux';
@@ -36,7 +40,8 @@ import { DisplayInfo, OutputSource, ndiAvailable, ndiSession, openLedOutput, rec
 import { CanvasAnimator, canvasSource } from './ledCanvas';
 import { openViewOutput } from './viewOutput';
 import { LedCanvasCfg, defaultLedCanvas, ledCanvasOf, overlaps as canvasOverlaps, resolumeXml, snapPlace } from '../core/ledcanvas';
-import { LED_PATTERN_MODES, LedAnim, LedPattern, SOLID_PRESETS, SWEEP_MODES, defaultLedPattern, fitScale, ledPatternOf } from '../core/ledpattern';
+import { LED_PATTERN_MODES, LedAnim, LedPattern, SOLID_PRESETS, SWEEP_MODES, controllerLegend, defaultLedPattern, fitScale, ledPatternOf } from '../core/ledpattern';
+import { analyzeWiring } from '../core/wiring';
 import { ORIENT_LABELS, Orient, contentRes, contentTurn, swapIf } from '../core/orient';
 import { surfaceWorld } from '../core/surface';
 import { clampShift } from '../core/optics';
@@ -46,7 +51,9 @@ import { FOCUS_CSS, LightContent, MapMode, MeasureMode, PickPoint, RAMP_CSS, Vie
 import { SystemPanel, host } from './system';
 import { generateDiagram, pruneDiagram } from '../core/diagram';
 import { embedLibrary } from '../core/library';
-import { AppCtx, big, h, labelled, n } from './dom';
+import { AppCtx, big, h, labelled, legendChips, n, section } from './dom';
+import { inspectorCard } from '../core/inspector';
+import { sectionColor } from '../core/visualstyle';
 import { createLedProjectTab } from './ledProjectTab';
 import { piecesOf } from '../core/ledpieces';
 import { ledProjectOf, setSpecialPieces } from '../core/ledproject';
@@ -54,6 +61,7 @@ import ledPieces from '../../data/ledpieces.json';
 import { createDiagramTab } from './diagramTab';
 import { createProjectionTab } from './projectionTab';
 import { createSignalTab } from './signalTab';
+import { createCatalogTab } from './catalogTab';
 import { createShowPanel } from './showPanel';
 import { openFacade, openLedFront, openRoom } from './extras';
 import { resolumeProjection, resolumeProjectionXml } from '../core/resolumeproj';
@@ -164,6 +172,7 @@ const ledProjectTab = createLedProjectTab($('ledproject'), ctx, piecesOf(ledPiec
 const diagramTab = createDiagramTab($('diagram'), ctx);
 const projectionTab = createProjectionTab($('projection'), ctx, () => sys.settings.defProjector);
 const signalTab = createSignalTab($('signal'), ctx);
+const catalogTab = createCatalogTab($('catalog'), ctx);
 const showPanel = createShowPanel($('showPanel'), {
   ...ctx, view, fileName: () => fileName(),
   showMode(on: boolean) {
@@ -176,10 +185,11 @@ const showPanel = createShowPanel($('showPanel'), {
     $('showBtn').classList.toggle('on', on);
   },
 });
-type TabName = 'scene' | 'projection' | 'ledproject' | 'diagram' | 'signal';
+type TabName = 'scene' | 'projection' | 'ledproject' | 'diagram' | 'signal' | 'catalog';
 let tab: TabName = 'scene';
 /** Muda de aba por código. */
 function setTab(t: TabName): void {
+  if (tab === 'catalog' && t !== 'catalog') catalogTab.dispose?.();
   tab = t;
   $('app').dataset.tab = tab;
   $('tabs').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === tab));
@@ -268,6 +278,7 @@ function update(rebuildForm: boolean): void {
   if (tab === 'ledproject') ledProjectTab.render();
   if (tab === 'diagram') diagramTab.render();
   if (tab === 'signal') signalTab.render();
+  if (tab === 'catalog') catalogTab.render();
   scheduleAutosave();
 }
 
@@ -482,7 +493,7 @@ function openInfo(item: Item): void {
   } else if (item.type === 'ledwall') {
     const pnl = cat.led(item.panel);
     head.push(['Painel', pnl ? `${pnl.brand} ${pnl.model} — P${pnl.pitch}, ${pnl.panel.w}×${pnl.panel.h} mm, ${pnl.res[0]}×${pnl.res[1]} px` : item.panel],
-      ['Curva', `${item.curveDeg}° por junta`], ['Brilho', `${item.brightnessPct} %`]);
+      ['Curva', curveSummary(item)], ['Brilho', `${item.brightnessPct} %`]);
   } else if (item.type === 'truss') {
     const tt = trussType(item.model);
     head.push(['Modelo', `${tt.brand} ${tt.model} (${tt.profile === 'square' ? 'quadrada' : 'triangular'} ${Math.round(tt.size * 1000)} mm)`],
@@ -617,6 +628,15 @@ function checkbox(label: string, get: () => boolean, set: (v: boolean) => void):
   return h('label', { class: 'check' }, el, label);
 }
 
+/** Cartão-resumo no topo do painel (ledwall e projetor). */
+function inspectorEl(item: Item): HTMLElement | null {
+  const c = inspectorCard(item, cat);
+  if (!c) return null;
+  return h('div', { class: 'insp', style: `--sec:${sectionColor(item.type === 'projector' ? 'projetor' : 'cabinet')}` },
+    h('div', { class: 'it' }, c.title), c.subtitle ? h('div', { class: 'is' }, c.subtitle) : null,
+    c.stats.length ? h('div', { class: 'ist' }, ...c.stats.map((x) => h('div', {}, h('b', {}, x.value), h('span', {}, x.label)))) : null);
+}
+
 function renderForm(): void {
   refreshers = [];
   const box = $('form');
@@ -638,6 +658,8 @@ function renderForm(): void {
         ...(same && ids.length > 1 ? [h('button', { onclick: () => { commit(); delete item.group; update(true); } }, 'Tirar este do grupo')] : []))));
   }
   box.append(field('Nome', textInput(() => item.name, (v) => { item.name = v; })));
+  const card = inspectorEl(item);
+  if (card) box.append(card);
 
   if (item.type === 'projector') projectorForm(box, item);
   else if (item.type === 'surface') surfaceForm(box, item);
@@ -648,8 +670,9 @@ function renderForm(): void {
   else if (item.type === 'ledshape') box.append(h('p', { class: 'note' }, 'Desenha no 3D as peças do ecrã do LED Project (triângulos, quartos de círculo…). A cablagem, as portas e os circuitos ficam no LED Project; a forma acompanha o ecrã sozinha.'));
   else ledForm(box, item);
 
-  box.append(vec3Row('Posição (m)', () => item.pos, ['X', 'Y', 'Z'], 0.1), vec3Row('Rotação (°)', () => item.rot, ['Yaw', 'Pitch', 'Roll'], 1));
-  box.append(h('div', { class: 'actions wrap' },
+  const posBox = section(box, 'posicao', 'Posição');
+  posBox.append(vec3Row('Posição (m)', () => item.pos, ['X', 'Y', 'Z'], 0.1), vec3Row('Rotação (°)', () => item.rot, ['Yaw', 'Pitch', 'Roll'], 1));
+  posBox.append(h('div', { class: 'actions wrap' },
     h('button', { title: 'Yaw, pitch e roll a 0°', onclick: () => { commit(); item.rot = [0, 0, 0]; update(true); } }, 'Repor rotação'),
     h('button', { title: 'Volta à origem (0, 0, 0)', onclick: () => { commit(); item.pos = [0, item.type === 'surface' && item.shape === 'mesh' ? 0 : item.pos[1], 0]; update(true); } }, 'Centrar em X/Z')));
 }
@@ -663,7 +686,8 @@ const RES_CLASSES: [string, string, (r: [number, number]) => boolean][] = [
   ['4k', '4K e acima', (r) => r[0] >= 3840],
 ];
 
-function projectorForm(box: HTMLElement, p: ProjectorItem): void {
+function projectorForm(root: HTMLElement, p: ProjectorItem): void {
+  let box = section(root, 'projetor', 'Modelo');
   const model = cat.projector(p.model);
   const modelSel = h('select');
   const count = h('small', {});
@@ -705,6 +729,7 @@ function projectorForm(box: HTMLElement, p: ProjectorItem): void {
   box.append(h('div', { class: 'field pfilter' }, h('span', {}, 'Modelo'), qIn, h('div', { class: 'triple' }, brandSel, lmSel, resSel), modelSel, count));
   if (!model) return;
   const lenses = cat.lensesFor(model);
+  box = section(root, 'lente', 'Lente e ótica');
   box.append(field('Lente', selectInput(
     lenses.map((l) => { const [a, b] = l.tr[model.trCol]; return { value: l.id, label: `${l.model} — ${a === b ? a : `${a}–${b}`}:1${l.stock !== undefined ? ` · stock ${l.stock}` : ''}` }; }),
     () => p.lens, (v) => { p.lens = v; shiftToast(lockShift(p)); })));
@@ -752,6 +777,7 @@ function projectorForm(box: HTMLElement, p: ProjectorItem): void {
         toast(c.exact ? `Lente ${c.model}, TR ${n(c.tr)}:1 — enche a largura.` : `Nenhuma lente dá o TR necessário; a mais próxima é ${c.model} (${n(c.tr)}:1).`, !c.exact);
       } }, 'Auto-lente')));
   }
+  box = section(root, 'posicao', 'Orientação e estado');
   const turnName = ['paisagem', 'retrato (+90°)', 'invertida', 'retrato (−90°)'];
   const orientHint = h('small', {});
   const showOrient = () => {
@@ -778,7 +804,7 @@ function projectorForm(box: HTMLElement, p: ProjectorItem): void {
   box.append(h('div', { class: 'actions' },
     h('button', { class: 'primary', onclick: () => openPatterns(p.id) }, 'Test pattern…')));
 
-  warpSection(box, p, model.res);
+  warpSection(root, p, model.res);
 }
 
 const CORNERS = ['Inferior esquerdo', 'Inferior direito', 'Superior direito', 'Superior esquerdo'];
@@ -786,7 +812,7 @@ const CORNERS = ['Inferior esquerdo', 'Inferior direito', 'Superior direito', 'S
 function warpSection(box: HTMLElement, p: ProjectorItem, res: [number, number]): void {
   const w = () => { if (!p.warp) p.warp = defaultWarp(); return p.warp; };
   const cur = warpOf(p.warp);
-  box.append(h('h3', { class: 'sub' }, 'Warp / Keystone'));
+  box = section(box, 'imagem', 'Warp / Keystone');
   box.append(h('div', { class: 'inline' },
     checkbox('Ativar correção', () => cur.on, (v) => { w().on = v; }),
     field('Tipo', selectInput([{ value: 'keystone', label: 'Keystone H/V' }, { value: 'corners', label: '4 cantos' }], () => cur.mode, (v) => { w().mode = v as 'keystone' | 'corners'; w().on = true; }))));
@@ -821,8 +847,9 @@ function warpSection(box: HTMLElement, p: ProjectorItem, res: [number, number]):
   box.append(stat, h('p', { class: 'note' }, 'Como no projetor real, a correção é feita dentro do raster: perde-se resolução e brilho. Sempre que possível corrige com lens shift e posição.'));
 }
 
-function surfaceForm(box: HTMLElement, s: SurfaceItem): void {
-  if (s.shape === 'mesh') return meshForm(box, s);
+function surfaceForm(root: HTMLElement, s: SurfaceItem): void {
+  if (s.shape === 'mesh') return meshForm(root, s);
+  const box = section(root, 'imagem', 'Superfície');
   box.append(field('Forma', selectInput(
     [{ value: 'plane', label: 'Plana (tela, fachada)' }, { value: 'cylinder', label: 'Curva / sala 360°' }, { value: 'dome', label: 'Cúpula' }],
     () => s.shape,
@@ -863,7 +890,8 @@ function meshForm(box: HTMLElement, s: SurfaceItem): void {
   box.append(h('p', { class: 'note' }, 'O modelo recebe luz pelas duas faces e faz sombra aos outros objetos no modo Luz.'));
 }
 
-function ledForm(box: HTMLElement, w: LedWallItem): void {
+function ledForm(root: HTMLElement, w: LedWallItem): void {
+  let box = section(root, 'cabinet', 'Cabinet e ecrã');
   box.append(field('Painel', selectInput(
     cat.db.led.map((x) => ({ value: x.id, label: `${x.model} — P${x.pitch}, ${x.panel.w}×${x.panel.h} mm`, group: x.brand })),
     () => w.panel, (v) => { w.panel = v; })));
@@ -871,9 +899,49 @@ function ledForm(box: HTMLElement, w: LedWallItem): void {
   box.append(h('div', { class: 'inline' },
     field('Colunas', numInput(() => w.cols, (v) => { w.cols = Math.max(1, Math.min(200, Math.round(v))); }, 1)),
     field('Linhas', numInput(() => w.rows, (v) => { w.rows = Math.max(1, Math.min(100, Math.round(v))); }, 1))));
+  if (panel && !panel.cornerDeg) {
+    // Linhas com cabinets de alturas diferentes (mesma largura, resolução horizontal e pitch).
+    const opts = cat.db.led.filter((x) => rowCompatible(panel, x));
+    if (opts.length > 1) {
+      const nRows = Math.max(1, Math.round(w.rows));
+      const list = h('div', { class: 'rowlist' });
+      for (let i = nRows - 1; i >= 0; i--)
+        list.append(field(`Linha ${i + 1}${i === 0 ? ' · em baixo' : i === nRows - 1 ? ' · em cima' : ''}`, selectInput(
+          opts.map((x) => ({ value: x.id, label: `${x.model} — ${x.panel.w}×${x.panel.h} mm` })),
+          () => w.rowPanels?.[i] ?? w.panel, (v) => { setRowPanel(w, i, v); })));
+      box.append(h('details', { class: 'rows', open: w.rowPanels ? true : undefined }, h('summary', {}, 'Linhas com cabinets diferentes'), list,
+        h('div', { class: 'actions wrap' }, h('button', { onclick: () => { commit(); delete w.rowPanels; update(true); } }, 'Todas iguais ao cabinet do ledwall')),
+        ...rowIssues(w, cat).map((x) => h('p', { class: 'note warn' }, x))));
+    }
+  }
+  box = section(root, 'curvatura', 'Curvatura e brilho');
+  const byJoint = w.curveMode === 'joint' && !panel?.cornerDeg;
   box.append(h('div', { class: 'inline' },
     field('Curva (°/junta)', numInput(() => w.curveDeg, (v) => { w.curveDeg = v; }, 0.5), panel?.curve ? `${panel.curve.min}…${panel.curve.max}` : 'sem dados'),
     field('Brilho (%)', numInput(() => w.brightnessPct, (v) => { w.brightnessPct = Math.max(0, Math.min(100, v)); }, 5))));
+  if (!panel?.cornerDeg) {
+    box.append(field('Modo da curva', selectInput(
+      [{ value: 'fixed', label: 'Mesmo ângulo em todas as juntas' }, { value: 'joint', label: 'Um ângulo por junta' }],
+      () => w.curveMode ?? 'fixed', (v) => { w.curveMode = v === 'joint' ? 'joint' : undefined; })));
+    if (byJoint) {
+      box.append(checkbox('Simetria: a metade direita espelha a esquerda', () => !!w.mirror, (v) => { w.mirror = v || undefined; }));
+      const nJ = editableJoints(w.cols, !!w.mirror), angles = jointAngles(w);
+      const jointNote = h('p', { class: 'note' });
+      const showNote = (): void => {
+        const a = jointAngles(w);
+        jointNote.textContent = `${a.length} juntas, da esquerda para a direita. Positivo = côncavo para o público. Total ${n(a.reduce((x, y) => x + Math.abs(y), 0), 1)}° (soma dos ângulos em valor absoluto).`;
+      };
+      box.append(h('div', { class: 'joints' }, ...Array.from({ length: nJ }, (_, k) =>
+        h('label', { class: 'axis' }, h('em', {}, `J${String(k + 1).padStart(2, '0')}`),
+          numInput(() => jointAngles(w)[k] ?? 0, (v) => { setJoint(w, k, v); showNote(); }, 0.5)))));
+      box.append(h('div', { class: 'actions wrap' },
+        h('button', { title: 'Põe todas as juntas no ângulo de «Curva (°/junta)»', onclick: () => { commit(); w.joints = angles.map(() => w.curveDeg); update(true); } }, 'Aplicar a Curva a todas'),
+        h('button', { onclick: () => { commit(); w.joints = angles.map(() => 0); update(true); } }, 'Zerar juntas')));
+      showNote();
+      box.append(jointNote);
+    }
+  } else if (w.curveMode === 'joint')
+    box.append(h('p', { class: 'note' }, 'Cabinets de canto usam sempre o mesmo ângulo (a curvatura por junta não se aplica).'));
   if (panel?.cornerDeg)
     box.append(checkbox(`Canto de ${panel.cornerDeg}° com o LED por dentro (côncavo)`, () => !!w.cornerIn, (v) => { w.cornerIn = v || undefined; }),
       h('p', { class: 'note' }, `Cada coluna é um arco de ${panel.cornerDeg}° com ${panel.panel.w} mm na face (${panel.res[0]} × ${panel.res[1]} px). Por omissão o LED fica por fora (canto convexo).`));
@@ -894,8 +962,9 @@ function ledForm(box: HTMLElement, w: LedWallItem): void {
       out,
       h('div', { class: 'actions' }, h('button', { onclick: () => { const [c, r] = calc(); commit(); w.cols = c; w.rows = r; update(true); } }, 'Aplicar painéis'))));
   }
-  box.append(h('div', { class: 'actions' }, h('button', { onclick: () => { if (!panel) return; commit(); w.pos[1] = (Math.round(w.rows) * panel.panel.h) / 2000; update(true); } }, 'Pousar no chão')));
-  rigSection(box, w);
+  box.append(h('div', { class: 'actions' }, h('button', { onclick: () => { if (!panel) return; commit(); w.pos[1] = wallHeightM(w, cat) / 2; update(true); } }, 'Pousar no chão')));
+  rigSection(root, w);
+  box = section(root, 'imagem', 'Pixel map e vistas');
   if (panel?.note) box.append(h('p', { class: 'note' }, panel.note));
   box.append(h('div', { class: 'actions wrap' },
     h('button', { class: 'primary', onclick: () => openLedPatterns(w.id) }, 'Pixel map / test pattern…'),
@@ -903,20 +972,27 @@ function ledForm(box: HTMLElement, w: LedWallItem): void {
 }
 
 /** Estrutura da parede: suspensa (fly bars, fixação, motores) ou no chão (base plates, stacks, lastro). */
-function rigSection(box: HTMLElement, w: LedWallItem): void {
+function rigSection(root: HTMLElement, w: LedWallItem): void {
   const rig = () => { if (!w.rig) w.rig = {}; return w.rig as Partial<LedRig>; };
   const cur = rigOf(w);
   const panel = cat.led(w.panel);
-  box.append(h('h3', { class: 'sub' }, 'Estrutura'));
+  const box = section(root, 'estrutura', 'Estrutura');
   const sel = <T extends string | number>(label: string, opts: [T, string][], get: () => T, set: (v: T) => void) =>
     field(label, selectInput(opts.map(([v, t]) => ({ value: String(v), label: t })), () => String(get()), (v) => set((typeof get() === 'number' ? +v : v) as T)));
-  box.append(sel('Montagem', [['none', 'Sem estrutura'], ['flown', 'Suspensa (fly bars)'], ['stack', 'No chão (ground stack)']], () => cur.mode, (v) => { rig().mode = v; }));
+  box.append(sel('Montagem', [['none', 'Sem estrutura'], ['flown', 'Suspensa (fly bars)'], ['stack', 'No chão (ground stack)']], () => cur.mode, (v) => { rig().mode = v; if (v !== 'stack' && (cur.system === 'pillars' || cur.system === 'deck')) rig().system = 'auto'; }));
   const num = (label: string, get: () => number, set: (v: number) => void, step: number, hint?: string) => field(label, numInput(get, set, step, true), hint);
   // Sistema do fabricante (Traulux Spider no chão; Prolights OX no chão e suspensa) ou genérico.
   const maker = isOx(panel) ? `Prolights OXHGB / OXCJB / OXBS (do fabricante)` : isSpider(panel) ? `${panel!.brand} Spider (do fabricante)` : '';
-  if (maker && cur.mode !== 'none')
-    box.append(sel('Sistema', [['auto', maker], ['generic', cur.mode === 'stack' ? 'Genérico (base plates + escoras)' : 'Genérico (fly bars)']], () => cur.system, (v) => { rig().system = v as LedRig['system']; }));
-  const H = panel ? Math.round(w.rows) * (panel.panel.h / 1000) : 0;
+  if (cur.mode === 'flown' && maker)
+    box.append(sel('Sistema', [['auto', maker], ['generic', 'Genérico (fly bars)']], () => cur.system === 'generic' ? 'generic' : 'auto', (v) => { rig().system = v as LedRig['system']; }));
+  // No chão: «Suporte traseiro» — o do fabricante (quando há), pilares de truss, estrado ou escoras simples.
+  if (cur.mode === 'stack') {
+    const opts: [string, string][] = maker
+      ? [['auto', maker], ['generic', 'Escoras simples (genérico)'], ['pillars', 'Pilares de truss'], ['deck', 'Estrado']]
+      : [['auto', 'Escoras simples (genérico)'], ['pillars', 'Pilares de truss'], ['deck', 'Estrado']];
+    box.append(sel('Suporte traseiro', opts, () => (!maker && cur.system === 'generic' ? 'auto' : cur.system), (v) => { rig().system = v as LedRig['system']; }));
+  }
+  const H = panel ? wallHeightM(w, cat) : 0;
   if (cur.mode === 'flown') {
     // Truss soltas e vigas das estruturas (as pernas não servem para pendurar).
     const trusses = allTrusses(project).filter((t) => !t.id.includes(':perna'));
@@ -935,15 +1011,28 @@ function rigSection(box: HTMLElement, w: LedWallItem): void {
   } else if (cur.mode === 'stack') {
     if (usesOx(cur, panel)) {
       box.append(h('p', { class: 'note' }, `Prolights: ground bars OXHGB por baixo da 1.ª linha (a ${Math.round(OX_BASE_H * 1000)} mm do chão); em cada apoio, OXCJB de 1 m no chão, quadros OXBS21/41 e um ligador OXBSC por linha — medidas dos desenhos do fabricante.`));
+    } else if (usesPillars(cur)) {
+      box.append(h('p', { class: 'note' }, `Pilares de truss atrás do ledwall, um a cada ${n(cur.supportM, 1)} m (nas pontas e onde fica a coluna escolhida), com braços Ø50 de ${n(cur.armM, 2)} m até às costas e bumper no chão. Seguem a curva do ledwall.`),
+        h('div', { class: 'inline' },
+          sel('Truss do pilar', TRUSS_TYPES.map((t) => [t.id, `${t.brand} ${t.model}`] as [string, string]), () => cur.pillarTruss, (v) => { rig().pillarTruss = v; }),
+          num('Distância ao ledwall (m)', () => cur.armM, (v) => { rig().armM = Math.max(0.3, v); }, 0.1, 'Das costas do cabinet ao eixo do pilar')),
+        checkbox('Bumper (tubo no chão entre os pilares)', () => cur.bumper, (v) => { rig().bumper = v; }));
+    } else if (usesDeck(cur)) {
+      const pd = panel ? panel.panel.d / 1000 : 0, found = panel ? deckBelow(project, w, H, pd, 5) : null;
+      box.append(h('p', { class: 'note' }, found
+        ? `Escoras Ø50 atrás do ledwall, com diagonal ao tampo do estrado «${found.stage.name}» (tampo a ${n(found.topY, 2)} m). Sem lastro: o estrado faz de contrapeso.`
+        : 'Sem estrado por baixo do ledwall: põe um estrado (Estrado Prolyte) por baixo e pousa o ledwall nele.'));
+      if (found && Math.abs(w.pos[1] - (found.topY + H / 2)) > 0.005)
+        box.append(h('div', { class: 'actions' }, h('button', { title: 'Põe a 1.ª linha no tampo do estrado', onclick: () => { commit(); w.pos[1] = found.topY + H / 2; update(true); } }, `Pousar no estrado (${n(found.topY, 2)} m)`)));
     } else if (usesSpider(cur, panel))
       box.append(h('p', { class: 'note' }, `Spider: base de chão (1.ª linha a ${Math.round(SPIDER.baseH * 100)} cm do chão), em cada stack (a cada ${n(cur.supportM, 1)} m) um pé traseiro de ${Math.round(SPIDER.legLen * 1000)} mm com torre em escada Ø50, braços por linha e pesos; travamento entre stacks — medidas dos desenhos CAD da Traulux.`));
     else box.append(h('div', { class: 'inline' },
       sel('Base plate', [[1, '1 m'], [0.5, '0,5 m']], () => cur.baseM, (v) => { rig().baseM = v as LedRig['baseM']; }),
       num('Stack para trás (m)', () => cur.stackM, (v) => { rig().stackM = Math.max(0.3, v); }, 0.25)));
-    if (usesOx(cur, panel) || usesSpider(cur, panel))
-      box.append(sel('Stacks (pé + estrutura + pesos) a cada', [[1, '1 m'], [1.5, '1,5 m (plataforma OXGBMP)'], [2, '2 m (regra)'], [2.5, '2,5 m'], [3, '3 m']], () => cur.supportM, (v) => { rig().supportM = v; }));
+    if (usesOx(cur, panel) || usesSpider(cur, panel) || usesPillars(cur) || usesDeck(cur))
+      box.append(sel(usesPillars(cur) ? 'Pilares a cada' : usesDeck(cur) ? 'Escoras a cada' : 'Stacks (pé + estrutura + pesos) a cada', [[1, '1 m'], [1.5, '1,5 m (plataforma OXGBMP)'], [2, '2 m (regra)'], [2.5, '2,5 m'], [3, '3 m']], () => cur.supportM, (v) => { rig().supportM = v; }));
     const discs = usesDiscs(cur, panel);
-    box.append(h('div', { class: 'inline' },
+    if (!usesDeck(cur)) box.append(h('div', { class: 'inline' },
       sel('Lastro', [['auto', 'Automático'], ['discs', 'Discos de 10 kg'], ['kg', 'Valor em kg']], () => cur.ballastMode, (v) => { rig().ballastMode = v as LedRig['ballastMode']; }),
       discs ? num(`Discos por pé (0 = regra: ${discRule(H)})`, () => cur.discs, (v) => { rig().discs = Math.max(0, Math.round(v)); }, 1, `Ferro ${DISC.kg} kg Ø${Math.round(DISC.d * 1000)}; regra da casa: 1 m de ledwall = 2 discos, 2 m = 3, 3 m = 4…`)
         : num(usesSpider(cur, panel) || usesOx(cur, panel) ? 'Lastro por pé (kg)' : 'Lastro por stack (kg)', () => cur.ballastKg, (v) => { rig().ballastKg = Math.max(0, v); }, 10)));
@@ -958,6 +1047,13 @@ function rigSection(box: HTMLElement, w: LedWallItem): void {
   const rows: [string, string][] = [['Peso do LED', `${big(r.ledKg)} kg (${n(r.columnKg, 1)} kg por coluna)`], ['Ferragens', `${n(r.hardwareKg, 1)} kg`]];
   if (r.mode === 'flown') rows.push(['Pontos de suspensão', `${r.points} × ${n(r.pointKg, 1)} kg (WLL ${r.pointWLL} kg)`],
     ['Motores', `${r.motors} × ~${n(r.motorKg, 0)} kg com × 1,2${r.trussName ? ` · na ${r.trussName}` : ''}`]);
+  else if (r.system === 'pillars') rows.push(['Pilares', `${r.stacks} × truss de ${n(r.towerTop, 2)} m (a cada ${n(r.spanM, 2)} m, ${n(cur.armM, 2)} m atrás do ledwall)`],
+    ['Lastro', `${big(r.ballastKg)} kg${r.discs ? ` (${r.discs} discos de 10 kg + suporte por pilar)` : ''} · mínimo ${r.ballastNeedKg} kg por pilar`],
+    ['Derrube (× 1,5)', `${n(r.overturnKgm, 0)} kg·m contra ${n(r.restoreKgm, 0)} kg·m`],
+    ['Carga por pé · no chão', `${n(r.footKg, 0)} kg · ${n(r.floorKgM2, 0)} kg/m²`]);
+  else if (r.system === 'deck') rows.push(['Escoras', `${r.stacks} escoras Ø50 com diagonal ao tampo (a cada ${n(r.spanM, 2)} m)`],
+    ['Derrube (× 1,5)', `${n(r.overturnKgm, 0)} kg·m contra ${n(r.restoreKgm, 0)} kg·m`],
+    ['Carga no estrado', `${n(r.floorKgM2, 0)} kg/m²`]);
   else if (r.system === 'ox') rows.push(['Barras · apoios', `${r.bases} OXHGB · ${r.stacks} apoios OXCJB (a ${n(r.spanM, 2)} m) · quadros ${r.frames.map((f) => `OXBS${f}`).join(' + ')} (topo a ${n(r.towerTop, 2)} m)`],
     ['Lastro', `${big(r.ballastKg)} kg${r.discs ? ` (${r.discs} discos de 10 kg + suporte por apoio)` : ''} · mínimo ${r.ballastNeedKg} kg por apoio`],
     ['Derrube (× 1,5)', `${n(r.overturnKgm, 0)} kg·m contra ${n(r.restoreKgm, 0)} kg·m`],
@@ -982,7 +1078,7 @@ function rigSection(box: HTMLElement, w: LedWallItem): void {
   if (r.mode === 'stack' && r.ballastNeedKg > perFoot + 1e-6) {
     const nd = Math.ceil(Math.max(0, r.ballastNeedKg - 3) / DISC.kg);
     box.append(h('div', { class: 'actions' }, r.discs
-      ? h('button', { onclick: () => { commit(); rig().discs = nd; update(true); } }, `Pôr ${nd} discos por pé`)
+      ? h('button', { onclick: () => { commit(); rig().discs = nd; update(true); } }, `Pôr ${nd} discos por ${r.system === 'pillars' ? 'pilar' : 'pé'}`)
       : h('button', { onclick: () => { commit(); rig().ballastKg = Math.ceil(r.ballastNeedKg / 10) * 10; update(true); } }, `Pôr ${Math.ceil(r.ballastNeedKg / 10) * 10} kg por stack`)));
   }
   box.append(h('p', { class: 'note' }, RIG_NOTE));
@@ -1022,7 +1118,8 @@ function renderProjectForm(box: HTMLElement): void {
     h('div', { class: 'inline' }, t('Desenhou', 'author'), t('Revisão', 'revision')), t('Data', 'date'), t('Notas (vão para o PDF)', 'notes'),
     h('div', { class: 'inline' },
       field('Tensão (V)', numInput(() => project.settings.mainsVoltage, (v) => { project.settings.mainsVoltage = Math.max(1, v); }, 1)),
-      field('Luz ambiente (lux)', numInput(() => project.settings.ambientLux, (v) => { project.settings.ambientLux = Math.max(0, v); }, 1))),
+      field('Fator de potência (cos φ)', numInput(() => powerFactor(project.settings), (v) => { project.settings.powerFactor = Math.min(1, Math.max(0.1, v)); }, 0.01), 'corrente = W ÷ (V · cos φ)')),
+    h('div', { class: 'inline' }, field('Luz ambiente (lux)', numInput(() => project.settings.ambientLux, (v) => { project.settings.ambientLux = Math.max(0, v); }, 1))),
     checkbox('Queda de luz nas bordas da lente (vinheta)', () => project.settings.vignette !== false, (v) => { project.settings.vignette = v ? undefined : false; }));
   venueSection(box);
   if (project.items.some((i) => i.type === 'projector'))
@@ -1531,8 +1628,9 @@ function openLedPatterns(id: string | null): void {
     }
     const rest: HTMLElement[] = P.mode === 'solid' ? [] : [
       h('div', { class: 'grid2' },
-        P.mode !== 'checker' ? h('span') : labelled('Pintar painéis por', sel([['pattern', 'Padrão escolhido'], ['port', 'Porta de dados (cablagem)'], ['circuit', 'Circuito de corrente']], () => P.colorBy, (v) => { P.colorBy = v as LedPattern['colorBy']; }, true)),
+        P.mode !== 'checker' ? h('span') : labelled('Pintar painéis por', sel([['pattern', 'Padrão escolhido'], ['port', 'Porta de dados (cablagem)'], ['circuit', 'Circuito de corrente'], ['controller', 'Sending card (controladora)']], () => P.colorBy, (v) => { P.colorBy = v as LedPattern['colorBy']; }, true)),
         labelled('Etiqueta de cada painel', sel([['colrow', 'Coluna, linha (linha 1 em cima)'], ['colrowUp', 'Coluna.linha de baixo (1.1 em baixo à esquerda)'], ['port', 'Porta · n.º na cadeia'], ['none', 'Nenhuma']], () => P.labels, (v) => { P.labels = v as LedPattern['labels']; }))),
+      ...(P.mode === 'checker' && P.colorBy === 'controller' ? [legendChips(controllerLegend(analyzeWiring(cur, cat, project.settings) ?? { units: [] }))] : []),
       chk('Percurso do cabo de dados, com o número da porta', () => P.path, (v) => { P.path = v; }),
       h('h3', {}, 'Guias'),
       h('div', { class: 'grid2' },
@@ -2016,7 +2114,7 @@ function renderResults(box: HTMLElement = $('results'), item: Item | undefined =
       ['Projetores', String(t.projectors)],
       ['Painéis LED', `${t.ledPanels} (${n(t.ledAreaM2, 1)} m²)`],
       ['Potência máxima', `${n(t.powerMaxW / 1000, 2)} kW`],
-      [`Corrente a ${project.settings.mainsVoltage} V`, `${n(t.currentA, 1)} A`],
+      [`Corrente a ${voltageLabel(project.settings)}`, `${n(t.currentA, 1)} A`],
       ['Por fase (trifásico)', `${n(t.perPhaseA, 1)} A`],
       ['Peso do equipamento', `${big(t.weightKg)} kg`],
       ['Calor', `${big(t.btuH)} BTU/h`],

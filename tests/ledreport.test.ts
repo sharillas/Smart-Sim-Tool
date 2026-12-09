@@ -8,6 +8,8 @@ import { LedScreen, newPiece, newScreen, setSpecialPieces } from '../src/core/le
 import { newBoard } from '../src/core/power';
 import { analyzeProject } from '../src/core/report';
 import { sendScreen } from '../src/core/ledsend';
+// Estes testes fixam números de corrente a cos φ = 1; o cos φ tem testes próprios em powerfactor.test.ts.
+const plainProject = () => { const p = emptyProject(); p.settings.powerFactor = 1; return p; };
 
 const db = JSON.parse(readFileSync(new URL('../data/equipment.json', import.meta.url), 'utf8')) as EquipmentDb;
 const cat = new Catalog(db);
@@ -20,7 +22,7 @@ const screen = (wiring: LedScreen['wiring']): LedScreen => {
   return s;
 };
 const withScreens = (screens: LedScreen[], boards: string[] = []) => {
-  const p = { ...emptyProject(), ledProject: { screens } };
+  const p = { ...plainProject(), ledProject: { screens } };
   p.power = { boards: boards.map((t, i) => newBoard(t, i + 1)), pins: {} };
   return p;
 };
@@ -36,7 +38,7 @@ test('Material: controladoras principal e backup vêm dos ecrãs do LED Project'
 });
 
 test('Material: os ledwalls da cena 3D já não pedem controladoras nem circuitos', () => {
-  const p = { ...emptyProject(), items: [wall3d] };
+  const p = { ...plainProject(), items: [wall3d] };
   const a = analyzeProject(p, cat);
   assert.ok(!a.bom.some((b) => b.model === 'MCTRL R5'));
   assert.equal(a.power.circuits.length, 0);

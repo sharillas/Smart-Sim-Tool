@@ -1,4 +1,6 @@
 // Cablagem de ledwalls: cadeias de sinal por porta e circuitos de corrente, com validação da controladora.
+import { ampVoltage } from './powerfactor';
+import { rowSpecs } from './ledrows';
 import type { Catalog, DbDevice } from './db';
 import { Corner, LedWallItem, LedWiring, Settings, wiringOf } from './model';
 import { CIRCUIT_LOAD } from './led';
@@ -173,19 +175,28 @@ function lines(cols: number, rows: number, start: Corner, dir: 'v' | 'h'): numbe
  * Encaminhamento automático: cada cadeia leva linhas inteiras em serpentina enquanto couberem.
  * Uma linha maior que a capacidade é partida em troços.
  */
-export function autoChains(cols: number, rows: number, start: Corner, dir: 'v' | 'h', maxTiles: number): number[][] {
-  const cap = Math.max(1, Math.floor(maxTiles));
+export function autoChains(cols: number, rows: number, start: Corner, dir: 'v' | 'h', maxTiles: number, weights?: number[]): number[][] {
+  // Sem pesos a capacidade conta tiles; com pesos (linhas de cabinets diferentes) conta a carga de cada tile.
+  const cap = weights ? Math.max(1e-9, maxTiles) : Math.max(1, Math.floor(maxTiles));
+  const wt = (t: number) => (weights ? weights[t] ?? 1 : 1);
   const chains: number[][] = [];
-  let current: number[] = [], linesInChain = 0;
-  const flush = () => { if (current.length) chains.push(current); current = []; linesInChain = 0; };
+  let current: number[] = [], load = 0, linesInChain = 0;
+  const flush = () => { if (current.length) chains.push(current); current = []; load = 0; linesInChain = 0; };
   for (const line of lines(cols, rows, start, dir)) {
-    if (line.length > cap) {
+    const lineLoad = line.reduce((a, t) => a + wt(t), 0);
+    if (lineLoad > cap) {
       flush();
-      for (let i = 0; i < line.length; i += cap) chains.push(line.slice(i, i + cap));
+      let part: number[] = [], pl = 0;
+      for (const t of line) {
+        if (part.length && pl + wt(t) > cap) { chains.push(part); part = []; pl = 0; }
+        part.push(t); pl += wt(t);
+      }
+      if (part.length) chains.push(part);
       continue;
     }
-    if (current.length + line.length > cap) flush();
+    if (load + lineLoad > cap) flush();
     current.push(...(linesInChain % 2 ? [...line].reverse() : line));
+    load += lineLoad;
     linesInChain++;
   }
   flush();
@@ -218,9 +229,15 @@ export function analyzeWiring(item: LedWallItem, cat: Catalog, settings: Setting
   const cols = Math.max(1, Math.round(item.cols)), rows = Math.max(1, Math.round(item.rows)), count = cols * rows;
   const wiring = wiringOf(item);
   const processor = cat.device(wiring.processor) ?? null;
-  const tilePixels = panel.res[0] * panel.res[1], tileWatts = panel.power.max;
+  const rowList = rowSpecs({ ...item, rows }, cat);
+  const rowPx = rowList.map((x) => x.panel.res[1]); // linha 0 = a de baixo
+  const tilePx = Array.from({ length: count }, (_, t) => panel.res[0] * rowPx[Math.floor(t / cols)]);
+  const tileW = Array.from({ length: count }, (_, t) => rowList[Math.floor(t / cols)].panel.power.max);
+  const mixed = rowList.some((x) => x.panel !== rowList[0].panel);
+  const tilePixels = panel.res[0] * rowPx[0], tileWatts = rowList[0].panel.power.max;
+  const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
   const pxPerPort = portCapacity(processor, wiring);
-  const circuitW = settings.mainsVoltage * wiring.circuitA * CIRCUIT_LOAD;
+  const circuitW = ampVoltage(settings) * wiring.circuitA * CIRCUIT_LOAD;
 
   // Sinal automático com várias controladoras: o ledwall divide-se em fatias de colunas seguidas, uma por controladora.
   // Cada fatia encaminha-se sozinha e as suas cadeias ocupam as portas dessa unidade (as que sobram ficam vazias),
@@ -237,36 +254,36 @@ export function analyzeWiring(item: LedWallItem, cat: Catalog, settings: Setting
     for (let k = 0; k < n; k++) {
       const c0 = Math.round((k * cols) / n), c1 = Math.round(((k + 1) * cols) / n), w = c1 - c0;
       if (w < 1) return null;
-      const px = w * rows * tilePixels;
+      const px = w * sum(rowPx) * panel.res[0];
       if (n < cols && (px > capL.maxPixels || w * panel.res[0] > capL.maxWidth)) return null;
-      const local = autoChains(w, rows, wiring.dataStart, wiring.dataDir, pxPerPort / tilePixels);
+      const local = autoChains(w, rows, wiring.dataStart, wiring.dataDir, mixed ? pxPerPort : pxPerPort / tilePixels, mixed ? Array.from({ length: w * rows }, (_, t) => tilePx[Math.floor(t / w) * cols]) : undefined);
       if (local.length > capL.ethPorts && n < cols) return null;
       for (let j = 0; j < Math.max(capL.ethPorts, local.length); j++)
         if (j < local.length || k < n - 1) out.push((local[j] ?? []).map((t) => Math.floor(t / w) * cols + c0 + (t % w)));
     }
     return out;
   };
-  let autoData = autoChains(cols, rows, wiring.dataStart, wiring.dataDir, pxPerPort / tilePixels);
+  let autoData = autoChains(cols, rows, wiring.dataStart, wiring.dataDir, mixed ? pxPerPort : pxPerPort / tilePixels, mixed ? tilePx : undefined);
   let slices = 1;
   if (wiring.dataMode !== 'manual' && capL && (wiring.backup ?? 'none') !== 'ports') {
-    const fitsOne = autoData.length <= capL.ethPorts && count * tilePixels <= capL.maxPixels && cols * panel.res[0] <= capL.maxWidth;
+    const fitsOne = autoData.length <= capL.ethPorts && sum(tilePx) <= capL.maxPixels && cols * panel.res[0] <= capL.maxWidth;
     if (wanted > 1 || !fitsOne)
       for (let n = Math.max(wanted, fitsOne ? 1 : 2); n <= cols; n++) { const s = sliced(n); if (s) { autoData = s; slices = n; break; } }
   }
   const dataChains = wiring.dataMode === 'manual' ? sanitize(wiring.data, count) : autoData;
   const powerChains = wiring.powerMode === 'manual'
     ? sanitize(wiring.power, count)
-    : autoChains(cols, rows, wiring.powerStart, wiring.powerDir, circuitW / tileWatts);
+    : autoChains(cols, rows, wiring.powerStart, wiring.powerDir, mixed ? circuitW : circuitW / tileWatts, mixed ? tileW : undefined);
 
-  const info = (chains: number[][], unit: number, cap: number): ChainInfo[] =>
-    chains.map((tiles) => ({ tiles, load: tiles.length * unit, usage: (tiles.length * unit) / cap, jumps: jumpsOf(tiles, cols) }));
-  const data = info(dataChains, tilePixels, pxPerPort), power = info(powerChains, tileWatts, circuitW);
+  const info = (chains: number[][], unit: number[], cap: number): ChainInfo[] =>
+    chains.map((tiles) => { const load = tiles.reduce((a, t) => a + unit[t], 0); return { tiles, load, usage: load / cap, jumps: jumpsOf(tiles, cols) }; });
+  const data = info(dataChains, tilePx, pxPerPort), power = info(powerChains, tileW, circuitW);
   const missing = (chains: number[][]) => {
     const used = new Set(chains.flat());
     return [...Array(count).keys()].filter((t) => !used.has(t));
   };
   const unassignedData = missing(dataChains), unassignedPower = missing(powerChains);
-  const totalPixels = count * tilePixels, resX = cols * panel.res[0], resY = rows * panel.res[1];
+  const totalPixels = sum(tilePx), resX = cols * panel.res[0], resY = sum(rowPx);
   const usedPorts = data.filter((c) => c.tiles.length).length;
   // A cadeia i é a porta i: a n.ª porta do sistema pode estar numa segunda unidade mesmo com portas livres antes dela.
   const mainLast = data.reduce((m, c, i) => (c.tiles.length ? i + 1 : m), 0);
@@ -303,7 +320,7 @@ export function analyzeWiring(item: LedWallItem, cat: Catalog, settings: Setting
         ? `${backupMode === 'ports' ? usedPorts * 2 : usedPorts} portas usadas${backupMode === 'ports' ? ' (com backup)' : ''} e a ${processor.model} tem ${cap.ethPorts}: são precisas ${byPorts} unidades.`
         : `A cablagem usa até à porta ${lastPort} e a ${processor.model} tem ${cap.ethPorts}: são precisas ${byPorts} unidades.`);
     // Sinal de entrada: cada controladora recebe só a sua zona do ledwall, e é essa que tem de caber na entrada.
-    units = unitsOf(data, cap.ethPorts, processorsNeeded, cols, rows, panel.res[0], panel.res[1], tilePixels);
+    units = unitsOf(data, cap.ethPorts, processorsNeeded, cols, rowPx, panel.res[0], tilePx);
     const one = units.length === 1;
     for (const u of units) {
       const who = one ? `uma ${processor.model}` : `a ${processor.model} #${u.index + 1}`;
@@ -337,7 +354,7 @@ export function analyzeWiring(item: LedWallItem, cat: Catalog, settings: Setting
 }
 
 /** Zona do ledwall e sinal de entrada de cada controladora principal, pelas cadeias (portas) que lhe pertencem. */
-function unitsOf(data: ChainInfo[], ethPorts: number, n: number, cols: number, rows: number, tileW: number, tileH: number, tilePixels: number): UnitInfo[] {
+function unitsOf(data: ChainInfo[], ethPorts: number, n: number, cols: number, rowPx: number[], tileW: number, tilePx: number[]): UnitInfo[] {
   const out: UnitInfo[] = [];
   for (let u = 0; u < Math.max(1, n); u++) {
     const chains = data.map((_, i) => i).filter((i) => Math.floor(i / ethPorts) === u && data[i].tiles.length);
@@ -345,8 +362,9 @@ function unitsOf(data: ChainInfo[], ethPorts: number, n: number, cols: number, r
     if (!tiles.length) { out.push({ index: u, chains, tiles: 0, pixels: 0, col0: 0, col1: 0, row0: 0, row1: 0, x: 0, y: 0, w: 0, h: 0 }); continue; }
     const cs = tiles.map((t) => t % cols), rs = tiles.map((t) => Math.floor(t / cols));
     const col0 = Math.min(...cs), col1 = Math.max(...cs) + 1, row0 = Math.min(...rs), row1 = Math.max(...rs) + 1;
-    out.push({ index: u, chains, tiles: tiles.length, pixels: tiles.length * tilePixels, col0, col1, row0, row1,
-      x: col0 * tileW, y: (rows - row1) * tileH, w: (col1 - col0) * tileW, h: (row1 - row0) * tileH });
+    const px = (a: number, b: number) => rowPx.slice(a, b).reduce((x, y) => x + y, 0);
+    out.push({ index: u, chains, tiles: tiles.length, pixels: tiles.reduce((a, t) => a + tilePx[t], 0), col0, col1, row0, row1,
+      x: col0 * tileW, y: px(row1, rowPx.length), w: (col1 - col0) * tileW, h: px(row0, row1) });
   }
   return out;
 }

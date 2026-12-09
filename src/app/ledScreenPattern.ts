@@ -59,7 +59,8 @@ export function renderScreenPattern(s: LedScreen, cabs: CabinetDef[], cat: Catal
   const needChains = P.colorBy !== 'pattern' || P.labels === 'port' || P.path;
   const an = needChains ? analysis ?? analyzeScreen(s, cabs, cat, settings) : null;
   const chainOf = new Map<string, { chain: number; index: number }>();
-  (P.colorBy === 'circuit' ? an?.power : an?.data)?.forEach((ch, ci) => ch.pieces.forEach((id, i) => chainOf.set(id, { chain: ci, index: i })));
+  if (P.colorBy === 'controller') an?.units.forEach((u) => { let i = 0; for (const ci of u.chains) for (const id of an.data[ci]?.pieces ?? []) chainOf.set(id, { chain: u.index, index: i++ }); });
+  else (P.colorBy === 'circuit' ? an?.power : an?.data)?.forEach((ch, ci) => ch.pieces.forEach((id, i) => chainOf.set(id, { chain: ci, index: i })));
 
   const byChain = P.mode === 'checker' && P.colorBy !== 'pattern';
   if (byChain) {

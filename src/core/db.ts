@@ -23,7 +23,7 @@ export interface DbFrame {
   src?: string[];
 }
 
-export type Chassis = 'udx' | 'udm' | 'f80' | 'flm' | 'rlm' | 'hdx';
+export type Chassis = 'udx' | 'udm' | 'f80' | 'flm' | 'rlm' | 'hdx' | 'griffyn' | 'epsonpu' | 'panrq' | 'sonyl' | 'sonyp';
 
 export interface DbProjector {
   id: string;

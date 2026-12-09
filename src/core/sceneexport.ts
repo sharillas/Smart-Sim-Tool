@@ -1,6 +1,7 @@
 // Exportações para media servers: modelo 3D da cena (OBJ com UV por superfície) e lista de projetores (CSV),
 // para montar a mesma instalação no disguise, PIXERA, WATCHOUT ou outro software.
 // Referencial: metros, Y para cima, +Z para a plateia (o projetor por omissão está em z > 0 a olhar para −Z).
+import { wallHeightM } from './ledrows';
 import type { Catalog } from './db';
 import { DEG, Vec3, add, mulMV, rotYXZ } from './math';
 import type { LedShapeItem, LedWallItem, Project, SurfaceItem } from './model';
@@ -58,7 +59,7 @@ function ledObj(o: ObjOut, w: LedWallItem, cat: Catalog): void {
   const panel = cat.led(w.panel);
   if (!panel) return;
   const cols = Math.max(1, Math.round(w.cols)), rows = Math.max(1, Math.round(w.rows));
-  const pw = panel.panel.w / 1000, H = (rows * panel.panel.h) / 1000;
+  const pw = panel.panel.w / 1000, H = wallHeightM(w, cat);
   const frames = ledColumns({ ...w, cols }, panel), R = rotYXZ(w.rot[0], w.rot[1], w.rot[2]);
   // Arestas das colunas no referencial do ledwall.
   const edge = (i: number): Vec3 => {

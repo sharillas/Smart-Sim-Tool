@@ -1,4 +1,5 @@
 // Cobertura: o que cada projetor ilumina e o mapa de luz de cada superfície.
+import { ampVoltage } from './powerfactor';
 import { DEG, Vec3, add, aimAngles, clamp, cross, dist, dot, len, mulMV, norm, rotYXZ, scale, sub } from './math';
 import { frameOf, projectorKg } from './db';
 import type { Catalog } from './db';
@@ -210,7 +211,7 @@ export function analyzeProjector(item: ProjectorItem, project: Project, cat: Cat
     pixelMm: pN ? { min: pMin, max: pMax, avg: pSum / pN } : null,
     incidenceDeg: center.hit ? Math.acos(clamp(-dot(center.ray.d, center.hit.n), -1, 1)) / DEG : null,
     powerW,
-    currentA: powerW / project.settings.mainsVoltage,
+    currentA: powerW / ampVoltage(project.settings),
     weightKg: projectorKg(o.projector, item),
     frameName: frameOf(o.projector, item)?.name ?? '',
     frameKg: frameOf(o.projector, item)?.kg ?? 0,

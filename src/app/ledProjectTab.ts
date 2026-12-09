@@ -3,7 +3,7 @@
 import {
   CabinetDef, LedProject, LedScreen, Piece, cabinetList, duplicateScreen, findCabinet, ledProjectOf, newPiece, newScreen, pieceBox, pieceRes, screenTotals, snapMm,
 } from '../core/ledproject';
-import { ChainField, addChain, appendToChain, chainOfPiece, clearChains, removeChain, removePiece, reverseChain, startManual } from '../core/ledmanual';
+import { ChainField, addChain, appendToChain, chainOfPiece, clearChains, movePrimary, removeChain, removePiece, reverseChain, startManual } from '../core/ledmanual';
 import { fillGrid, gridForCabinets, gridForMetres, moveScreen, placeScreenAt, screenBox } from '../core/ledscreenedit';
 import { layoutCanvas } from '../core/ledprojectcanvas';
 import { gridOf, sendScreen } from '../core/ledsend';
@@ -26,12 +26,12 @@ import { Touch, snapBox } from '../core/ledsnap';
 import { creativeScene, kindTag, pixelScene, powerScene, signalScene } from '../core/ledview';
 import { sceneLegend, sceneSvg } from './sceneSvg';
 import { ScreenWiring, screenWiringOf } from '../core/ledwiring';
-import { LED_PATTERN_MODES, LedAnim, LedPattern, SOLID_PRESETS, SWEEP_MODES, ledPatternOf } from '../core/ledpattern';
+import { LED_PATTERN_MODES, LedAnim, LedPattern, SOLID_PRESETS, SWEEP_MODES, controllerLegend, ledPatternOf } from '../core/ledpattern';
 import { ScreenAnimator, renderScreenPattern } from './ledScreenPattern';
 import { boardsPanel, outletPick } from './boardsPanel';
 import { CHAIN_COLORS, inputChoices } from '../core/wiring';
 import { cabinetsFromJson, cabinetsToJson, deriveRes, newCustomCabinet, validateCabinet } from '../core/ledcabinet';
-import { AppCtx, Tab, big, h, labelled, n, pick, s, toggle } from './dom';
+import { AppCtx, Tab, big, h, labelled, legendChips, n, pick, s, toggle } from './dom';
 
 const SNAP = 50;       // mm
 const SCREEN_COLORS = ['#3db8ff', '#7ddc5a', '#ffb020', '#e85ad6', '#5af0d0', '#ff8a3d', '#a78bfa', '#ffd23d'];
@@ -810,7 +810,8 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
         ...SOLID_PRESETS.map(([c, t]) => h('button', { class: 'swatch', title: t, style: `background:${c}`, onclick: () => pedit(sid, (p) => { p.solid = c; }) })))));
     if (P.mode !== 'solid') {
       if (P.mode === 'checker')
-        body.push(labelled('Pintar painéis por', sel([['pattern', 'Padrão escolhido'], ['port', 'Porta de dados (S)'], ['circuit', 'Circuito de corrente (CE)']], P.colorBy, (p, v) => { p.colorBy = v as LedPattern['colorBy']; })));
+        body.push(labelled('Pintar painéis por', sel([['pattern', 'Padrão escolhido'], ['port', 'Porta de dados (S)'], ['circuit', 'Circuito de corrente (CE)'], ['controller', 'Sending card (controladora)']], P.colorBy, (p, v) => { p.colorBy = v as LedPattern['colorBy']; })));
+      if (P.mode === 'checker' && P.colorBy === 'controller') body.push(legendChips(controllerLegend(analyzeScreenIn(lpOf(), scr, cabs(), ctx.cat, ctx.project().settings))));
       body.push(
         labelled('Etiqueta de cada peça', sel([['colrow', 'Coluna, linha (linha 1 em cima)'], ['colrowUp', 'Coluna.linha de baixo'], ['port', 'Porta · n.º na cadeia'], ['none', 'Nenhuma']], P.labels, (p, v) => { p.labels = v as LedPattern['labels']; })),
         chk('Percurso do cabo de dados, com o número da porta', P.path, (p, v) => { p.path = v; }),
@@ -863,7 +864,24 @@ export function createLedProjectTab(host: HTMLElement, ctx: AppCtx, pieces: Cabi
       h('div', { class: 'lp-jacks' }, ...p.ports.map((q) => {
         const col = q.role === 'primary' ? CHAIN_COLORS[(q.chain ?? 0) % CHAIN_COLORS.length] : q.role === 'backup' ? BACKUP_COLOR : '';
         const tip = q.role === 'primary' ? `Porta ${q.n} · cadeia S${(q.chain ?? 0) + 1} · ${q.pieces} peças · ${big(q.load)} px` : q.role === 'backup' ? `Porta ${q.n} · backup da cadeia S${(q.chain ?? 0) + 1}` : `Porta ${q.n} · livre`;
-        return h('span', { class: `lp-jack lp-jack-${q.role}`, title: tip, style: col ? `background:${col}` : '' }, String(q.n));
+        const jack = h('span', { class: `lp-jack lp-jack-${q.role}`, title: tip, style: col ? `background:${col}` : '' }, String(q.n));
+        if (p.kind !== 'main') return jack;
+        // Arrastar a saída primária para uma porta livre da mesma controladora (passa as portas a manuais).
+        const gi = (p.unit - 1) * p.ports.length + (q.n - 1);
+        if (q.role === 'primary' && an.data[gi]?.pieces.length) {
+          jack.draggable = true;
+          jack.title = `${tip} — arrasta para uma porta livre`;
+          jack.addEventListener('dragstart', (e) => { e.dataTransfer?.setData('text/plain', String(gi)); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; });
+        } else if (q.role === 'free' && !grp.merged.data[gi]?.pieces.length) {
+          jack.addEventListener('dragover', (e) => { e.preventDefault(); jack.classList.add('drop'); });
+          jack.addEventListener('dragleave', () => jack.classList.remove('drop'));
+          jack.addEventListener('drop', (e) => {
+            e.preventDefault(); jack.classList.remove('drop');
+            const from = parseInt(e.dataTransfer?.getData('text/plain') ?? '', 10);
+            if (Number.isInteger(from)) wedit(sid, (x) => { movePrimary(x, from, gi, an.data.map((c) => c.pieces)); });
+          });
+        }
+        return jack;
       })));
     const units = portPanels(grp.merged).map(panelEl);
     const signal = h('div', { class: 'pad' },

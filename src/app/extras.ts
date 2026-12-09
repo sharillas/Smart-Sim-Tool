@@ -1,4 +1,5 @@
 // Janelas extra: sala imersiva, fachada, vista 2D de frente de um ledwall e todas as controladoras LED.
+import { rowSpecs } from '../core/ledrows';
 import type { Catalog } from '../core/db';
 import type { LedWallItem, Project, SurfaceItem } from '../core/model';
 import type { Analysis } from '../core/report';
@@ -77,7 +78,7 @@ export function openLedFront(w: LedWallItem, cat: Catalog, analysis: Analysis): 
   if (!panel) return;
   const cols = Math.max(1, Math.round(w.cols)), rows = Math.max(1, Math.round(w.rows));
   const pw = panel.panel.w, ph = panel.panel.h, [rx, ry] = panel.res;
-  const W = cols * pw, H = rows * ph;
+  const rowList = rowSpecs(w, cat), W = cols * pw, H = rowList.reduce((a, x) => a + x.h, 0) * 1000;
   const floor = analysis.ledSpacing.find((x) => x.id === w.id)?.floorM ?? 0;
   let mode: 'colrowUp' | 'colrow' = 'colrowUp';
   const M = Math.max(W, H) * 0.09;
@@ -101,7 +102,7 @@ export function openLedFront(w: LedWallItem, cat: Catalog, analysis: Analysis): 
       root.append(svg('text', { x: vertical ? tx - M * 0.15 : tx, y: vertical ? ty : ty - M * 0.15, 'font-size': M * 0.32, fill: '#ffb070', 'text-anchor': vertical ? 'end' : 'middle' }, label));
     };
     dim(0, -M * 0.45, W, -M * 0.45, `${n(W / 1000, 2)} m · ${cols * rx} px`);
-    dim(-M * 0.45, 0, -M * 0.45, H, `${n(H / 1000, 2)} m · ${rows * ry} px`, true);
+    dim(-M * 0.45, 0, -M * 0.45, H, `${n(H / 1000, 2)} m · ${rowList.reduce((a, x) => a + x.panel.res[1], 0)} px`, true);
     // Chão e altura da base.
     const gy = H + (floor * 1000);
     root.append(svg('line', { x1: -M, y1: gy, x2: W + M, y2: gy, stroke: '#7b8494', 'stroke-width': M * 0.04, 'stroke-dasharray': `${M * 0.2} ${M * 0.12}` }));

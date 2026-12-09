@@ -4,9 +4,10 @@
 import type { Catalog } from '../core/db';
 import { LedWallItem, Settings, wiringOf } from '../core/model';
 import { CHAIN_COLORS, analyzeWiring } from '../core/wiring';
+import { rowSpecs, wallHeightM } from '../core/ledrows';
 import {
   COLOR_BARS, LedAnim, LedPattern, TileChain, barFront, checkerIndex, circleRadius, fitScale, frameNumber, isAnimated,
-  ledPatternOf, phaseAt, radarAngle, tileChains, tileLabel, tileRect, timecode,
+  controllerLabel, ledPatternOf, phaseAt, radarAngle, tileChains, tileLabel, tileRectRows, timecode,
 } from '../core/ledpattern';
 
 export interface LedRender {
@@ -34,7 +35,7 @@ export function renderLedPattern(item: LedWallItem, cat: Catalog, settings: Sett
   if (!panel) return null;
   const P = opt.pattern ?? ledPatternOf(item);
   const cols = Math.max(1, Math.round(item.cols)), rows = Math.max(1, Math.round(item.rows));
-  const res = panel.res, W = cols * res[0], H = rows * res[1];
+  const res = panel.res, rowPx = rowSpecs(item, cat).map((r) => r.panel.res[1]), W = cols * res[0], H = rowPx.reduce((a, b) => a + b, 0);
   const s = Math.min(fitScale(W, H), opt.maxSide ? opt.maxSide / Math.max(W, H) : 1);
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(W * s));
@@ -45,7 +46,7 @@ export function renderLedPattern(item: LedWallItem, cat: Catalog, settings: Sett
   // Linhas finas continuam visíveis quando o desenho é reduzido.
   const lw = (px: number) => Math.max(px, 1.2 / s);
   const count = cols * rows;
-  const tiles = Array.from({ length: count }, (_, t) => tileRect(t, cols, rows, res));
+  const tiles = Array.from({ length: count }, (_, t) => tileRectRows(t, cols, rowPx, res[0]));
 
   // ── Fundo ──
   if (P.mode === 'solid') {
@@ -54,8 +55,8 @@ export function renderLedPattern(item: LedWallItem, cat: Catalog, settings: Sett
     return { canvas: c, resX: W, resY: H, scale: s }; // cor pura: sem guias nem texto
   }
   const wr = P.colorBy !== 'pattern' || P.labels === 'port' || P.path ? analyzeWiring(item, cat, settings) : null;
-  const chains: TileChain[] | undefined = wr ? tileChains(wr, P.colorBy === 'circuit' ? 'power' : 'data') : undefined;
-  const dataChains = wr && P.colorBy === 'circuit' ? tileChains(wr, 'data') : chains;
+  const chains: TileChain[] | undefined = wr ? tileChains(wr, P.colorBy === 'circuit' ? 'power' : P.colorBy === 'controller' ? 'controller' : 'data') : undefined;
+  const dataChains = wr && (P.colorBy === 'circuit' || P.colorBy === 'controller') ? tileChains(wr, 'data') : chains;
 
   const byChain = P.mode === 'checker' && P.colorBy !== 'pattern';
   if (byChain && chains) {
@@ -99,7 +100,7 @@ export function renderLedPattern(item: LedWallItem, cat: Catalog, settings: Sett
     g.strokeStyle = guide; g.globalAlpha = 0.55; g.lineWidth = lw(Math.max(1, P.guideWidth / 2));
     g.beginPath();
     for (let i = 1; i < cols; i++) { g.moveTo(i * res[0], 0); g.lineTo(i * res[0], H); }
-    for (let j = 1; j < rows; j++) { g.moveTo(0, j * res[1]); g.lineTo(W, j * res[1]); }
+    for (let j = 1, y = 0; j < rows; j++) { y += rowPx[rows - j]; g.moveTo(0, y); g.lineTo(W, y); }
     g.stroke();
     g.globalAlpha = 1;
   }
@@ -130,7 +131,7 @@ export function renderLedPattern(item: LedWallItem, cat: Catalog, settings: Sett
     g.font = `600 ${fs}px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'top';
     g.lineWidth = lw(fs / 6); g.strokeStyle = 'rgba(0,0,0,0.75)'; g.fillStyle = '#fff'; g.lineJoin = 'round';
     for (let t = 0; t < count; t++) {
-      const r = tiles[t], txt = tileLabel(t, cols, rows, P.labels, dataChains);
+      const r = tiles[t], txt = P.labels === 'port' && P.colorBy === 'controller' ? (chains?.[t] && chains[t].chain >= 0 ? controllerLabel(chains[t].chain) : '—') : tileLabel(t, cols, rows, P.labels, dataChains);
       const x = r.x + fs * 0.35, y = r.y + fs * 0.3;
       g.strokeText(txt, x, y); g.fillText(txt, x, y);
     }
@@ -166,9 +167,9 @@ export function renderLedPattern(item: LedWallItem, cat: Catalog, settings: Sett
   // ── Ficha no fundo ──
   if (P.footer && H * s >= 120) {
     const fs = Math.max(7, Math.min(H * 0.035, W * 0.018));
-    const wm = (cols * panel.panel.w) / 1000, hm = (rows * panel.panel.h) / 1000;
+    const wm = (cols * panel.panel.w) / 1000, hm = wallHeightM(item, cat);
     const ports = wr ? wr.data.filter((d) => d.tiles.length).length : 0;
-    const txt = `${panel.brand} ${panel.model} · P${panel.pitch} · ${cols}×${rows} painéis de ${res[0]}×${res[1]} px · ${wm.toFixed(2)} × ${hm.toFixed(2)} m${ports ? ` · ${ports} porta${ports > 1 ? 's' : ''}` : ''}`;
+    const txt = `${panel.brand} ${panel.model} · P${panel.pitch} · ${cols}×${rows} painéis ${rowPx.some((q) => q !== res[1]) ? '(linhas mistas)' : `de ${res[0]}×${res[1]} px`} · ${wm.toFixed(2)} × ${hm.toFixed(2)} m${ports ? ` · ${ports} porta${ports > 1 ? 's' : ''}` : ''}`;
     g.font = `600 ${fs}px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'bottom';
     const tw = g.measureText(txt).width, pad = fs * 0.45;
     g.fillStyle = 'rgba(0,0,0,0.62)';
