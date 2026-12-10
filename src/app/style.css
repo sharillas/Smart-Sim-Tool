@@ -559,6 +559,10 @@ select.outlet { max-width: 100%; margin: 0 0 4px; }
 #catalog { --sec: #f472b6; }
 #catalog [hidden] { display: none; }
 
+.flexrows { display: grid; gap: 4px; margin: 6px 0; max-height: 260px; overflow: auto; }
+.flexrow { display: grid; grid-template-columns: 34px 1fr 1fr; gap: 4px; align-items: center; }
+.flexrow em { font-style: normal; font-size: 11px; color: var(--muted, #8a93a3); }
+.flexrow select { min-width: 0; font-size: 11px; padding: 2px 3px; }
 .joints { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; margin: 6px 0; max-height: 220px; overflow: auto; }
 .rows { margin: 6px 0; } .rows summary { cursor: pointer; font-size: 12px; opacity: 0.85; margin-bottom: 6px; } .note.warn { color: #fbbf24; }
 .lp-jack[draggable=true] { cursor: grab; } .lp-jack.drop { outline: 2px solid #38bdf8; outline-offset: 1px; }

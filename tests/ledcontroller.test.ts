@@ -48,8 +48,11 @@ import { CHAIN_COLORS } from '../src/core/wiring';
 test('legenda do mapa por controladora: uma entrada por controladora, com a cor do mapa', () => {
   const wr = analyzeWiring(wall({ controllers: 2 }), cat, settings)!;
   const lg = controllerLegend(wr);
-  assert.deepEqual(lg.map((x) => x.label), ['MCTRL 01', 'MCTRL 02']);
+  const model = wr.processor!.model;
+  assert.ok(model);
+  assert.deepEqual(lg.map((x) => x.label), [`MCTRL 01 · ${model}`, `MCTRL 02 · ${model}`]);
   assert.deepEqual(lg.map((x) => x.color), [CHAIN_COLORS[0], CHAIN_COLORS[1]]);
   assert.equal(new Set(lg.map((x) => x.color)).size, 2);
-  assert.deepEqual(controllerLegend(analyzeWiring(wall(), cat, settings)!).map((x) => x.label), ['MCTRL 01']);
+  assert.deepEqual(controllerLegend(analyzeWiring(wall(), cat, settings)!).map((x) => x.label), [`MCTRL 01 · ${model}`]);
+  assert.deepEqual(controllerLegend({ units: [{ index: 0 }] }).map((x) => x.label), ['MCTRL 01']); // sem modelo: só o nome do mapa
 });

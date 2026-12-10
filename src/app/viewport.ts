@@ -886,6 +886,7 @@ export class Viewport {
         const frames = ledColumns({ ...it, cols }, panel);
         const joint = (c: number, y: number) => {
           const f = frames[Math.min(c, cols - 1)], side = c === cols ? 1 : -1;
+          if (f.ends) { const e = f.ends[c === cols ? 1 : 0]; return new THREE.Vector3(e[0], y, e[1]).applyMatrix4(M); }
           const yaw = f.yawDeg * DEG;
           return new THREE.Vector3(f.center[0] + Math.cos(yaw) * side * pw / 2, y, f.center[2] - Math.sin(yaw) * side * pw / 2).applyMatrix4(M);
         };
@@ -1466,6 +1467,23 @@ export class Viewport {
           m.position.z = -pd / 2;
           seg.add(m);
           pivot.add(seg);
+        }
+        return;
+      }
+      if (f.slices) {
+        // T-Rent Flex: cada metade do cabinet é um arco; as fatias seguem-no, cada uma com a sua parte do pixel map.
+        for (const sl of f.slices) {
+          const g = new THREE.BoxGeometry(sl.w + 0.0015, H, pd);
+          const u = g.getAttribute('uv') as THREE.BufferAttribute;
+          for (let v = 16; v < 20; v++) u.setX(v, (i + sl.u0 + (sl.u1 - sl.u0) * u.getX(v)) / cols);
+          const mm = new THREE.Mesh(g, [side, side, side, side, front, side]);
+          mm.layers.enable(OCCLUDER);
+          const pv = new THREE.Group();
+          pv.position.set(sl.center[0], f.center[1], sl.center[1]);
+          pv.rotation.y = sl.yawDeg * DEG;
+          mm.position.z = -pd / 2;
+          pv.add(mm);
+          h.add(pv);
         }
         return;
       }

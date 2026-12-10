@@ -1,6 +1,7 @@
 // Curvatura do ledwall do 3D: ângulo fixo entre colunas ou um ângulo por junta, com simetria espelhada opcional.
 import type { DbLed } from './db';
 import type { LedWallItem } from './model';
+import { halfAngles } from './ledflex';
 
 const DEG = Math.PI / 180;
 const MINUS = '−';
@@ -64,6 +65,11 @@ export function jointIssues(item: LedWallItem, panel: DbLed): string[] {
 
 /** Resumo curto para o cartão e para as listas. */
 export function curveSummary(item: LedWallItem): string {
+  const hv = halfAngles(item);
+  if (hv) {
+    if (!hv.some((x) => x !== 0)) return 'plano';
+    return `por metade (${signed(Math.min(...hv)).replace('+', '')}° a ${signed(Math.max(...hv))}°)`;
+  }
   const a = jointAngles(item);
   if (!a.some((x) => x !== 0)) return 'plano';
   if (!byJoint(item)) return `${fmt(item.curveDeg)}° por junta`;
@@ -72,6 +78,8 @@ export function curveSummary(item: LedWallItem): string {
 
 /** Há alguma junta com curvatura? */
 export function isCurved(item: LedWallItem): boolean {
+  const hv = halfAngles(item);
+  if (hv) return hv.some((a) => Math.abs(a) > 0.01);
   return jointAngles(item).some((a) => Math.abs(a) > 0.01);
 }
 

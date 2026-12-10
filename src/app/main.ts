@@ -1,6 +1,7 @@
 // Smart Sim Tool — aplicação: estado do projeto, painéis e ligação à vista 3D.
 // Base de dados da aplicação: só o equipamento em stock (o catálogo completo está em data/equipment.json).
 import { curveSummary, editableJoints, jointAngles, setJoint } from '../core/ledcurve';
+import { flexAngles, flexCabinetTotals, halfOptions, halvesFromLegacy, isFlex, setHalf } from '../core/ledflex';
 import { powerFactor, voltageLabel } from '../core/powerfactor';
 import { rowCompatible, rowIssues, setRowPanel, wallHeightM } from '../core/ledrows';
 import { deckBelow } from '../core/ledsupport';
@@ -10,6 +11,7 @@ import { shapeGeometry } from '../core/ledshape3d';
 import equipment from '../../data/equipment-stock.json';
 import { moveTogether, nextGroupName, selectionIds } from '../core/groups';
 import { Catalog, EquipmentDb, frameOf } from '../core/db';
+import type { DbLed } from '../core/db';
 import { add } from '../core/math';
 import type { Vec3 } from '../core/math';
 import {
@@ -894,7 +896,7 @@ function ledForm(root: HTMLElement, w: LedWallItem): void {
   let box = section(root, 'cabinet', 'Cabinet e ecrã');
   box.append(field('Painel', selectInput(
     cat.db.led.map((x) => ({ value: x.id, label: `${x.model} — P${x.pitch}, ${x.panel.w}×${x.panel.h} mm`, group: x.brand })),
-    () => w.panel, (v) => { w.panel = v; })));
+    () => w.panel, (v) => { w.panel = v; if (!isFlex(cat.led(v))) delete w.halves; })));
   const panel = cat.led(w.panel);
   box.append(h('div', { class: 'inline' },
     field('Colunas', numInput(() => w.cols, (v) => { w.cols = Math.max(1, Math.min(200, Math.round(v))); }, 1)),
@@ -911,15 +913,18 @@ function ledForm(root: HTMLElement, w: LedWallItem): void {
           () => w.rowPanels?.[i] ?? w.panel, (v) => { setRowPanel(w, i, v); })));
       box.append(h('details', { class: 'rows', open: w.rowPanels ? true : undefined }, h('summary', {}, 'Linhas com cabinets diferentes'), list,
         h('div', { class: 'actions wrap' }, h('button', { onclick: () => { commit(); delete w.rowPanels; update(true); } }, 'Todas iguais ao cabinet do ledwall')),
+        ...(w.source && w.rowPanels ? [h('p', { class: 'note' }, 'Este ledwall veio do LED Project: os totais, a lista de material e a cablagem contam pelo ecrã de origem. Aqui as linhas só mudam o 3D, o desenho e a estrutura.')] : []),
         ...rowIssues(w, cat).map((x) => h('p', { class: 'note warn' }, x))));
     }
   }
   box = section(root, 'curvatura', 'Curvatura e brilho');
-  const byJoint = w.curveMode === 'joint' && !panel?.cornerDeg;
+  const flexOn = !!panel && isFlex(panel) && !!w.halves;
+  const byJoint = w.curveMode === 'joint' && !panel?.cornerDeg && !flexOn;
   box.append(h('div', { class: 'inline' },
-    field('Curva (°/junta)', numInput(() => w.curveDeg, (v) => { w.curveDeg = v; }, 0.5), panel?.curve ? `${panel.curve.min}…${panel.curve.max}` : 'sem dados'),
+    flexOn ? null : field('Curva (°/junta)', numInput(() => w.curveDeg, (v) => { w.curveDeg = v; }, 0.5), panel?.curve ? `${panel.curve.min}…${panel.curve.max}` : 'sem dados'),
     field('Brilho (%)', numInput(() => w.brightnessPct, (v) => { w.brightnessPct = Math.max(0, Math.min(100, v)); }, 5))));
-  if (!panel?.cornerDeg) {
+  if (panel && isFlex(panel)) flexSection(box, w, panel);
+  if (!panel?.cornerDeg && !flexOn) {
     box.append(field('Modo da curva', selectInput(
       [{ value: 'fixed', label: 'Mesmo ângulo em todas as juntas' }, { value: 'joint', label: 'Um ângulo por junta' }],
       () => w.curveMode ?? 'fixed', (v) => { w.curveMode = v === 'joint' ? 'joint' : undefined; })));
@@ -969,6 +974,54 @@ function ledForm(root: HTMLElement, w: LedWallItem): void {
   box.append(h('div', { class: 'actions wrap' },
     h('button', { class: 'primary', onclick: () => openLedPatterns(w.id) }, 'Pixel map / test pattern…'),
     h('button', { title: 'Cotas em metros e píxeis, altura ao chão, numeração e o painel por baixo do rato', onclick: () => openLedFront(w, cat, analysis) }, 'Vista de frente 2D…'),));
+}
+
+/** T-Rent Flex: cada cabinet dobra em duas metades de 250 mm; escolhe-se o ângulo de fábrica de cada metade (côncavo ou convexo). */
+function flexSection(box: HTMLElement, w: LedWallItem, panel: DbLed): void {
+  const steps = panel.halfSteps ?? [];
+  const opts = halfOptions(steps);
+  const fmtA = (a: number): string => String(Math.abs(a)).replace('.', ',');
+  const label = (a: number): string => (a === 0 ? '0° · reto' : a > 0 ? `${fmtA(a)}° côncavo` : `${fmtA(a)}° convexo`);
+  if (!w.halves) {
+    box.append(h('div', { class: 'actions wrap' }, h('button', {
+      class: 'primary',
+      title: 'Cada cabinet do T-Rent Flex dobra em duas metades de 250 mm com ângulos de fábrica: 0, 5, 10, 15 ou 22,5°, côncavo ou convexo.',
+      onclick: () => { commit(); w.halves = halvesFromLegacy(w, panel); w.curveMode = undefined; w.joints = undefined; update(true); },
+    }, 'Escolher o ângulo de cada metade')));
+    return;
+  }
+  const cols = Math.max(1, Math.round(w.cols));
+  const sel = (get: () => number, set: (v: number) => void, disabled = false): HTMLSelectElement => {
+    const el = selectInput(
+      [...opts, ...(opts.includes(get()) ? [] : [get()])].map((a) => ({ value: String(a), label: opts.includes(a) ? label(a) : `${String(a).replace('.', ',')}° · fora dos degraus` })),
+      () => String(get()), (v) => set(parseFloat(v)));
+    el.disabled = disabled;
+    return el;
+  };
+  box.append(field('Todas as metades', selectInput(
+    [{ value: '', label: 'Escolher para pôr em todas…' }, ...opts.map((a) => ({ value: String(a), label: label(a) }))],
+    () => '', (v) => { if (v !== '') w.halves = Array.from({ length: cols * 2 }, () => parseFloat(v)); }),
+    'Cada metade tem 250 mm; o ângulo do cabinet é a soma das duas (máx. 45°).'));
+  box.append(checkbox('Simetria: a metade direita espelha a esquerda', () => !!w.mirror, (v) => { w.mirror = v || undefined; }));
+  const own = w.halves, shown = flexAngles(w, panel) ?? own;
+  const summary = h('p', { class: 'note' });
+  const showSummary = (): void => {
+    const a = flexAngles(w, panel) ?? [];
+    const tot = flexCabinetTotals(a);
+    summary.textContent = `${cols} cabinets · ${a.length} metades, da esquerda para a direita. Soma por cabinet: ${tot.map((t) => `${String(Math.round(t * 10) / 10).replace('.', ',')}°`).join(' · ')}. Total ${String(Math.round(a.reduce((x, y) => x + Math.abs(y), 0) * 10) / 10).replace('.', ',')}° (em valor absoluto).`;
+  };
+  box.append(h('div', { class: 'flexrows' }, ...Array.from({ length: cols }, (_, c) =>
+    h('div', { class: 'flexrow' }, h('em', {}, `C${String(c + 1).padStart(2, '0')}`),
+      ...[0, 1].map((k) => {
+        const slot = 2 * c + k;
+        return sel(() => (flexAngles(w, panel) ?? shown)[slot] ?? 0, (v) => { setHalf(w, slot, v); }, !!w.mirror && slot >= cols);
+      })))));
+  showSummary();
+  box.append(summary);
+  box.append(h('div', { class: 'actions wrap' }, h('button', {
+    title: 'Volta ao ângulo único por junta (modelo anterior)',
+    onclick: () => { commit(); delete w.halves; update(true); },
+  }, 'Voltar ao ângulo por junta')));
 }
 
 /** Estrutura da parede: suspensa (fly bars, fixação, motores) ou no chão (base plates, stacks, lastro). */

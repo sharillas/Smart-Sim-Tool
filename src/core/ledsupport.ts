@@ -23,6 +23,9 @@ export function curveExtent(w: LedWallItem, panel: DbLed): CurveExtent {
   const frames = ledColumns(w, panel);
   const xs: number[] = [], zs: number[] = [];
   for (const f of frames) {
+    if (f.ends) { xs.push(f.ends[0][0], f.ends[1][0]); zs.push(f.ends[0][1], f.ends[1][1]); }
+    for (const sl of f.slices ?? []) { xs.push(sl.center[0]); zs.push(sl.center[1]); }
+    if (f.ends) continue;
     const h = -f.yawDeg * DEG, dx = (Math.cos(h) * pw) / 2, dz = (Math.sin(h) * pw) / 2;
     xs.push(f.center[0] - dx, f.center[0] + dx);
     zs.push(f.center[2] - dz, f.center[2] + dz);

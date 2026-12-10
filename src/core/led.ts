@@ -4,6 +4,7 @@ import { DEG, Vec3 } from './math';
 import type { Catalog, DbLed } from './db';
 import type { LedWallItem, Settings } from './model';
 import { headings, jointIssues } from './ledcurve';
+import { flexColumns, flexIssues, type FlexPiece } from './ledflex';
 import { rowIssues, rowSpecs } from './ledrows';
 
 /** Píxeis por porta Ethernet de 1 Gb a 60 Hz / 8 bit (valor típico NovaStar). */
@@ -89,12 +90,25 @@ export function ledSpacing(walls: LedWallItem[], results: { id: string; ok: bool
 }
 
 /** Coluna: centro e orientação da corda; nos cabinets de canto, o arco (graus, < 0 = convexo) e o raio (m). */
-export interface ColumnFrame { center: Vec3; yawDeg: number; arcDeg?: number; radius?: number }
+/** Peças que desenham uma coluna: uma só (a coluna inteira) ou, nos cabinets Flex com metades, as fatias dos arcos. `x`,`z` = centro; `w` = largura. */
+export interface ColumnPiece { x: number; z: number; yawDeg: number; w: number }
+export function columnPieces(f: ColumnFrame, pw: number): ColumnPiece[] {
+  return f.slices ? f.slices.map((s) => ({ x: s.center[0], z: s.center[1], yawDeg: s.yawDeg, w: s.w })) : [{ x: f.center[0], z: f.center[2], yawDeg: f.yawDeg, w: pw }];
+}
+
+export interface ColumnFrame {
+  center: Vec3; yawDeg: number; arcDeg?: number; radius?: number;
+  /** Cabinets Flex com ângulo por metade: as pontas (X, Z) e as fatias de desenho. */
+  ends?: [[number, number], [number, number]];
+  slices?: FlexPiece[];
+}
 
 /** Posição e orientação de cada coluna no referencial local do ledwall (centro na origem, face para +Z). */
 export function ledColumns(item: LedWallItem, panel: DbLed): ColumnFrame[] {
   const w = panel.panel.w / 1000;
   if (panel.cornerDeg) return cornerColumns(item, panel);
+  const flex = flexColumns(item, panel);
+  if (flex) return flex.map((c) => ({ center: [c.center[0], 0, c.center[1]], yawDeg: c.yawDeg, ends: c.ends, slices: c.pieces }));
   const cols = Math.max(1, Math.round(item.cols));
   const pts: [number, number][] = [[0, 0]];
   const head = headings({ ...item, cols });
@@ -161,7 +175,7 @@ export function analyzeLedWall(item: LedWallItem, cat: Catalog, settings: Settin
     f.center[0] + (sign * pw / 2) * Math.cos(-f.yawDeg * DEG),
     f.center[2] + (sign * pw / 2) * Math.sin(-f.yawDeg * DEG),
   ];
-  const a = end(first, -1), b = end(last, 1);
+  const a = first.ends ? first.ends[0] : end(first, -1), b = last.ends ? last.ends[1] : end(last, 1);
   const chordM = Math.hypot(b[0] - a[0], b[1] - a[1]);
   const resX = cols * panel.res[0], resY = sum((p) => p.res[1]);
   const k = Math.min(100, Math.max(0, item.brightnessPct)) / 100;
@@ -174,7 +188,8 @@ export function analyzeLedWall(item: LedWallItem, cat: Catalog, settings: Settin
   if (panel.verified !== 'fabricante') warnings.push(`Dados do ${panel.model} não confirmados na ficha do fabricante (${panel.verified}).`);
   const cornerJoint = !!panel.cornerDeg && item.curveMode === 'joint';
   if (cornerJoint) warnings.push('Cabinets de canto não suportam curvatura por junta: usa-se o ângulo fixo.');
-  warnings.push(...jointIssues({ ...item, cols, ...(cornerJoint ? { curveMode: 'fixed' as const } : {}) }, panel));
+  if (first.ends) warnings.push(...flexIssues({ ...item, cols }, panel));
+  else warnings.push(...jointIssues({ ...item, cols, ...(cornerJoint ? { curveMode: 'fixed' as const } : {}) }, panel));
   warnings.push(...rowIssues(item, cat));
   if (panel.maxHang && sum((p) => p.panel.h / 500) > panel.maxHang)
     warnings.push(`${rows} linhas excede o máximo suspenso do fabricante (${panel.maxHang} painéis de 500 mm).`);

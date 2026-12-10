@@ -173,8 +173,9 @@ export function tileChains(w: WiringResult, kind: 'data' | 'power' | 'controller
 export const controllerLabel = (index: number): string => `MCTRL ${String(index + 1).padStart(2, '0')}`;
 
 /** Legenda do mapa por controladora: uma entrada por controladora (etiqueta e cor com que o mapa a pinta). */
-export function controllerLegend(w: { units: { index: number }[] }): { label: string; color: string }[] {
-  return w.units.map((u) => ({ label: controllerLabel(u.index), color: CHAIN_COLORS[u.index % CHAIN_COLORS.length] }));
+export function controllerLegend(w: { units: { index: number }[]; processor?: { model: string } | null }): { label: string; color: string }[] {
+  const model = w.processor?.model;
+  return w.units.map((u) => ({ label: model ? `${controllerLabel(u.index)} · ${model}` : controllerLabel(u.index), color: CHAIN_COLORS[u.index % CHAIN_COLORS.length] }));
 }
 
 /** Etiqueta do painel: «coluna,linha» a contar de 1 (linha 1 em cima, como num media server) ou «P porta·n.º». */

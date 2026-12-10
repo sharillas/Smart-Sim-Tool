@@ -144,3 +144,14 @@ test('PDF: folha de estrutura por ledwall com pilares (curvo) e com estrado, sem
   assert.equal(await pages(pil), base + 1);
   assert.ok((await pages(deck)) >= base + 1);
 });
+
+test('pilares: o lastro sugerido (ballastNeedKg) basta mesmo quando o derrube para trás é o que manda', () => {
+  // 12 linhas com braço de 0,8 m: sem lastro o limite é o derrube para trás (o lastro tem de pesar também aí).
+  const base = { mode: 'stack', system: 'pillars', ballastMode: 'kg', ballastKg: 0 };
+  const w0 = wall({ rows: 12, pos: [0, 3, 0], rig: base as never });
+  const r0 = run(w0);
+  assert.ok(r0.ballastNeedKg > 0);
+  const r1 = run(wall({ rows: 12, pos: [0, 3, 0], rig: { ...base, ballastKg: r0.ballastNeedKg } as never }));
+  assert.ok(r1.restoreKgm >= r1.overturnKgm - 1e-6, `lastro sugerido ${r0.ballastNeedKg} kg por pilar ainda dá restore ${r1.restoreKgm} < ${r1.overturnKgm}`);
+  assert.ok(!r1.problems.some((x) => /Derrube/.test(x)), r1.problems.join(' | '));
+});

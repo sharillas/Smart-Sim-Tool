@@ -9,7 +9,7 @@ import { shapeWorld } from './ledshape3d';
 import type { Analysis } from './report';
 import { surfaceWorld } from './surface';
 import { meshBounds } from './mesh';
-import { ledColumns } from './led';
+import { columnPieces, ledColumns } from './led';
 
 const f = (x: number, d = 5) => (Math.abs(x) < 1e-9 ? '0' : x.toFixed(d).replace(/\.?0+$/, ''));
 const safe = (s: string) => s.replace(/[^\p{L}\p{N}_-]+/gu, '_') || 'objeto';
@@ -62,14 +62,15 @@ function ledObj(o: ObjOut, w: LedWallItem, cat: Catalog): void {
   const pw = panel.panel.w / 1000, H = wallHeightM(w, cat);
   const frames = ledColumns({ ...w, cols }, panel), R = rotYXZ(w.rot[0], w.rot[1], w.rot[2]);
   // Arestas das colunas no referencial do ledwall.
+  const pcs = frames.flatMap((fr) => columnPieces(fr, pw)), n = pcs.length;
   const edge = (i: number): Vec3 => {
-    const fr = frames[Math.min(i, cols - 1)], sign = i < cols ? -1 : 1, a = -fr.yawDeg * DEG;
-    return [fr.center[0] + (sign * pw / 2) * Math.cos(a), 0, fr.center[2] + (sign * pw / 2) * Math.sin(a)];
+    const pc = pcs[Math.min(i, n - 1)], sign = i < n ? -1 : 1, a = -pc.yawDeg * DEG;
+    return [pc.x + (sign * pc.w / 2) * Math.cos(a), 0, pc.z + (sign * pc.w / 2) * Math.sin(a)];
   };
-  const nrm = (i: number): Vec3 => { const a = -frames[Math.min(i, cols - 1)].yawDeg * DEG; return mulMV(R, [-Math.sin(a), 0, Math.cos(a)]); };
+  const nrm = (i: number): Vec3 => { const a = -pcs[Math.min(i, n - 1)].yawDeg * DEG; return mulMV(R, [-Math.sin(a), 0, Math.cos(a)]); };
   o.lines.push(`o ${safe(w.name)}`);
-  grid(o, cols, 1, (u, v) => {
-    const i = Math.round(u * cols), e = edge(i);
+  grid(o, n, 1, (u, v) => {
+    const i = Math.round(u * n), e = edge(i);
     return { p: add(w.pos, mulMV(R, [e[0], (v - 0.5) * H, e[2]])), n: nrm(i) };
   });
 }

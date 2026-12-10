@@ -7,7 +7,7 @@ import { SPIDER } from '../core/traulux';
 import { OX, OX_BASE_H } from '../core/prolightsox';
 import { PILLAR, pillarLayout } from '../core/pillars';
 import { curveExtent, deckBelow } from '../core/ledsupport';
-import { ledColumns } from '../core/led';
+import { columnPieces, ledColumns } from '../core/led';
 import { trussType } from '../core/truss';
 import { BLACK, FRAME, GREY, LIGHT, Sheet, TB, hex, num } from './sheet';
 import { rgb } from 'pdf-lib';
@@ -248,7 +248,7 @@ export function drawRigSheet(s: Sheet, project: Project, cat: Catalog, r: RigRes
       const t = (yawDeg * Math.PI) / 180, u = [Math.cos(t), -Math.sin(t)], n = [Math.sin(t), Math.cos(t)];
       return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [cx + u[0] * i * a / 2 + n[0] * j * b / 2, cz + u[1] * i * a / 2 + n[1] * j * b / 2]);
     };
-    const cab = fr.map((f) => quad(f.center[0], f.center[2], f.yawDeg, pw, pd));
+    const cab = fr.flatMap((f) => columnPieces(f, pw)).map((q) => quad(q.x, q.z, q.yawDeg, q.w, pd));
     const pil = PL ? PL.frames.map((f) => quad(f.x, f.z, f.yawDeg, 0.3, 0.3)) : [];
     const all = [...cab, ...pil].flat();
     const xs = all.map((p) => p[0]), zs = all.map((p) => p[1]);

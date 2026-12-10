@@ -210,15 +210,19 @@ test('PIXERA: mensagens JSON-RPC com 0xPX e envio a um servidor de teste', async
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const port = (server.address() as net.AddressInfo).port;
-  const { call } = createRequire(import.meta.url)('../electron/pixera.cjs');
-  const a = await call('127.0.0.1', port, [{ method: 'Pixera.Projectors.getProjectorNames' }, { method: 'Pixera.Projectors.getProjectorWithName', params: { name: 'P1' } }, ...projectorCalls(item, cat, 1234)]);
-  assert.ok(a.ok, a.error);
-  assert.deepEqual(a.results[0].result, ['P1', 'P2']);
-  assert.equal(a.results[1].result, 1234);
-  assert.equal(got.length, 2 + calls.length);
-  assert.equal(got[2].params!.handle, 1234);
-  const bad = await call('127.0.0.1', 1, [{ method: 'Pixera.Projectors.getProjectorNames' }], 500);
-  assert.equal(bad.ok, false);
-  assert.match(bad.error, /ligar|ligação/);
-  server.close();
+  // O servidor fecha sempre: se uma asserção falhar, um servidor aberto deixava o processo de testes pendurado.
+  try {
+    const { call } = createRequire(import.meta.url)('../electron/pixera.cjs');
+    const a = await call('127.0.0.1', port, [{ method: 'Pixera.Projectors.getProjectorNames' }, { method: 'Pixera.Projectors.getProjectorWithName', params: { name: 'P1' } }, ...projectorCalls(item, cat, 1234)]);
+    assert.ok(a.ok, a.error);
+    assert.deepEqual(a.results[0].result, ['P1', 'P2']);
+    assert.equal(a.results[1].result, 1234);
+    assert.equal(got.length, 2 + calls.length);
+    assert.equal(got[2].params!.handle, 1234);
+    const bad = await call('127.0.0.1', 1, [{ method: 'Pixera.Projectors.getProjectorNames' }], 500);
+    assert.equal(bad.ok, false);
+    assert.match(bad.error, /ligar|ligação/);
+  } finally {
+    server.close();
+  }
 });

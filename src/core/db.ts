@@ -107,6 +107,8 @@ export interface DbLed {
   cornerDeg?: number;
   /** Ângulos que o fecho de curva permite (graus, positivos; vale para côncavo e convexo). */
   curveSteps?: number[];
+  /** Cabinet que dobra em duas metades de fábrica (T-Rent Flex): ângulos possíveis de cada metade (graus, positivos; côncavo e convexo). */
+  halfSteps?: number[];
   /** N.º máximo de painéis suspensos na vertical. */
   maxHang?: number;
   /** N.º máximo de painéis empilhados na vertical (ground stack). */

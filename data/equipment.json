@@ -1,6 +1,6 @@
 {
  "schema": 2,
- "version": "2026.12.05",
+ "version": "2026.12.09",
  "origin": {
   "projectorsAndLenses": "MapSim db.json v2026.11.14.5 (Daniel Nunes) — specs oficiais dos fabricantes",
   "extra": "Smart Sim Tool — data/projectors-extra.json",
@@ -7151,7 +7151,7 @@
     "max": 45
    },
    "verified": "fabricante",
-   "note": "Ficha Charmex do T-RENT-2.6-ML-FLEX: 500×500×80 mm, 7,8 kg, 1300 cd/m², máx. 540 W/m² e média 162 W/m² (135 / 40,5 W por cabinet), 3840/7680 Hz, IP20. Curva até 45° por cabinet (visor em 5, 10, 15, 30 e 45°; metade esquerda e direita independentes — a app aplica o ângulo à junta entre colunas). 8 cabinets fecham um círculo de ~1,2 m. CAD: 4× M10 atrás a 430 × 440 mm.",
+   "note": "Ficha Charmex do T-RENT-2.6-ML-FLEX: 500×500×80 mm, 7,8 kg, 1300 cd/m², máx. 540 W/m² e média 162 W/m² (135 / 40,5 W por cabinet), 3840/7680 Hz, IP20. Curva até 45° por cabinet: o cabinet dobra em duas metades de 250 mm, cada uma com 0, 5, 10, 15 ou 22,5° côncavo ou convexo de fábrica, e o ângulo do cabinet é a soma das duas metades (visor em 5, 10, 15, 30 e 45°). A app escolhe o ângulo de cada metade. 8 cabinets fecham um círculo de ~1,2 m. CAD: 4× M10 atrás a 430 × 440 mm.",
    "src": [
     "trauluxFlex"
    ],
@@ -7163,7 +7163,13 @@
     30,
     45
    ],
-   "stack": "traulux-spider"
+   "stack": "traulux-spider",
+   "halfSteps": [
+    5,
+    10,
+    15,
+    22.5
+   ]
   },
   {
    "id": "traulux-trent-26-canto",

@@ -5,7 +5,7 @@ import { frameOf } from './db';
 import type { Catalog } from './db';
 import type { LedWallItem, Project, ProjectorItem, SurfaceItem } from './model';
 import type { Analysis } from './report';
-import { ledColumns } from './led';
+import { columnPieces, ledColumns } from './led';
 import { shapeWorld } from './ledshape3d';
 import { surfaceWorld } from './surface';
 import { stageSize, stairLayout, stageWorld } from './stagedex';
@@ -161,9 +161,10 @@ export function buildView(project: Project, analysis: Analysis, cat: Catalog, vi
       const rowList = rowSpecs(w, cat);
       const H = rowList.reduce((a, x) => a + x.h, 0);
       const all: P2[] = [];
-      for (const f of ledColumns({ ...w, cols: Math.max(1, Math.round(w.cols)) }, panel)) {
-        const Rc = rotYXZ(f.yawDeg, 0, 0);
-        const corner = (x: number, y: number, z: number): Vec3 => add(w.pos, mulMV(R, add(f.center, mulMV(Rc, [x, y, z]))));
+      const pieces = ledColumns({ ...w, cols: Math.max(1, Math.round(w.cols)) }, panel).flatMap((f) => columnPieces(f, pw));
+      for (const f of pieces) {
+        const pw = f.w, Rc = rotYXZ(f.yawDeg, 0, 0);
+        const corner = (x: number, y: number, z: number): Vec3 => add(w.pos, mulMV(R, add([f.x, 0, f.z], mulMV(Rc, [x, y, z]))));
         const face: Vec3[] = view === 'plan'
           ? [corner(-pw / 2, H / 2, 0), corner(pw / 2, H / 2, 0), corner(pw / 2, H / 2, -pd), corner(-pw / 2, H / 2, -pd)]
           : [corner(-pw / 2, -H / 2, 0), corner(pw / 2, -H / 2, 0), corner(pw / 2, H / 2, 0), corner(-pw / 2, H / 2, 0)];

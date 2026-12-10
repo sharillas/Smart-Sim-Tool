@@ -144,6 +144,8 @@ export interface LedWallItem extends Base {
   joints?: number[];
   /** Modo por junta: a metade direita espelha a esquerda. */
   mirror?: boolean;
+  /** Painéis Flex (T-Rent Flex): ângulo de cada metade de cabinet (2 por coluna, graus, positivo = côncavo). Sem isto vale `curveDeg` por junta. */
+  halves?: number[];
   /** Cabinet de cada linha (linha 0 = a de baixo); onde falta vale `panel`. Mesma largura e pitch. */
   rowPanels?: string[];
   /** Brilho de operação em % do máximo. */

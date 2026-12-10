@@ -314,13 +314,16 @@ export function analyzeRig(w: LedWallItem, panel: DbLed | undefined, project: Pr
     const H = rig.hLoadKgM2 * windW * height;
     const yBase = Math.max(0, w.pos[1] - height / 2);
     const overturn = OVERTURN_SF * H * (yBase + height / 2);
-    const front = pd / 2, axis = pd / 2 + rig.armM, rear = axis + 0.3, ballArm = axis + 0.25, armMid = pd / 2 + rig.armM / 2;
+    // Os discos repartem-se pelas duas pontas da base plate, centrados no eixo do pilar: pesam nos dois sentidos do derrube.
+    const front = pd / 2, axis = pd / 2 + rig.armM, rear = axis + 0.3, ballArm = axis, armMid = pd / 2 + rig.armM / 2;
     const pillarKg = N * (PILLAR.baseKg + trussKg), armsKg = N * (armKg + swivelKg);
     const fixedFwd = credit + ledKg * front + pillarKg * (front + axis) + armsKg * (front + armMid) + bumperKg * (front + axis);
     const fwd = fixedFwd + ballastKg * (front + ballArm);
-    const back = ledKg * rear + pillarKg * (rear - axis) + armsKg * (rear - armMid) + bumperKg * (rear - axis) + ballastKg * (rear - ballArm);
+    const fixedBack = ledKg * rear + pillarKg * (rear - axis) + armsKg * (rear - armMid) + bumperKg * (rear - axis);
+    const back = fixedBack + ballastKg * (rear - ballArm);
     const restore = Math.min(fwd, back);
-    const ballastNeedKg = Math.ceil(Math.max(0, (overturn - fixedFwd) / (front + ballArm)) / N);
+    // Lastro por pilar que cobre os dois sentidos: o maior dos dois (para a frente e para trás).
+    const ballastNeedKg = Math.ceil(Math.max(0, (overturn - fixedFwd) / (front + ballArm), (overturn - fixedBack) / (rear - ballArm)) / N);
     if (restore < overturn) problems.push(`Derrube: momento estabilizador ${r1(restore)} kg·m < derrubador ${r1(overturn)} kg·m (carga horizontal ${rig.hLoadKgM2} kg/m² × ${OVERTURN_SF}).${discs ? ` Precisa de ~${Math.ceil(Math.max(0, ballastNeedKg - HOLDER.kg) / DISC.kg)} discos por pilar.` : ''}`);
     const gaps = L.cols.slice(1).map((c, i) => (c - L.cols[i]) * pw), spanM = gaps.length ? Math.max(...gaps) : 0;
     if (spanM > rig.supportM + 1e-6) problems.push(`Pilares a ${r1(spanM)} m uns dos outros (máximo ${rig.supportM} m).`);
